@@ -11,6 +11,7 @@ import ExcessFuelConsumption from '../Fuel/ExcessFuelConsumption';
 import FuelIssue from '../Fuel/FuelIssue';
 import Consumption from '../Fuel/Consumption';
 import FuelLevelInTank from '../Fuel/FuelLevelInTank';
+import HireVsOwned from '../Fuel/HireVsOwned';
 
 
 const DashboardCastleMatic = ({ onLogout }) => {
@@ -28,6 +29,7 @@ const DashboardCastleMatic = ({ onLogout }) => {
             <Route path="/fuel/fuel-issue" element={<FuelIssue />} />
             <Route path="/fuel/consumption" element={<Consumption />} />
             <Route path="/fuel/fuel-level" element={<FuelLevelInTank />} />
+            <Route path="/fuel/hire-vs-own" element={<HireVsOwned />} />
 
 
 

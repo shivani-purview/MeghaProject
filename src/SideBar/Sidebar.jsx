@@ -19,6 +19,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import logo from '../assets/Megha.png';
 
 const Sidebar = ({ onLogout }) => {
   const [expandedSections, setExpandedSections] = useState({});
@@ -88,7 +89,8 @@ const Sidebar = ({ onLogout }) => {
         { name: 'Excess Fuel Consumed in Own Equipment', icon: Fuel, path: '/fuel/excess-fuel' },
         { name: 'Fuel Issue', icon: Fuel, path: '/fuel/fuel-issue' },
         { name: 'Fuel Level in the Tank', icon: Fuel, path: '/fuel/fuel-level' },
-        { name: 'Hire Vs Own Comparison(For Same Kind of Equipment)', icon: BarChart3, path: '/fuel/hire-vs-own' }
+        { name: 'Hire Vs Own Comparison(For Same Kind of Equipment)', icon: BarChart3, path: '/fuel/hire-vs-own' },
+        { name: 'FDMS', icon: BarChart3, path: '/fuel/fdms' }
       ]
     },
     {
@@ -253,10 +255,10 @@ const Sidebar = ({ onLogout }) => {
       {/* Logo Section */}
       <div className="p-6 border-b border-slate-700">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-gradient-to-r from-yellow-400 to-orange-500 rounded-lg flex items-center justify-center">
-            <BarChart3 className="w-6 h-6 text-white" />
+          <div className="w-25 h-10  flex items-center justify-center">
+            <img src={logo} alt="CastleMatic Logo" className="w-25 h-8 bg-white" />
           </div>
-          <h1 className="text-lg font-semibold">P&M Dashboard</h1>
+          <h1 className="text-lg font-semibold">Megha Dashboard</h1>
         </div>
       </div>
 
