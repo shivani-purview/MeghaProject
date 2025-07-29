@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Fuel, Truck, Users, BarChart3, Clock, MapPin, AlertTriangle, CheckCircle, 
+  Fuel, Truck, Users, BarChart3, Clock, MapPin, CheckCircle, 
   XCircle, Eye, Download, Filter, Calendar, RefreshCw, Zap, Settings, 
   TrendingUp, TrendingDown, Activity, Bell, Search, Plus, Edit, Trash2,
   PieChart, LineChart, DollarSign, Shield, Wrench, Navigation, Phone,
@@ -15,14 +15,7 @@ const FDMS = () => {
   const [selectedView, setSelectedView] = useState('dashboard');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProject, setSelectedProject] = useState('all');
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const [alertsFilter, setAlertsFilter] = useState('all');
-
-  // Update time every second
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const [fuelGraphPeriod, setFuelGraphPeriod] = useState('day');
 
   // Comprehensive FDMS data for Megha Engineering
   const fdmsData = {
@@ -129,7 +122,6 @@ const FDMS = () => {
         fuelNorm: 13.0,
         variance: -3.8
       }
-      // Additional transactions...
     ],
     vehicleTypeWise: [
       {
@@ -518,82 +510,36 @@ const FDMS = () => {
         lastCalibration: "2025-06-15"
       }
     ],
-    alerts: [
-      {
-        id: "ALT-001",
-        type: "theft",
-        severity: "high",
-        message: "Potential fuel theft detected - Vehicle TG09XY1234 - Unusual consumption pattern",
-        timestamp: "2025-07-29 13:45:30",
-        location: "Site-B",
-        vehicleNumber: "TG09XY1234",
-        status: "Active",
-        assignedTo: "Security Team",
-        details: "Vehicle consumed 40% more fuel than average for similar operations",
-        action: "Investigation initiated"
-      },
-      {
-        id: "ALT-002",
-        type: "maintenance",
-        severity: "medium",
-        message: "Pump P-003 requires immediate maintenance - Filter clogged",
-        timestamp: "2025-07-29 12:30:15",
-        location: "Site-C",
-        pumpId: "P-003",
-        status: "In Progress",
-        assignedTo: "Maintenance Team",
-        details: "Fuel flow rate reduced by 60%, filter replacement required",
-        action: "Maintenance crew dispatched"
-      },
-      {
-        id: "ALT-003",
-        type: "level",
-        severity: "medium",
-        message: "Multiple vehicles with low fuel levels - Immediate refill required",
-        timestamp: "2025-07-29 11:15:45",
-        location: "Multiple Sites",
-        vehicleCount: 12,
-        status: "Active",
-        assignedTo: "Operations Team",
-        details: "12 vehicles below 30% fuel level, 3 below 15%",
-        action: "Fuel trucks dispatched"
-      },
-      {
-        id: "ALT-004",
-        type: "efficiency",
-        severity: "low",
-        message: "Vehicle AP28BC7890 showing reduced fuel efficiency",
-        timestamp: "2025-07-29 10:22:18",
-        location: "Site-B",
-        vehicleNumber: "AP28BC7890",
-        status: "Acknowledged",
-        assignedTo: "Maintenance Team",
-        details: "Fuel efficiency dropped from 4.2 to 3.8 L/Hr over past week",
-        action: "Scheduled for inspection"
-      },
-      {
-        id: "ALT-005",
-        type: "security",
-        severity: "high",
-        message: "Unauthorized RFID access attempt detected",
-        timestamp: "2025-07-29 09:45:12",
-        location: "Site-A",
-        rfidTag: "RFID-999999",
-        status: "Resolved",
-        assignedTo: "Security Team",
-        details: "Unknown RFID tag attempted access to Pump P-001",
-        action: "Security protocols updated"
-      }
-    ],
-    fuelConsumptionTrends: [
-      { date: '2025-07-23', ownVehicles: 12450, hireVehicles: 8920, total: 21370 },
-      { date: '2025-07-24', ownVehicles: 13200, hireVehicles: 9340, total: 22540 },
-      { date: '2025-07-25', ownVehicles: 11890, hireVehicles: 8760, total: 20650 },
-      { date: '2025-07-26', ownVehicles: 12780, hireVehicles: 9120, total: 21900 },
-      { date: '2025-07-27', ownVehicles: 13540, hireVehicles: 9680, total: 23220 },
-      { date: '2025-07-28', ownVehicles: 12980, hireVehicles: 9230, total: 22210 },
-      { date: '2025-07-29', ownVehicles: 13847, hireVehicles: 9456, total: 23303 }
-    ]
+    // Fuel consumption data for graph based on period
+    fuelConsumptionData: {
+      day: [
+        { period: 'Mon', ownVehicles: 2340, hireVehicles: 1890 },
+        { period: 'Tue', ownVehicles: 2180, hireVehicles: 1650 },
+        { period: 'Wed', ownVehicles: 2560, hireVehicles: 2100 },
+        { period: 'Thu', ownVehicles: 2890, hireVehicles: 2340 },
+        { period: 'Fri', ownVehicles: 3120, hireVehicles: 2580 },
+        { period: 'Sat', ownVehicles: 2780, hireVehicles: 2230 },
+        { period: 'Sun', ownVehicles: 1890, hireVehicles: 1450 }
+      ],
+      month: [
+        { period: 'Jan', ownVehicles: 85400, hireVehicles: 67800 },
+        { period: 'Feb', ownVehicles: 78200, hireVehicles: 65400 },
+        { period: 'Mar', ownVehicles: 92300, hireVehicles: 78900 },
+        { period: 'Apr', ownVehicles: 89700, hireVehicles: 74500 },
+        { period: 'May', ownVehicles: 95600, hireVehicles: 82300 },
+        { period: 'Jun', ownVehicles: 88900, hireVehicles: 76800 },
+        { period: 'Jul', ownVehicles: 94200, hireVehicles: 81200 }
+      ],
+      year: [
+        { period: '2019', ownVehicles: 890000, hireVehicles: 720000 },
+        { period: '2020', ownVehicles: 920000, hireVehicles: 780000 },
+        { period: '2021', ownVehicles: 1050000, hireVehicles: 890000 },
+        { period: '2022', ownVehicles: 1180000, hireVehicles: 950000 },
+        { period: '2023', ownVehicles: 1340000, hireVehicles: 1120000 },
+        { period: '2024', ownVehicles: 1520000, hireVehicles: 1280000 },
+        { period: '2025', ownVehicles: 1680000, hireVehicles: 1420000 }
+      ]
+    }
   };
 
   const getStatusColor = (status) => {
@@ -609,15 +555,6 @@ const FDMS = () => {
 
   const getCategoryColor = (category) => {
     return category === 'Own' ? 'text-green-600 bg-green-100 border-green-200' : 'text-purple-600 bg-purple-100 border-purple-200';
-  };
-
-  const getAlertColor = (severity) => {
-    switch (severity) {
-      case 'high': return 'text-red-600 bg-red-50 border-red-200';
-      case 'medium': return 'text-orange-600 bg-orange-50 border-orange-200';
-      case 'low': return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-      default: return 'text-gray-600 bg-gray-50 border-gray-200';
-    }
   };
 
   const filteredVehicleTypes = fdmsData.vehicleTypeWise.filter(vehicleType => {
@@ -636,10 +573,91 @@ const FDMS = () => {
     return matchesSearch && matchesProject && matchesCategory;
   });
 
-  const filteredAlerts = fdmsData.alerts.filter(alert => {
-    if (alertsFilter === 'all') return true;
-    return alert.severity === alertsFilter;
-  });
+  // Fuel consumption graph component
+  const FuelConsumptionGraph = () => {
+    const data = fdmsData.fuelConsumptionData[fuelGraphPeriod];
+    const maxValue = Math.max(...data.map(d => Math.max(d.ownVehicles, d.hireVehicles)));
+    
+    return (
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-lg font-semibold text-gray-900">Fuel Consumption - Own vs Hire Vehicles</h3>
+          <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2">
+              <div className="w-3 h-3 bg-green-500 rounded"></div>
+              <span className="text-sm text-gray-600">Own Vehicles</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <div className="w-3 h-3 bg-purple-500 rounded"></div>
+              <span className="text-sm text-gray-600">Hire Vehicles</span>
+            </div>
+            <select
+              value={fuelGraphPeriod}
+              onChange={(e) => setFuelGraphPeriod(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            >
+              <option value="day">Day Wise</option>
+              <option value="month">Month Wise</option>
+              <option value="year">Year Wise</option>
+            </select>
+          </div>
+        </div>
+        
+        <div className="h-80">
+          <div className="flex items-end justify-between h-full space-x-2">
+            {data.map((item, index) => (
+              <div key={index} className="flex-1 flex flex-col items-center">
+                <div className="w-full flex justify-center space-x-1 mb-2" style={{ height: '280px' }}>
+                  <div className="flex flex-col justify-end space-y-1">
+                    <div
+                      className="bg-green-500 rounded-t w-8 flex items-end justify-center"
+                      style={{ height: `${(item.ownVehicles / maxValue) * 260}px`, minHeight: '20px' }}
+                    >
+                      <span className="text-xs text-white font-medium mb-1">
+                        {(item.ownVehicles / 1000).toFixed(0)}K
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-col justify-end space-y-1">
+                    <div
+                      className="bg-purple-500 rounded-t w-8 flex items-end justify-center"
+                      style={{ height: `${(item.hireVehicles / maxValue) * 260}px`, minHeight: '20px' }}
+                    >
+                      <span className="text-xs text-white font-medium mb-1">
+                        {(item.hireVehicles / 1000).toFixed(0)}K
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <span className="text-xs font-medium text-gray-600">{item.period}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        
+        <div className="mt-4 grid grid-cols-3 gap-4 text-center">
+          <div className="p-3 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">
+              {data.reduce((sum, item) => sum + item.ownVehicles, 0).toLocaleString()}L
+            </div>
+            <div className="text-sm text-green-600">Total Own Vehicles</div>
+          </div>
+          <div className="p-3 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">
+              {data.reduce((sum, item) => sum + item.hireVehicles, 0).toLocaleString()}L
+            </div>
+            <div className="text-sm text-purple-600">Total Hire Vehicles</div>
+          </div>
+          <div className="p-3 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">
+              {data.reduce((sum, item) => sum + item.ownVehicles + item.hireVehicles, 0).toLocaleString()}L
+            </div>
+            <div className="text-sm text-blue-600">Total Fuel</div>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   const renderDashboard = () => (
     <div className="space-y-6">
@@ -687,16 +705,19 @@ const FDMS = () => {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Active Alerts</p>
-              <p className="text-2xl font-bold text-gray-900">{fdmsData.alerts.filter(a => a.status === 'Active').length}</p>
-              <p className="text-sm text-red-600">{fdmsData.summary.fuelTheftAlerts} theft alerts</p>
+              <p className="text-sm font-medium text-gray-600">Total Transactions</p>
+              <p className="text-2xl font-bold text-gray-900">{fdmsData.summary.totalTransactions}</p>
+              <p className="text-sm text-blue-600">Avg. {fdmsData.summary.avgFillTime} min/fill</p>
             </div>
-            <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6 text-red-600" />
+            <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
+              <Activity className="w-6 h-6 text-orange-600" />
             </div>
           </div>
         </div>
       </div>
+
+      {/* Fuel Consumption Graph */}
+      <FuelConsumptionGraph />
 
       {/* Project Overview */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -817,12 +838,6 @@ const FDMS = () => {
                 <span className="text-gray-600">Fuel Cost:</span>
                 <span className="font-medium">₹{vehicleType.fuelCost.toLocaleString()}</span>
               </div>
-              {vehicleType.alerts > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-red-600">Alerts:</span>
-                  <span className="font-medium text-red-600">{vehicleType.alerts}</span>
-                </div>
-              )}
             </div>
           </div>
         ))}
@@ -1040,92 +1055,6 @@ const FDMS = () => {
     </div>
   );
 
-  const renderAlerts = () => (
-    <div className="space-y-6">
-      {/* Alert Filters */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-900">Alert Management</h3>
-          <div className="flex items-center space-x-4">
-            <select
-              value={alertsFilter}
-              onChange={(e) => setAlertsFilter(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="all">All Alerts</option>
-              <option value="high">High Priority</option>
-              <option value="medium">Medium Priority</option>
-              <option value="low">Low Priority</option>
-            </select>
-            <button className="flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
-              <CheckCircle className="w-4 h-4" />
-              <span>Mark All Read</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Alert Cards */}
-      <div className="space-y-4">
-        {filteredAlerts.map((alert) => (
-          <div key={alert.id} className={`rounded-lg border p-6 ${getAlertColor(alert.severity)}`}>
-            <div className="flex items-start justify-between">
-              <div className="flex items-start space-x-4">
-                <div className="mt-1">
-                  {alert.type === 'theft' && <Shield className="w-5 h-5 text-red-600" />}
-                  {alert.type === 'maintenance' && <Wrench className="w-5 h-5 text-orange-600" />}
-                  {alert.type === 'level' && <Fuel className="w-5 h-5 text-blue-600" />}
-                  {alert.type === 'efficiency' && <TrendingDown className="w-5 h-5 text-yellow-600" />}
-                  {alert.type === 'security' && <AlertOctagon className="w-5 h-5 text-red-600" />}
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center space-x-2 mb-2">
-                    <h4 className="font-medium text-gray-900">{alert.message}</h4>
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                      alert.severity === 'high' ? 'bg-red-100 text-red-800' :
-                      alert.severity === 'medium' ? 'bg-orange-100 text-orange-800' :
-                      'bg-yellow-100 text-yellow-800'
-                    }`}>
-                      {alert.severity.toUpperCase()}
-                    </span>
-                  </div>
-                  <p className="text-sm text-gray-600 mb-2">{alert.details}</p>
-                  <div className="flex items-center space-x-4 text-sm text-gray-500">
-                    <span className="flex items-center space-x-1">
-                      <Clock className="w-4 h-4" />
-                      <span>{alert.timestamp}</span>
-                    </span>
-                    <span className="flex items-center space-x-1">
-                      <MapPin className="w-4 h-4" />
-                      <span>{alert.location}</span>
-                    </span>
-                    <span className="flex items-center space-x-1">
-                      <User className="w-4 h-4" />
-                      <span>{alert.assignedTo}</span>
-                    </span>
-                  </div>
-                  {alert.action && (
-                    <div className="mt-2 text-sm text-blue-600 font-medium">
-                      Action: {alert.action}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center space-x-2">
-                <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getStatusColor(alert.status)}`}>
-                  {alert.status}
-                </span>
-                <button className="text-gray-400 hover:text-gray-600">
-                  <XCircle className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-
   const renderPumpStatus = () => (
     <div className="space-y-6">
       {/* Pump Status Overview */}
@@ -1240,12 +1169,9 @@ const FDMS = () => {
     <div className="bg-gray-50 min-h-screen">
       {/* Header */}
       <div className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+        <div className="max-w-7xl mx-auto px-0 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
-              <div className="w-12 h-12 bg-gradient-to-r from-blue-600 to-indigo-700 rounded-xl flex items-center justify-center shadow-lg">
-                <Fuel className="w-6 h-6 text-white" />
-              </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">FDMS - Fuel Dispense Management System</h1>
                 <p className="text-gray-600">Megha Engineering & Infrastructure Ltd. - Real-time Fuel Monitoring</p>
@@ -1253,20 +1179,6 @@ const FDMS = () => {
             </div>
             
             <div className="flex items-center space-x-4">
-              <div className="text-right">
-                <div className="text-sm font-medium text-gray-900">
-                  {currentTime.toLocaleDateString('en-IN', { 
-                    weekday: 'long', 
-                    year: 'numeric', 
-                    month: 'long', 
-                    day: 'numeric' 
-                  })}
-                </div>
-                <div className="text-lg font-bold text-blue-600">
-                  {currentTime.toLocaleTimeString('en-IN')}
-                </div>
-              </div>
-              
               <div className="flex items-center space-x-2">
                 <select 
                   value={selectedPeriod}
@@ -1291,13 +1203,12 @@ const FDMS = () => {
 
       {/* Navigation */}
       <div className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-6">
+        <div className="max-w-7xl mx-auto px-0">
           <nav className="flex space-x-8">
             {[
               { id: 'dashboard', name: 'Dashboard', icon: BarChart3 },
               { id: 'vehicles', name: 'Vehicle Types', icon: Truck },
               { id: 'transactions', name: 'Transactions', icon: Activity },
-              { id: 'alerts', name: 'Alerts', icon: Bell },
               { id: 'pumps', name: 'Pump Status', icon: Fuel }
             ].map((tab) => {
               const Icon = tab.icon;
@@ -1313,11 +1224,6 @@ const FDMS = () => {
                 >
                   <Icon className="w-4 h-4" />
                   <span>{tab.name}</span>
-                  {tab.id === 'alerts' && fdmsData.alerts.filter(a => a.status === 'Active').length > 0 && (
-                    <span className="bg-red-500 text-white text-xs rounded-full px-2 py-1">
-                      {fdmsData.alerts.filter(a => a.status === 'Active').length}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -1326,11 +1232,10 @@ const FDMS = () => {
       </div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-7xl mx-auto px-0 py-8">
         {selectedView === 'dashboard' && renderDashboard()}
         {selectedView === 'vehicles' && renderVehicleTypeDetails()}
         {selectedView === 'transactions' && renderTransactions()}
-        {selectedView === 'alerts' && renderAlerts()}
         {selectedView === 'pumps' && renderPumpStatus()}
       </div>
     </div>
