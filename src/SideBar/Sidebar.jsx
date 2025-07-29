@@ -91,11 +91,11 @@ const Sidebar = ({ onLogout }) => {
 
   const navigationData = [
     {
-      key: 'dashboard',
-      title: 'Dashboard',
+      key: 'fuel',
+      title: 'Fuel',
       icon: LayoutDashboard,
       children: [
-        { name: 'System Overview', icon: BarChart3, path: '/dashboard/overview' },
+        { name: 'Theft', icon: BarChart3, path: '/fuel/theft' },
         { name: 'Vehicle Dashboard', icon: Car, path: '/dashboard/vehicle' },
         { name: 'Turnaround Time Dashboard', icon: Clock, path: '/dashboard/turnaroundtime' },
         { name: 'Loadout Tracking', icon: Package, path: '/dashboard/loadouttracking' },
