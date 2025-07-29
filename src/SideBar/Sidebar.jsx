@@ -2,35 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { 
   ChevronDown, 
   ChevronUp, 
-  LayoutDashboard, 
-  Globe,
-  Building2,
-  Monitor,
-  Users,
-  LogOut,
+  Fuel, 
+  Activity, 
+  Users, 
+  Wrench, 
+  Settings, 
+  Truck, 
+  AlertTriangle,
   BarChart3,
-  Car,
   Clock,
-  Package,
-  Router,
-  TrendingUp,
-  Eye,
   Shield,
-  Activity,
-  Camera,
-  Bell,
-  CheckCircle,
-  Timer,
-  UserCheck,
-  Settings,
-  User,
-  Truck,
-  Wrench,
-  Server,
-  AlertCircle,
-  AlarmCheck,
-  HelpCircle,
-  MapPin
+  DollarSign,
+  MapPin,
+  FileText,
+  LogOut,
+  HelpCircle
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -89,123 +75,138 @@ const Sidebar = ({ onLogout }) => {
     navigate('/login'); // navigate to login page
   };
 
+
+
+  const getKRAIcon = (kraName) => {
+    switch (kraName.toLowerCase()) {
+      case 'fuel': return Fuel;
+      case 'utilization': return Activity;
+      case 'hire p&m': return Truck;
+      case 'spares': return Settings;
+      case 'manpower': return Users;
+      case 'maintenance': return Wrench;
+      case 'equipment health alerts': return AlertTriangle;
+      case 'other p&m kras': return BarChart3;
+      default: return FileText;
+    }
+  };
+
+  const getKPIIcon = (kpiName) => {
+    const name = kpiName.toLowerCase();
+    if (name.includes('theft')) return Shield;
+    if (name.includes('consumption')) return Fuel;
+    if (name.includes('utilization')) return Activity;
+    if (name.includes('maintenance')) return Wrench;
+    if (name.includes('time') || name.includes('hours')) return Clock;
+    if (name.includes('cost') || name.includes('charges')) return DollarSign;
+    if (name.includes('gps') || name.includes('location')) return MapPin;
+    return BarChart3;
+  };
+
   const navigationData = [
     {
       key: 'fuel',
       title: 'Fuel',
-      icon: LayoutDashboard,
+      icon: Fuel,
       children: [
-        { name: 'Theft', icon: BarChart3, path: '/fuel/theft' },
-        { name: 'Vehicle Dashboard', icon: Car, path: '/dashboard/vehicle' },
-        { name: 'Turnaround Time Dashboard', icon: Clock, path: '/dashboard/turnaroundtime' },
-        { name: 'Loadout Tracking', icon: Package, path: '/dashboard/loadouttracking' },
-        { name: 'Device Dashboard', icon: Router, path: '/dashboard/device' },
-        { name: 'Station Performance', icon: TrendingUp, path: '/dashboard/stationperformance' }
+        { name: 'Theft', icon: Shield, path: '/fuel/theft' },
+        { name: 'Consumption', icon: Fuel, path: '/fuel/consumption' },
+        { name: 'Norms Vs Consumption', icon: BarChart3, path: '/fuel/norms-vs-consumption' },
+        { name: 'Fuel Debit (For Hire Vendors and Subcontractors)', icon: DollarSign, path: '/fuel/fuel-debit' },
+        { name: 'Excess Fuel Consumed in Own Equipment', icon: Fuel, path: '/fuel/excess-fuel' },
+        { name: 'Fuel Issue', icon: Fuel, path: '/fuel/fuel-issue' },
+        { name: 'Fuel Level in the Tank', icon: Fuel, path: '/fuel/fuel-level' },
+        { name: 'Hire Vs Own Comparison(For Same Kind of Equipment)', icon: BarChart3, path: '/fuel/hire-vs-own' }
       ]
     },
     {
-      key: 'digital-twin',
-      title: 'Digital Twin',
-      icon: Globe,
+      key: 'utilization',
+      title: 'Utilization',
+      icon: Activity,
       children: [
-        { name: 'Site Layout Digital Twin', icon: Eye, path: '/digitaltwin/sitetwin' },
-        { name: '3D Digital Twin', icon: Building2, path: '/digitaltwin/3dtwin' }
+        { name: 'Utilization Vs. Availability', icon: Activity, path: '/utilization/vs-availability' },
+        { name: 'Daily Log details for Own & Hire Equipment', icon: FileText, path: '/utilization/daily-log' },
+        { name: 'Reason for Idle', icon: Clock, path: '/utilization/idle-reason' },
+        { name: 'Hire Vs Own Comparison', icon: BarChart3, path: '/utilization/hire-vs-own' },
+        { name: 'Surplus', icon: BarChart3, path: '/utilization/surplus' },
+        { name: 'Utilisation Reports for requested periods for Own and Hire Equipment', icon: FileText, path: '/utilization/reports' }
       ]
     },
     {
-      key: 'station-overview',
-      title: 'Station Performance',
-      icon: Building2,
+      key: 'hire-pm',
+      title: 'Hire P&M',
+      icon: Truck,
       children: [
-        { name: 'Station Overview', icon: Building2, path: '/station/stationoverview' },
-        { name: 'Performance Matrix', icon: BarChart3, path: '/station/performancematrix' },
-        { name: 'Incidents', icon: Shield, path: '/station/incidents' },
-        { name: 'Personnel Efficiency', icon: Activity, path: '/station/StationPersonnelEfficiency' },
-        { name: 'Vehicle ThroughPut', icon: Activity, path: '/station/vehiclethroughput' },
-        { name: 'Turnaround Time', icon: Activity, path: '/station/turnaroundtime' }
+        { name: 'Hire charges Reports', icon: DollarSign, path: '/hire-pm/charges-reports' },
+        { name: 'Debit (For Excess Fuel, Breakdown and any other reasons)', icon: DollarSign, path: '/hire-pm/debit' },
+        { name: 'Online Process for Hiring (Offer to Workorder to Billing)', icon: FileText, path: '/hire-pm/online-process' },
+        { name: 'Billing Reports', icon: FileText, path: '/hire-pm/billing-reports' },
+        { name: 'Hire charges Vs. Production', icon: BarChart3, path: '/hire-pm/charges-vs-production' }
       ]
     },
     {
-      key: 'monitoring',
-      title: 'Monitoring',
-      icon: Monitor,
+      key: 'spares',
+      title: 'Spares',
+      icon: Settings,
       children: [
-        { name: 'Live Dashboard', icon: Activity, path: '/monitoring/livedashboard' },
-        { name: 'Detection', icon: Eye, path: '/monitoring/detection' },
-        { name: 'Events Logs & Alerts', icon: Bell, path: '/monitoring/eventslog-alerts' },
-        { name: 'Live Camera Feed', icon: Camera, path: '/monitoring/livecamera' },
-        { name: 'Safety Compliance', icon: CheckCircle, path: '/monitoring/safetycompliance' },
-        { name: 'SLA Monitoring', icon: Timer, path: '/monitoring/sla' }
+        { name: 'Availability Reports', icon: FileText, path: '/spares/availability' },
+        { name: 'Spares Life Monitoring', icon: Clock, path: '/spares/life-monitoring' },
+        { name: 'Stock Monitoring', icon: BarChart3, path: '/spares/stock-monitoring' },
+        { name: 'Online Surplus Stock', icon: BarChart3, path: '/spares/surplus-stock' },
+        { name: 'Spares Consumption', icon: BarChart3, path: '/spares/consumption' },
+        { name: 'FOC Spares Monitoring', icon: BarChart3, path: '/spares/foc-monitoring' },
+        { name: 'Reports & Alerts', icon: FileText, path: '/spares/reports-alerts' }
       ]
     },
     {
-      key: 'user-management',
-      title: 'User Management',
+      key: 'manpower',
+      title: 'Manpower',
       icon: Users,
       children: [
-        { name: 'Associates', icon: User, path: '/management/associates' },
-        { name: 'Traffic Controllers', icon: UserCheck, path: '/management/trafficcontrollers' },
-        { name: 'Delivery Associates', icon: UserCheck, path: '/management/deliveryassociates' },
-        { name: 'Users', icon: Users, path: '/management/users' },
-        { name: 'Roles', icon: Settings, path: '/management/roles' }
+        { name: 'Men Vs Machinery', icon: BarChart3, path: '/manpower/men-vs-machinery' },
+        { name: 'Online Attendance', icon: Users, path: '/manpower/attendance' },
+        { name: 'Behavioural Reports and Alerts', icon: FileText, path: '/manpower/behavioural-reports' },
+        { name: 'Transfer', icon: Users, path: '/manpower/transfer' },
+        { name: 'Operating Crew Data', icon: Users, path: '/manpower/crew-data' }
       ]
     },
     {
-      key: 'master-data',
-      title: 'Master Data',
-      icon: Users,
+      key: 'maintenance',
+      title: 'Maintenance',
+      icon: Wrench,
       children: [
-        {
-          key: 'delivery-site',
-          name: 'Delivery & Site',
-          icon: Building2,
-          children: [
-            { name: 'Delivery Stations', icon: User, path: '/delivery-site/deliverystations' },
-            { name: 'Building Types', icon: User, path: '/delivery-site/buildingtypes' },
-            { name: 'Site Layout', icon: UserCheck, path: '/delivery-site/sitelayout' },
-            { name: 'Launch Pads', icon: Users, path: '/delivery-site/launchpads' },
-            { name: 'Parking Spots', icon: Settings, path: '/delivery-site/parkingspots' },
-            { name: 'Traffic Signals', icon: Settings, path: '/delivery-site/trafficsignals' }
-          ]
-        },
-        {
-          key: 'vehicles-routes',
-          name: 'Vehicles & Routes',
-          icon: Truck,
-          children: [
-            { name: 'Vehicles', icon: Car, path: '/vehicles-routes/vehicles' },
-            { name: 'Dispatch Waves', icon: Clock, path: '/vehicles-routes/dispatch-waves' }
-          ]
-        },
-        {
-          key: 'equipment',
-          name: 'Equipment',
-          icon: Wrench,
-          children: [
-            { name: 'Devices', icon: Router, path: '/equipment/devices' },
-            { name: 'Camera Units', icon: Camera, path: '/equipment/cameraunits' },
-            { name: 'PA Speakers', icon: Bell, path: '/equipment/paspeakers' },
-            { name: 'Sensors', icon: Activity, path: '/equipment/sensors' },
-            { name: 'Display Units', icon: Monitor, path: '/equipment/displayunits' },
-            { name: 'Edge Servers', icon: Server, path: '/equipment/edgeservers' }
-          ]
-        },
-        {
-          key: 'events-alerts',
-          name: 'Events & Alerts',
-          icon: Bell,
-          children: [
-            { name: 'Events', icon: AlertCircle, path: '/events' },
-            { name: 'Alerts', icon: AlarmCheck, path: '/alerts' }
-          ]
-        }
+        { name: 'Daily Maintenance', icon: Wrench, path: '/maintenance/daily' },
+        { name: 'Breakdown Maintenance', icon: AlertTriangle, path: '/maintenance/breakdown' },
+        { name: 'Periodical Maintenance', icon: Clock, path: '/maintenance/periodical' },
+        { name: 'Alerts', icon: AlertTriangle, path: '/maintenance/alerts' },
+        { name: 'Reports', icon: FileText, path: '/maintenance/reports' }
       ]
     },
     {
-      key: 'facility-areas',
-      title: 'Facility Areas',
-      icon: MapPin,
-      path: '/facilityareas'
+      key: 'equipment-health',
+      title: 'Equipment Health Alerts',
+      icon: AlertTriangle,
+      children: [
+        { name: 'Engine', icon: AlertTriangle, path: '/equipment-health/engine' },
+        { name: 'Hydraulic', icon: AlertTriangle, path: '/equipment-health/hydraulic' },
+        { name: 'Transmission', icon: AlertTriangle, path: '/equipment-health/transmission' },
+        { name: 'Others', icon: AlertTriangle, path: '/equipment-health/others' }
+      ]
+    },
+    {
+      key: 'other-kras',
+      title: 'Other P&M KRAs',
+      icon: BarChart3,
+      children: [
+        { name: 'Deployment', icon: BarChart3, path: '/other-kras/deployment' },
+        { name: 'RTA', icon: FileText, path: '/other-kras/rta' },
+        { name: 'Insurance', icon: Shield, path: '/other-kras/insurance' },
+        { name: 'Productivity', icon: BarChart3, path: '/other-kras/productivity' },
+        { name: 'AMG Cost', icon: DollarSign, path: '/other-kras/amg-cost' },
+        { name: 'GPS', icon: MapPin, path: '/other-kras/gps' },
+        { name: 'P&M Masters', icon: FileText, path: '/other-kras/masters' },
+        { name: 'Physical Reports Upload', icon: FileText, path: '/other-kras/reports-upload' }
+      ]
     }
   ];
 
@@ -245,7 +246,7 @@ const Sidebar = ({ onLogout }) => {
           onClick={() => handleNavClick(item.path)}
           className={`flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors group cursor-pointer ${
             itemIsActive 
-              ? 'bg-blue-600 text-white' 
+              ? 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white' 
               : 'text-slate-400 hover:bg-slate-800 hover:text-slate-300'
           }`}
           style={{ paddingLeft: `${paddingLeft}px` }}
@@ -280,10 +281,10 @@ const Sidebar = ({ onLogout }) => {
       {/* Logo Section */}
       <div className="p-6 border-b border-slate-700">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
-            <Building2 className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 bg-gradient-to-r from-yellow-400 to-orange-500 rounded-lg flex items-center justify-center">
+            <BarChart3 className="w-6 h-6 text-white" />
           </div>
-          <h1 className="text-lg font-semibold">LaunchPad</h1>
+          <h1 className="text-lg font-semibold">P&M Dashboard</h1>
         </div>
       </div>
 
@@ -321,7 +322,7 @@ const Sidebar = ({ onLogout }) => {
                     onClick={() => handleNavClick(section.path)}
                     className={`flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors group cursor-pointer ${
                       sectionIsActive 
-                        ? 'bg-blue-600 text-white' 
+                        ? 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white' 
                         : 'text-slate-400 hover:bg-slate-800 hover:text-slate-300'
                     }`}
                   >
@@ -349,8 +350,8 @@ const Sidebar = ({ onLogout }) => {
           onClick={() => handleNavClick('/help-desk')}
           className={`flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors group cursor-pointer ${
             isActive('/help-desk') 
-              ? 'bg-blue-600 text-white' 
-              : 'text-slate-400 hover:bg-blue-600 hover:text-white'
+              ? 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white' 
+              : 'text-slate-400 hover:bg-gradient-to-r from-yellow-400 to-orange-500 hover:text-white'
           }`}
         >
           <HelpCircle className={`w-5 h-5 ${
@@ -368,8 +369,8 @@ const Sidebar = ({ onLogout }) => {
           onClick={() => handleNavClick('/settings')}
           className={`flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors group cursor-pointer ${
             isActive('/settings') 
-              ? 'bg-blue-600 text-white' 
-              : 'text-slate-400 hover:bg-blue-600 hover:text-white'
+              ? 'bg-gradient-to-r from-yellow-400 to-orange-500 text-white' 
+              : 'text-slate-400 hover:bg-gradient-to-r from-yellow-400 to-orange-500 hover:text-white'
           }`}
         >
           <Settings className={`w-5 h-5 ${
@@ -385,14 +386,19 @@ const Sidebar = ({ onLogout }) => {
         </div>
       </div>
 
-      {/* Logout */}
+      {/* Footer & Logout */}
       <div className="p-4 border-t border-slate-700">
         <div 
           onClick={handleLogoutClick}
-          className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-red-600 cursor-pointer transition-colors group"
+          className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-red-600 cursor-pointer transition-colors group mb-4"
         >
           <LogOut className="w-5 h-5 text-slate-400 group-hover:text-white" />
           <span className="text-sm font-medium text-slate-300 group-hover:text-white">Logout</span>
+        </div>
+        
+        <div className="text-xs text-slate-400 text-center">
+          <p>Fleet Management System</p>
+          <p className="mt-1">Version 2.0</p>
         </div>
       </div>
     </div>
