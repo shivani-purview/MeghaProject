@@ -7,6 +7,8 @@ import Settings from '../Settings/Settings';
 import Sidebar from '../SideBar/Sidebar';
 import Navbar from '../NavBar/Navbar';
 import NormsVsConsumption from '../Fuel/NormsVsConsumption';
+import ExcessFuelConsumption from '../Fuel/ExcessFuelConsumption';
+import FuelIssue from '../Fuel/FuelIssue';
 
 
 const DashboardCastleMatic = ({ onLogout }) => {
@@ -20,6 +22,8 @@ const DashboardCastleMatic = ({ onLogout }) => {
             <Route path="/" element={<Navigate to="/fuel/theft" replace />} />
             <Route path="/fuel/theft" element={<Theft />} />
             <Route path="/fuel/norms-vs-consumption" element={<NormsVsConsumption />} />
+            <Route path="/fuel/excess-fuel" element={<ExcessFuelConsumption />} />
+            <Route path="/fuel/fuel-issue" element={<FuelIssue />} />
 
 
 
