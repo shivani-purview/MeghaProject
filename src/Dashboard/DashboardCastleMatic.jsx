@@ -6,6 +6,7 @@ import HelpDesk from '../HelpDesk/HelpDesk';
 import Settings from '../Settings/Settings';
 import Sidebar from '../SideBar/Sidebar';
 import Navbar from '../NavBar/Navbar';
+import NormsVsConsumption from '../Fuel/NormsVsConsumption';
 
 
 const DashboardCastleMatic = ({ onLogout }) => {
@@ -18,6 +19,7 @@ const DashboardCastleMatic = ({ onLogout }) => {
           <Routes>
             <Route path="/" element={<Navigate to="/fuel/theft" replace />} />
             <Route path="/fuel/theft" element={<Theft />} />
+            <Route path="/fuel/norms-vs-consumption" element={<NormsVsConsumption />} />
 
 
 
