@@ -75,34 +75,6 @@ const Sidebar = ({ onLogout }) => {
     navigate('/login'); // navigate to login page
   };
 
-
-
-  const getKRAIcon = (kraName) => {
-    switch (kraName.toLowerCase()) {
-      case 'fuel': return Fuel;
-      case 'utilization': return Activity;
-      case 'hire p&m': return Truck;
-      case 'spares': return Settings;
-      case 'manpower': return Users;
-      case 'maintenance': return Wrench;
-      case 'equipment health alerts': return AlertTriangle;
-      case 'other p&m kras': return BarChart3;
-      default: return FileText;
-    }
-  };
-
-  const getKPIIcon = (kpiName) => {
-    const name = kpiName.toLowerCase();
-    if (name.includes('theft')) return Shield;
-    if (name.includes('consumption')) return Fuel;
-    if (name.includes('utilization')) return Activity;
-    if (name.includes('maintenance')) return Wrench;
-    if (name.includes('time') || name.includes('hours')) return Clock;
-    if (name.includes('cost') || name.includes('charges')) return DollarSign;
-    if (name.includes('gps') || name.includes('location')) return MapPin;
-    return BarChart3;
-  };
-
   const navigationData = [
     {
       key: 'fuel',
@@ -112,7 +84,7 @@ const Sidebar = ({ onLogout }) => {
         { name: 'Theft', icon: Shield, path: '/fuel/theft' },
         { name: 'Consumption', icon: Fuel, path: '/fuel/consumption' },
         { name: 'Norms Vs Consumption', icon: BarChart3, path: '/fuel/norms-vs-consumption' },
-        { name: 'Fuel Debit (For Hire Vendors and Subcontractors)', icon: DollarSign, path: '/fuel/fuel-debit' },
+        { name: 'Fuel Debit', icon: DollarSign, path: '/fuel/fuel-debit' },
         { name: 'Excess Fuel Consumed in Own Equipment', icon: Fuel, path: '/fuel/excess-fuel' },
         { name: 'Fuel Issue', icon: Fuel, path: '/fuel/fuel-issue' },
         { name: 'Fuel Level in the Tank', icon: Fuel, path: '/fuel/fuel-level' },
@@ -387,18 +359,13 @@ const Sidebar = ({ onLogout }) => {
       </div>
 
       {/* Footer & Logout */}
-      <div className="p-4 border-t border-slate-700">
+      <div className="p-2 border-t border-slate-700">
         <div 
           onClick={handleLogoutClick}
           className="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-red-600 cursor-pointer transition-colors group mb-4"
         >
           <LogOut className="w-5 h-5 text-slate-400 group-hover:text-white" />
           <span className="text-sm font-medium text-slate-300 group-hover:text-white">Logout</span>
-        </div>
-        
-        <div className="text-xs text-slate-400 text-center">
-          <p>Fleet Management System</p>
-          <p className="mt-1">Version 2.0</p>
         </div>
       </div>
     </div>
