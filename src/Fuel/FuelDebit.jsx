@@ -721,7 +721,7 @@ const FuelDebit = () => {
                 <span className="text-sm font-medium text-yellow-800">Overdue Payments</span>
                 <span className="text-xs bg-yellow-200 text-yellow-800 px-2 py-1 rounded-full">5 Vendors</span>
               </div>
-              <p className="text-xs text-yellow-600">Payments pending >15 days</p>
+              <p className="text-xs text-yellow-600">Payments pending 15 days</p>
             </div>
             
             <div className="bg-orange-50 rounded-lg p-4 border border-orange-100">

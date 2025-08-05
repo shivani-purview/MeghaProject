@@ -1,236 +1,419 @@
-import React, { useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend } from 'recharts';
-import { Download, Eye, ChevronDown } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LineChart, Line, PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+import { AlertTriangle, TrendingUp, TrendingDown, Activity, Fuel, Truck, Calendar } from 'lucide-react';
 
 const NormsVsConsumption = () => {
-  const [selectedUnit, setSelectedUnit] = useState('Lt/hrs');
-  const [selectedPeriod, setSelectedPeriod] = useState('June 2025');
+  const [selectedFilter, setSelectedFilter] = useState('both');
+  const [timeRange, setTimeRange] = useState('monthly');
 
-  const chartData = [
-    {
-      name: 'Tippers',
-      norms: 97,
-      consumption: 27,
-      variance: 70
-    },
-    {
-      name: 'Trucks',
-      norms: 97,
-      consumption: 31,
-      variance: 66
-    },
-    {
-      name: 'Vans',
-      norms: 76,
-      consumption: 24,
-      variance: 52
-    },
-    {
-      name: 'Buses',
-      norms: 69,
-      consumption: 55,
-      variance: 14
-    },
-    {
-      name: 'Sedans',
-      norms: 87,
-      consumption: 87,
-      variance: 0
-    },
-    {
-      name: 'Wagons',
-      norms: 95,
-      consumption: 65,
-      variance: 30
-    },
-    {
-      name: 'Jeeps',
-      norms: 44,
-      consumption: 34,
-      variance: 10
-    },
-    {
-      name: 'SUV',
-      norms: 39,
-      consumption: 11,
-      variance: 28
-    },
-    {
-      name: 'XUV',
-      norms: 69,
-      consumption: 39,
-      variance: 30
-    },
-    {
-      name: 'Cranes',
-      norms: 91,
-      consumption: 32,
-      variance: 59
-    }
+  // Sample data with realistic fuel consumption metrics
+  const fuelData = {
+    monthly: [
+      { 
+        month: 'Jan 2024', 
+        ownActual: 8.2, ownNorm: 7.5, ownVehicles: 25,
+        hiredActual: 9.1, hiredNorm: 8.0, hiredVehicles: 15,
+        totalDistance: 45000, totalFuelCost: 380000
+      },
+      { 
+        month: 'Feb 2024', 
+        ownActual: 7.8, ownNorm: 7.5, ownVehicles: 25,
+        hiredActual: 8.8, hiredNorm: 8.0, hiredVehicles: 18,
+        totalDistance: 48000, totalFuelCost: 395000
+      },
+      { 
+        month: 'Mar 2024', 
+        ownActual: 8.5, ownNorm: 7.5, ownVehicles: 27,
+        hiredActual: 9.3, hiredNorm: 8.0, hiredVehicles: 20,
+        totalDistance: 52000, totalFuelCost: 425000
+      },
+      { 
+        month: 'Apr 2024', 
+        ownActual: 7.6, ownNorm: 7.5, ownVehicles: 28,
+        hiredActual: 8.5, hiredNorm: 8.0, hiredVehicles: 22,
+        totalDistance: 55000, totalFuelCost: 445000
+      },
+      { 
+        month: 'May 2024', 
+        ownActual: 8.9, ownNorm: 7.5, ownVehicles: 30,
+        hiredActual: 9.8, hiredNorm: 8.0, hiredVehicles: 25,
+        totalDistance: 58000, totalFuelCost: 485000
+      }
+    ]
+  };
+
+  // Alert configurations
+  const alertThresholds = {
+    critical: 1.5, // >1.5 L/km above norm
+    warning: 1.0,  // >1.0 L/km above norm
+    acceptable: 0.5 // Within 0.5 L/km of norm
+  };
+
+  // Calculate metrics based on selected filter
+  const processedData = useMemo(() => {
+    return fuelData[timeRange].map(item => {
+      const data = { ...item };
+      
+      // Calculate variances
+      data.ownVariance = item.ownActual - item.ownNorm;
+      data.hiredVariance = item.hiredActual - item.hiredNorm;
+      data.ownVariancePercent = ((item.ownActual - item.ownNorm) / item.ownNorm * 100);
+      data.hiredVariancePercent = ((item.hiredActual - item.hiredNorm) / item.hiredNorm * 100);
+      
+      // Status classification
+      data.ownStatus = Math.abs(data.ownVariance) <= alertThresholds.acceptable ? 'OK' : 
+                      Math.abs(data.ownVariance) <= alertThresholds.warning ? 'Warning' : 'Critical';
+      data.hiredStatus = Math.abs(data.hiredVariance) <= alertThresholds.acceptable ? 'OK' : 
+                        Math.abs(data.hiredVariance) <= alertThresholds.warning ? 'Warning' : 'Critical';
+      
+      return data;
+    });
+  }, [timeRange]);
+
+  // Latest month data for KPIs
+  const latestData = processedData[processedData.length - 1];
+  
+  // Fleet composition data
+  const fleetData = [
+    { name: 'Own Fleet', value: latestData.ownVehicles, color: '#8B5CF6' },
+    { name: 'Hired Fleet', value: latestData.hiredVehicles, color: '#06B6D4' }
   ];
 
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-white p-4 rounded-lg shadow-lg border border-gray-200">
-          <p className="font-semibold text-gray-900 mb-2">{label}</p>
-          {payload.map((entry, index) => (
-            <div key={index} className="flex items-center space-x-2 mb-1">
-              <div 
-                className="w-3 h-3 rounded-full" 
-                style={{ backgroundColor: entry.color }}
-              ></div>
-              <span className="text-sm text-gray-600 capitalize">{entry.dataKey}:</span>
-              <span className="text-sm font-medium text-gray-900">{entry.value} L</span>
-            </div>
-          ))}
-          <div className="border-t border-gray-200 mt-2 pt-2">
-            <span className="text-xs text-gray-500">
-              Variance: {payload[0]?.payload?.variance} L
-            </span>
-          </div>
-        </div>
-      );
+  // Efficiency metrics
+  const efficiencyMetrics = useMemo(() => {
+    const totalOwnVariance = processedData.reduce((sum, item) => sum + item.ownVariance, 0);
+    const totalHiredVariance = processedData.reduce((sum, item) => sum + item.hiredVariance, 0);
+    const avgOwnEfficiency = processedData.reduce((sum, item) => sum + item.ownActual, 0) / processedData.length;
+    const avgHiredEfficiency = processedData.reduce((sum, item) => sum + item.hiredActual, 0) / processedData.length;
+    
+    return {
+      ownTrend: totalOwnVariance > 0 ? 'increasing' : 'decreasing',
+      hiredTrend: totalHiredVariance > 0 ? 'increasing' : 'decreasing',
+      avgOwnEfficiency: avgOwnEfficiency.toFixed(1),
+      avgHiredEfficiency: avgHiredEfficiency.toFixed(1),
+      costImpact: (totalOwnVariance + totalHiredVariance) * 50000 // Estimated cost impact
+    };
+  }, [processedData]);
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'OK': return 'text-green-600 bg-green-50';
+      case 'Warning': return 'text-yellow-600 bg-yellow-50';
+      case 'Critical': return 'text-red-600 bg-red-50';
+      default: return 'text-gray-600 bg-gray-50';
     }
-    return null;
+  };
+
+  const getFilteredChartData = () => {
+    if (selectedFilter === 'both') return processedData;
+    return processedData.map(item => ({
+      ...item,
+      ...(selectedFilter === 'own' ? {
+        hiredActual: null,
+        hiredNorm: null
+      } : {
+        ownActual: null,
+        ownNorm: null
+      })
+    }));
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 mb-6">
+    <div className="min-h-screen bg-gray-50 p-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900 mb-1">Norms vs Consumption</h2>
-          <p className="text-sm text-gray-500">Equipment-wise fuel efficiency comparison</p>
-        </div>
-
-        <div className="flex items-center space-x-3">
-          {/* Unit Selector */}
-          <div className="relative">
-            <select 
-              value={selectedUnit}
-              onChange={(e) => setSelectedUnit(e.target.value)}
-              className="appearance-none bg-white border border-gray-300 rounded-lg px-4 py-2 pr-8 text-sm font-medium text-gray-700 hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value="Lt/hrs">Lt/hrs</option>
-              <option value="KM/Lt">KM/Lt</option>
-              <option value="Lt/100km">Lt/100km</option>
-            </select>
-            <ChevronDown className="absolute right-2 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+      <div className="mb-8">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Norms Vs Consumption</h1>
+            <p className="text-gray-600 mt-1">Fleet Operations</p>
           </div>
-
-          {/* Export PDF Button */}
-          <button className="flex items-center space-x-2 bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg transition-colors duration-200">
-            <Download className="w-4 h-4" />
-            <span className="text-sm font-medium">Export PDF</span>
-          </button>
-
-          {/* See All Button */}
-          <button className="flex items-center space-x-2 text-blue-600 hover:text-blue-700 px-3 py-2 rounded-lg hover:bg-blue-50 transition-colors duration-200">
-            <Eye className="w-4 h-4" />
-            <span className="text-sm font-medium">See All</span>
-          </button>
+          <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2 text-sm text-gray-500">
+              <Calendar className="w-4 h-4" />
+              <span>Last Updated: {new Date().toLocaleDateString()}</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Period Info */}
-      <div className="mb-6">
-        <div className="inline-flex items-center space-x-2 bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-sm">
-          <span className="font-medium">{selectedPeriod}</span>
-          <span>76 L</span>
-        </div>
-      </div>
-
-      {/* Chart */}
-      <div className="h-96">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={chartData}
-            margin={{
-              top: 20,
-              right: 30,
-              left: 20,
-              bottom: 60,
-            }}
-            barCategoryGap={15}
+      {/* Global Filter Tabs */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
+          <button
+            onClick={() => setSelectedFilter('both')}
+            className={`px-6 py-2 rounded-md text-sm font-medium transition-colors ${
+              selectedFilter === 'both'
+                ? 'bg-white text-purple-600 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-            <XAxis 
-              dataKey="name" 
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 12, fill: '#6B7280' }}
-              angle={-45}
-              textAnchor="end"
-              height={80}
+            Both Fleets
+          </button>
+          <button
+            onClick={() => setSelectedFilter('own')}
+            className={`px-6 py-2 rounded-md text-sm font-medium transition-colors ${
+              selectedFilter === 'own'
+                ? 'bg-white text-purple-600 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            Own Fleet
+          </button>
+          <button
+            onClick={() => setSelectedFilter('hired')}
+            className={`px-6 py-2 rounded-md text-sm font-medium transition-colors ${
+              selectedFilter === 'hired'
+                ? 'bg-white text-purple-600 shadow-sm'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            Hired Fleet
+          </button>
+        </div>
+        
+        <div className="flex items-center space-x-2">
+          <select
+            value={timeRange}
+            onChange={(e) => setTimeRange(e.target.value)}
+            className="px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+          >
+            <option value="monthly">Monthly View</option>
+            <option value="quarterly">Quarterly View</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Executive KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Fleet Efficiency</p>
+              <p className="text-2xl font-bold text-gray-900">
+                {selectedFilter === 'both' 
+                  ? ((parseFloat(efficiencyMetrics.avgOwnEfficiency) + parseFloat(efficiencyMetrics.avgHiredEfficiency)) / 2).toFixed(1)
+                  : selectedFilter === 'own' 
+                    ? efficiencyMetrics.avgOwnEfficiency
+                    : efficiencyMetrics.avgHiredEfficiency
+                } L/km
+              </p>
+              <p className="text-xs text-gray-500">Average consumption</p>
+            </div>
+            <div className="p-3 bg-purple-100 rounded-full">
+              <Fuel className="w-6 h-6 text-purple-600" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Total Fleet Size</p>
+              <p className="text-2xl font-bold text-gray-900">
+                {selectedFilter === 'both' 
+                  ? latestData.ownVehicles + latestData.hiredVehicles
+                  : selectedFilter === 'own' 
+                    ? latestData.ownVehicles
+                    : latestData.hiredVehicles
+                } Units
+              </p>
+              <p className="text-xs text-gray-500">Active vehicles</p>
+            </div>
+            <div className="p-3 bg-cyan-100 rounded-full">
+              <Truck className="w-6 h-6 text-cyan-600" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Monthly Distance</p>
+              <p className="text-2xl font-bold text-gray-900">
+                {(latestData.totalDistance / 1000).toFixed(0)}K km
+              </p>
+              <p className="text-xs text-gray-500">Current month</p>
+            </div>
+            <div className="p-3 bg-green-100 rounded-full">
+              <Activity className="w-6 h-6 text-green-600" />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-gray-600">Fuel Cost Impact</p>
+              <p className="text-2xl font-bold text-gray-900">
+                ₹{Math.abs(efficiencyMetrics.costImpact / 1000).toFixed(0)}K
+              </p>
+              <p className={`text-xs flex items-center ${efficiencyMetrics.costImpact > 0 ? 'text-red-500' : 'text-green-500'}`}>
+                {efficiencyMetrics.costImpact > 0 ? 'Over budget' : 'Under budget'}
+              </p>
+            </div>
+            <div className={`p-3 rounded-full ${efficiencyMetrics.costImpact > 0 ? 'bg-red-100' : 'bg-green-100'}`}>
+              {efficiencyMetrics.costImpact > 0 ? 
+                <TrendingUp className={`w-6 h-6 ${efficiencyMetrics.costImpact > 0 ? 'text-red-600' : 'text-green-600'}`} /> :
+                <TrendingDown className="w-6 h-6 text-green-600" />
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Alert Summary */}
+      <div className="bg-white rounded-lg shadow mb-8 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+          <AlertTriangle className="w-5 h-5 mr-2 text-orange-500" />
+          Performance Alerts & Status Summary
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {(selectedFilter === 'both' || selectedFilter === 'own') && (
+            <div className="border rounded-lg p-4">
+              <h4 className="font-medium text-gray-900 mb-3">Own Fleet Status</h4>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-600">Current Efficiency:</span>
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(latestData.ownStatus)}`}>
+                    {latestData.ownActual} L/km ({latestData.ownStatus})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-600">Variance from Norm:</span>
+                  <span className={`text-sm font-medium ${latestData.ownVariance > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                    {latestData.ownVariance > 0 ? '+' : ''}{latestData.ownVariance.toFixed(1)} L/km 
+                    ({latestData.ownVariancePercent.toFixed(1)}%)
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+          
+          {(selectedFilter === 'both' || selectedFilter === 'hired') && (
+            <div className="border rounded-lg p-4">
+              <h4 className="font-medium text-gray-900 mb-3">Hired Fleet Status</h4>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-600">Current Efficiency:</span>
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(latestData.hiredStatus)}`}>
+                    {latestData.hiredActual} L/km ({latestData.hiredStatus})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-gray-600">Variance from Norm:</span>
+                  <span className={`text-sm font-medium ${latestData.hiredVariance > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                    {latestData.hiredVariance > 0 ? '+' : ''}{latestData.hiredVariance.toFixed(1)} L/km 
+                    ({latestData.hiredVariancePercent.toFixed(1)}%)
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Charts Section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+        {/* Fuel Consumption Trend */}
+        <div className="bg-white rounded-lg shadow p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Fuel Consumption Trend (L/km)</h3>
+          <ResponsiveContainer width="100%" height={300}>
+            <LineChart data={getFilteredChartData()}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="month" />
+              <YAxis />
+              <Tooltip 
+                formatter={(value, name) => [
+                  typeof value === 'number' ? value.toFixed(1) : 'N/A',
+                  name.includes('Actual') ? name.replace('Actual', 'Actual Consumption') : 
+                  name.includes('Norm') ? name.replace('Norm', 'Standard Norm') : name
+                ]}
+              />
+              <Legend />
+              {(selectedFilter === 'both' || selectedFilter === 'own') && (
+                <>
+                  <Line type="monotone" dataKey="ownActual" stroke="#8B5CF6" strokeWidth={3} name="Own Fleet Actual" />
+                  <Line type="monotone" dataKey="ownNorm" stroke="#8B5CF6" strokeDasharray="5 5" name="Own Fleet Norm" />
+                </>
+              )}
+              {(selectedFilter === 'both' || selectedFilter === 'hired') && (
+                <>
+                  <Line type="monotone" dataKey="hiredActual" stroke="#06B6D4" strokeWidth={3} name="Hired Fleet Actual" />
+                  <Line type="monotone" dataKey="hiredNorm" stroke="#06B6D4" strokeDasharray="5 5" name="Hired Fleet Norm" />
+                </>
+              )}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Fleet Composition */}
+        <div className="bg-white rounded-lg shadow p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Fleet Composition</h3>
+          <ResponsiveContainer width="100%" height={300}>
+            <PieChart>
+              <Pie
+                data={fleetData}
+                cx="50%"
+                cy="50%"
+                outerRadius={80}
+                dataKey="value"
+                label={({ name, value, percent }) => `${name}: ${value} (${(percent * 100).toFixed(0)}%)`}
+              >
+                {fleetData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={entry.color} />
+                ))}
+              </Pie>
+              <Tooltip />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Performance Variance Analysis */}
+      <div className="bg-white rounded-lg shadow p-6 mb-8">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">Performance Variance Analysis</h3>
+        <ResponsiveContainer width="100%" height={300}>
+          <BarChart data={getFilteredChartData()}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="month" />
+            <YAxis />
+            <Tooltip 
+              formatter={(value, name) => [
+                typeof value === 'number' ? `${value.toFixed(1)} L/km` : 'N/A',
+                name.includes('own') ? 'Own Fleet Variance' : 'Hired Fleet Variance'
+              ]}
             />
-            <YAxis 
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 12, fill: '#6B7280' }}
-              domain={[0, 120]}
-            />
-            <Legend 
-              verticalAlign="bottom" 
-              height={36}
-              iconType="rect"
-              wrapperStyle={{
-                paddingTop: '20px',
-                fontSize: '14px'
-              }}
-            />
-            <Bar 
-              dataKey="norms" 
-              name="Norms"
-              fill="#FCD34D" 
-              radius={[4, 4, 0, 0]}
-              maxBarSize={50}
-            />
-            <Bar 
-              dataKey="consumption" 
-              name="Consumption"
-              fill="#F97316" 
-              radius={[4, 4, 0, 0]}
-              maxBarSize={50}
-            />
+            <Legend />
+            {(selectedFilter === 'both' || selectedFilter === 'own') && (
+              <Bar dataKey="ownVariance" fill="#8B5CF6" name="Own Fleet Variance" />
+            )}
+            {(selectedFilter === 'both' || selectedFilter === 'hired') && (
+              <Bar dataKey="hiredVariance" fill="#06B6D4" name="Hired Fleet Variance" />
+            )}
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Summary Stats */}
-      <div className="mt-6 pt-6 border-t border-gray-200">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="text-center">
-            <div className="text-2xl font-bold text-gray-900">72.4%</div>
-            <div className="text-sm text-gray-500">Avg Efficiency</div>
+      {/* Actionable Insights */}
+      <div className="bg-white rounded-lg shadow p-6">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">Executive Insights & Recommendations</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            <h4 className="font-medium text-gray-900">Key Findings:</h4>
+            <ul className="space-y-2 text-sm text-gray-600">
+              <li>• Hired fleet shows {((latestData.hiredActual - latestData.ownActual) / latestData.ownActual * 100).toFixed(1)}% higher fuel consumption than own fleet</li>
+              <li>• Current month variance: Own fleet {latestData.ownVariancePercent.toFixed(1)}%, Hired fleet {latestData.hiredVariancePercent.toFixed(1)}%</li>
+              <li>• Total potential monthly savings: ₹{Math.abs(efficiencyMetrics.costImpact / 1000).toFixed(0)}K through optimization</li>
+            </ul>
           </div>
-          <div className="text-center">
-            <div className="text-2xl font-bold text-red-600">5</div>
-            <div className="text-sm text-gray-500">Over Consumption</div>
-          </div>
-          <div className="text-center">
-            <div className="text-2xl font-bold text-green-600">3</div>
-            <div className="text-sm text-gray-500">Within Norms</div>
-          </div>
-          <div className="text-center">
-            <div className="text-2xl font-bold text-yellow-600">2</div>
-            <div className="text-sm text-gray-500">Under Consumption</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Alert Section */}
-      <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-        <div className="flex items-start space-x-3">
-          <div className="w-5 h-5 bg-red-500 rounded-full flex items-center justify-center mt-0.5">
-            <span className="text-white text-xs font-bold">!</span>
-          </div>
-          <div>
-            <h4 className="font-semibold text-red-800 mb-1">High Consumption Alert</h4>
-            <p className="text-sm text-red-700">
-              Sedans showing consumption equal to norms. Tippers and Trucks showing significantly higher consumption than norms. 
-              Immediate attention required.
-            </p>
+          <div className="space-y-4">
+            <h4 className="font-medium text-gray-900">Recommended Actions:</h4>
+            <ul className="space-y-2 text-sm text-gray-600">
+              <li>• Implement driver training program for high-variance vehicles</li>
+              <li>• Review and renegotiate hired fleet contracts with performance clauses</li>
+              <li>• Consider expanding own fleet to reduce dependency on hired vehicles</li>
+              <li>• Install fuel monitoring systems for real-time tracking</li>
+            </ul>
           </div>
         </div>
       </div>
