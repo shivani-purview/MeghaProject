@@ -16,7 +16,7 @@ const CastleMaticLogin = ({ onLoginSuccess }) => {
     setIsLoading(true);
 
     setTimeout(() => {
-      if (username === 'admin' && password === 'admin') {
+      if (username === 'admin' && password === 'purview@3000') {
         onLoginSuccess();
         navigate('/dashboard/overview');
       } else {
@@ -43,7 +43,7 @@ const CastleMaticLogin = ({ onLoginSuccess }) => {
             <div className="w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
               <Monitor className="w-8 h-8 text-white" />
             </div>
-            <h1 className="text-2xl font-bold text-white mb-2">Amazon Delivery Control Hub</h1>
+            <h1 className="text-2xl font-bold text-white mb-2">CastleMatic-Meil Login</h1>
           </div>
 
           {/* Login Form */}

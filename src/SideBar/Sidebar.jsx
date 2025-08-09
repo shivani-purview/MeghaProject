@@ -80,11 +80,11 @@ const Sidebar = ({ onLogout }) => {
         { label: 'Theft', name: 'Theft', icon: Shield, path: '/fuel/theft' },
         { label: 'Consumption', name: 'Consumption', icon: Fuel, path: '/fuel/consumption' },
         { label: 'Norms vs Cons.', name: 'Norms Vs Consumption', icon: BarChart3, path: '/fuel/norms-vs-consumption' },
-        { label: 'Fuel Debit', name: 'Fuel Debit', icon: DollarSign, path: '/fuel/fuel-debit' },
-        { label: 'Excess Fuel (Own)', name: 'Excess Fuel Consumed in Own Equipment', icon: Fuel, path: '/fuel/excess-fuel' },
+        // { label: 'Fuel Debit', name: 'Fuel Debit', icon: DollarSign, path: '/fuel/fuel-debit' },
+        // { label: 'Excess Fuel (Own)', name: 'Excess Fuel Consumed in Own Equipment', icon: Fuel, path: '/fuel/excess-fuel' },
         { label: 'Fuel Issue', name: 'Fuel Issue', icon: Fuel, path: '/fuel/fuel-issue' },
         { label: 'Fuel Level', name: 'Fuel Level in the Tank', icon: Fuel, path: '/fuel/fuel-level' },
-        { label: 'Hire vs Own', name: 'Hire Vs Own Comparison(For Same Kind of Equipment)', icon: BarChart3, path: '/fuel/hire-vs-own' },
+        // { label: 'Hire vs Own', name: 'Hire Vs Own Comparison(For Same Kind of Equipment)', icon: BarChart3, path: '/fuel/hire-vs-own' },
         { label: 'FDMS', name: 'FDMS', icon: BarChart3, path: '/fuel/fdms' }
       ]
     },

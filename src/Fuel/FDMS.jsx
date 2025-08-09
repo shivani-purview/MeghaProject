@@ -1,23 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Fuel, Truck, Users, BarChart3, Clock, MapPin, CheckCircle, 
   XCircle, Eye, Download, Filter, Calendar, RefreshCw, Zap, Settings, 
   TrendingUp, TrendingDown, Activity, Bell, Search, Plus, Edit, Trash2,
   PieChart, LineChart, DollarSign, Shield, Wrench, Navigation, Phone,
-  User, Building, Gauge, Droplet, ThermometerSun, AlertOctagon
+  User, Building, Gauge, Droplet, ThermometerSun, AlertOctagon,
+  Target, Percent, Timer, Award, ArrowLeft, ArrowUpDown, CalendarIcon
 } from 'lucide-react';
 
 const FDMS = () => {
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [selectedVehicleType, setSelectedVehicleType] = useState('all');
+  // Primary filter states
+  const [selectedVehicleCategory, setSelectedVehicleCategory] = useState('both'); // both, hired, own
+  const [selectedTagType, setSelectedTagType] = useState('both'); // both, master, rfid
   const [selectedPeriod, setSelectedPeriod] = useState('today');
-  const [expandedVehicle, setExpandedVehicle] = useState(null);
   const [selectedView, setSelectedView] = useState('dashboard');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedProject, setSelectedProject] = useState('all');
   const [fuelGraphPeriod, setFuelGraphPeriod] = useState('day');
+  
+  // Graph drill-down states
+  const [graphDrillDown, setGraphDrillDown] = useState({
+    level: 'ownVsHired', // ownVsHired -> tagType -> vehicleCategory
+    selectedCategory: null,
+    selectedTag: null
+  });
+  const [hoveredData, setHoveredData] = useState(null);
+  const tooltipRef = useRef(null);
 
-  // Comprehensive FDMS data for Megha Engineering
+  // Transaction filter states
+  const [transactionFilters, setTransactionFilters] = useState({
+    search: '',
+    sortBy: 'timestamp',
+    sortOrder: 'desc',
+    fromDate: '2025-08-05', // Yesterday
+    toDate: '2025-08-06', // Today
+    project: 'all',
+    vehicleType: 'all'
+  });
+
+  // Comprehensive FDMS data for Megha Engineering with enhanced analytics
   const fdmsData = {
     summary: {
       totalDispensed: 15847,
@@ -28,99 +47,270 @@ const FDMS = () => {
       hireVehicles: 76,
       fuelTheftAlerts: 3,
       avgFillTime: 7.2,
-      totalFuelCost: 1421435,
       avgEfficiency: 6.8,
       lowFuelVehicles: 12,
       maintenanceAlerts: 8,
       fuelNormVsActual: 95.8,
       surplusEquipment: 5,
-      utilizationRate: 87.3
+      utilizationRate: 87.3,
+      costPerLiter: 89.50,
+      dailyBudget: 1500000,
+      actualSpent: 1421435,
+      fuelSaved: 2340,
+      efficiencyImprovement: 12.5,
+      // Enhanced breakdown data
+      ownRfid: 6247,
+      ownMaster: 3600,
+      hiredRfid: 3800,
+      hiredMaster: 2200
     },
     projects: [
-      { id: 'HM3', name: 'Hyderabad Metro Phase-III', vehicles: 45, fuelUsed: 3456, budget: 450000, spent: 421435 },
-      { id: 'KI', name: 'Kaleshwaram Irrigation', vehicles: 38, fuelUsed: 4567, budget: 520000, spent: 485670 },
-      { id: 'PD', name: 'Polavaram Dam', vehicles: 32, fuelUsed: 2890, budget: 380000, spent: 342890 },
-      { id: 'ACC', name: 'Amaravati Capital City', vehicles: 28, fuelUsed: 2134, budget: 320000, spent: 298134 },
-      { id: 'VRR', name: 'Vijayawada Ring Road', vehicles: 35, fuelUsed: 2800, budget: 400000, spent: 378000 }
+      { id: 'HM3', name: 'Hyderabad Metro Phase-III', vehicles: 45, fuelUsed: 3456, budget: 450000, spent: 421435, efficiency: 95.2 },
+      { id: 'KI', name: 'Kaleshwaram Irrigation', vehicles: 38, fuelUsed: 4567, budget: 520000, spent: 485670, efficiency: 89.7 },
+      { id: 'PD', name: 'Polavaram Dam', vehicles: 32, fuelUsed: 2890, budget: 380000, spent: 342890, efficiency: 91.8 },
+      { id: 'ACC', name: 'Amaravati Capital City', vehicles: 28, fuelUsed: 2134, budget: 320000, spent: 298134, efficiency: 88.3 },
+      { id: 'VRR', name: 'Vijayawada Ring Road', vehicles: 35, fuelUsed: 2800, budget: 400000, spent: 378000, efficiency: 93.1 }
     ],
     realtimeTransactions: [
       {
         id: "TXN-2025-001234",
-        timestamp: "2025-07-29 14:45:22",
+        timestamp: "2025-08-06 14:45:22",
         vehicleNumber: "TS09FA1234",
         vehicleType: "Tipper",
         category: "Own",
+        tagType: "RFID",
         driverName: "Rajesh Kumar",
         driverId: "MEI-DR-001",
         driverPhone: "+91-9876543210",
         rfidTag: "RFID-001234",
         pumpNumber: "P-003",
-        dispenserId: "D-003A",
         fuelType: "Diesel",
         quantityDispensed: 95.5,
         rate: 89.50,
         totalAmount: 8547.25,
         project: "Hyderabad Metro Phase-III",
         projectCode: "HM3",
-        location: "Site-A Main Station",
-        gpsLocation: "17.4065, 78.4772",
-        beforeFillLevel: 12,
-        afterFillLevel: 98,
         status: "Completed",
         mileage: 45234,
         fuelEfficiency: 4.2,
-        operator: "Sunil Kumar",
-        operatorId: "OP-001",
-        approvedBy: "Site Manager",
-        approvalTime: "2025-07-29 14:46:15",
-        remarks: "Regular Fill - End of Shift",
-        workingHours: 8.5,
-        trips: 6,
-        costCenter: "CC-HM3-001",
-        issues: [],
-        authMethod: "RFID + Biometric",
         fuelNorm: 4.5,
         variance: -6.7
       },
       {
         id: "TXN-2025-001235",
-        timestamp: "2025-07-29 14:38:15",
+        timestamp: "2025-08-06 13:38:15",
         vehicleNumber: "AP29CK9876",
         vehicleType: "Excavator",
-        category: "Hire",
+        category: "Hired",
+        tagType: "Master",
         driverName: "Suresh Reddy",
         driverId: "HIRE-DR-045",
         driverPhone: "+91-9876543211",
-        rfidTag: "RFID-009876",
+        rfidTag: "MSTR-009876",
         pumpNumber: "P-001",
-        dispenserId: "D-001B",
         fuelType: "Diesel",
         quantityDispensed: 145.0,
         rate: 89.50,
         totalAmount: 12977.50,
         project: "Kaleshwaram Irrigation",
         projectCode: "KI",
-        location: "Site-B Secondary Station",
-        gpsLocation: "18.2543, 79.8371",
-        beforeFillLevel: 18,
-        afterFillLevel: 95,
         status: "Completed",
         operatingHours: 1456,
         fuelEfficiency: 12.5,
-        operator: "Ramesh Singh",
-        operatorId: "OP-002",
-        approvedBy: "Project Engineer",
-        approvalTime: "2025-07-29 14:39:08",
-        remarks: "Regular Fill - Heavy Operation Day",
-        vendorName: "L&T Construction Equipment",
-        vendorCode: "VND-001",
-        workingHours: 9.2,
-        costCenter: "CC-KI-002",
-        hireRate: 2500,
-        issues: [],
-        authMethod: "RFID + PIN",
         fuelNorm: 13.0,
         variance: -3.8
+      },
+      {
+        id: "TXN-2025-001236",
+        timestamp: "2025-08-06 12:15:30",
+        vehicleNumber: "TG11AB5678",
+        vehicleType: "Loader",
+        category: "Own",
+        tagType: "RFID",
+        driverName: "Venkat Rao",
+        driverId: "MEI-DR-025",
+        driverPhone: "+91-9876543212",
+        rfidTag: "RFID-005678",
+        pumpNumber: "P-002",
+        fuelType: "Diesel",
+        quantityDispensed: 75.0,
+        rate: 89.50,
+        totalAmount: 6712.50,
+        project: "Polavaram Dam",
+        projectCode: "PD",
+        status: "Completed",
+        mileage: 23456,
+        fuelEfficiency: 5.8,
+        fuelNorm: 6.0,
+        variance: -3.3
+      },
+      {
+        id: "TXN-2025-001237",
+        timestamp: "2025-08-06 11:45:18",
+        vehicleNumber: "KA05MN7890",
+        vehicleType: "Crane",
+        category: "Hired",
+        tagType: "RFID",
+        driverName: "Prakash Singh",
+        driverId: "HIRE-DR-089",
+        driverPhone: "+91-9876543213",
+        rfidTag: "RFID-007890",
+        pumpNumber: "P-003",
+        fuelType: "Diesel",
+        quantityDispensed: 125.0,
+        rate: 89.50,
+        totalAmount: 11187.50,
+        project: "Amaravati Capital City",
+        projectCode: "ACC",
+        status: "Completed",
+        operatingHours: 2234,
+        fuelEfficiency: 15.2,
+        fuelNorm: 15.0,
+        variance: 1.3
+      },
+      {
+        id: "TXN-2025-001238",
+        timestamp: "2025-08-06 10:30:45",
+        vehicleNumber: "AP28BC7890",
+        vehicleType: "Tipper",
+        category: "Own",
+        tagType: "Master",
+        driverName: "Krishna Murthy",
+        driverId: "MEI-DR-045",
+        driverPhone: "+91-9876543214",
+        rfidTag: "MSTR-007890",
+        pumpNumber: "P-001",
+        fuelType: "Diesel",
+        quantityDispensed: 88.0,
+        rate: 89.50,
+        totalAmount: 7876.00,
+        project: "Vijayawada Ring Road",
+        projectCode: "VRR",
+        status: "Completed",
+        mileage: 38901,
+        fuelEfficiency: 4.0,
+        fuelNorm: 4.2,
+        variance: -4.8
+      },
+      {
+        id: "TXN-2025-001239",
+        timestamp: "2025-08-06 09:15:22",
+        vehicleNumber: "TG12CD3456",
+        vehicleType: "Tipper",
+        category: "Hired",
+        tagType: "Master",
+        driverName: "Ravi Kumar",
+        driverId: "HIRE-DR-067",
+        driverPhone: "+91-9876543215",
+        rfidTag: "MSTR-003456",
+        pumpNumber: "P-002",
+        fuelType: "Diesel",
+        quantityDispensed: 82.5,
+        rate: 89.50,
+        totalAmount: 7383.75,
+        project: "Hyderabad Metro Phase-III",
+        projectCode: "HM3",
+        status: "Completed",
+        mileage: 28745,
+        fuelEfficiency: 3.8,
+        fuelNorm: 4.0,
+        variance: -5.0
+      },
+      {
+        id: "TXN-2025-001240",
+        timestamp: "2025-08-05 16:45:33",
+        vehicleNumber: "KA09PQ2468",
+        vehicleType: "Excavator",
+        category: "Own",
+        tagType: "RFID",
+        driverName: "Sunil Reddy",
+        driverId: "MEI-DR-089",
+        driverPhone: "+91-9876543216",
+        rfidTag: "RFID-002468",
+        pumpNumber: "P-003",
+        fuelType: "Diesel",
+        quantityDispensed: 138.0,
+        rate: 89.50,
+        totalAmount: 12351.00,
+        project: "Polavaram Dam",
+        projectCode: "PD",
+        status: "Completed",
+        mileage: 52341,
+        fuelEfficiency: 13.2,
+        fuelNorm: 13.0,
+        variance: 1.5
+      },
+      {
+        id: "TXN-2025-001241",
+        timestamp: "2025-08-05 15:30:18",
+        vehicleNumber: "TS07EF2345",
+        vehicleType: "Loader",
+        category: "Hired",
+        tagType: "Master",
+        driverName: "Ramesh Babu",
+        driverId: "HIRE-DR-123",
+        driverPhone: "+91-9876543217",
+        rfidTag: "MSTR-002345",
+        pumpNumber: "P-001",
+        fuelType: "Diesel",
+        quantityDispensed: 68.5,
+        rate: 89.50,
+        totalAmount: 6130.75,
+        project: "Kaleshwaram Irrigation",
+        projectCode: "KI",
+        status: "Completed",
+        mileage: 34567,
+        fuelEfficiency: 5.6,
+        fuelNorm: 5.8,
+        variance: -3.4
+      },
+      {
+        id: "TXN-2025-001242",
+        timestamp: "2025-08-05 14:15:45",
+        vehicleNumber: "AP31GH9876",
+        vehicleType: "Crane",
+        category: "Own",
+        tagType: "RFID",
+        driverName: "Mahesh Kumar",
+        driverId: "MEI-DR-156",
+        driverPhone: "+91-9876543218",
+        rfidTag: "RFID-009876",
+        pumpNumber: "P-002",
+        fuelType: "Diesel",
+        quantityDispensed: 155.0,
+        rate: 89.50,
+        totalAmount: 13872.50,
+        project: "Amaravati Capital City",
+        projectCode: "ACC",
+        status: "Completed",
+        operatingHours: 1890,
+        fuelEfficiency: 16.1,
+        fuelNorm: 15.5,
+        variance: 3.9
+      },
+      {
+        id: "TXN-2025-001243",
+        timestamp: "2025-08-05 13:45:12",
+        vehicleNumber: "TG15JK4567",
+        vehicleType: "Tipper",
+        category: "Hired",
+        tagType: "RFID",
+        driverName: "Gopal Rao",
+        driverId: "HIRE-DR-201",
+        driverPhone: "+91-9876543219",
+        rfidTag: "RFID-004567",
+        pumpNumber: "P-003",
+        fuelType: "Diesel",
+        quantityDispensed: 92.0,
+        rate: 89.50,
+        totalAmount: 8234.00,
+        project: "Vijayawada Ring Road",
+        projectCode: "VRR",
+        status: "Completed",
+        mileage: 41289,
+        fuelEfficiency: 4.3,
+        fuelNorm: 4.1,
+        variance: 4.9
       }
     ],
     vehicleTypeWise: [
@@ -131,136 +321,25 @@ const FDMS = () => {
         own: 32,
         hire: 20,
         totalFuel: 4156,
+        ownFuel: 2540,
+        hireFuel: 1616,
         avgConsumption: 79.9,
         efficiency: 4.2,
         activeToday: 45,
-        fuelCost: 371964,
         transactions: 127,
-        alerts: 2,
-        utilization: 89.5,
         breakdown: 2,
-        details: [
-          {
-            vehicleNumber: "TS09FA1234",
-            category: "Own",
-            driver: "Rajesh Kumar",
-            driverPhone: "+91-9876543210",
-            project: "Hyderabad Metro Phase-III",
-            lastFill: "2025-07-29 14:45:22",
-            quantity: 95.5,
-            mileage: 45234,
-            fuelLevel: 98,
-            status: "Active",
-            location: "Under Operation - Site A",
-            efficiency: 4.2,
-            totalFuelToday: 95.5,
-            trips: 6,
-            workingHours: 8.5,
-            nextMaintenance: "2025-08-15",
-            issues: [],
-            costCenter: "CC-HM3-001",
-            rfidTag: "RFID-001234",
-            engineTemp: 87,
-            oilPressure: 45,
-            hydraulicTemp: 65,
-            batteryVoltage: 12.8,
-            gpsStatus: "Active",
-            lastService: "2025-07-15",
-            operatorLicense: "HMV-2024-001",
-            insuranceExpiry: "2025-12-15",
-            rtaExpiry: "2025-11-20"
-          },
-          {
-            vehicleNumber: "AP28BC7890",
-            category: "Own",
-            driver: "Krishna Murthy",
-            driverPhone: "+91-9876543214",
-            project: "Vijayawada Ring Road",
-            lastFill: "2025-07-29 13:45:18",
-            quantity: 88.0,
-            mileage: 38901,
-            fuelLevel: 92,
-            status: "Active",
-            location: "Under Operation - Site B",
-            efficiency: 4.0,
-            totalFuelToday: 88.0,
-            trips: 7,
-            workingHours: 8.0,
-            nextMaintenance: "2025-08-20",
-            issues: [],
-            costCenter: "CC-VRR-001",
-            rfidTag: "RFID-007890",
-            engineTemp: 82,
-            oilPressure: 42,
-            hydraulicTemp: 62,
-            batteryVoltage: 12.6,
-            gpsStatus: "Active",
-            lastService: "2025-07-10",
-            operatorLicense: "HMV-2024-045",
-            insuranceExpiry: "2025-10-30",
-            rtaExpiry: "2025-09-25"
-          },
-          {
-            vehicleNumber: "TG11CD3456",
-            category: "Hire",
-            driver: "Ravi Kumar",
-            driverPhone: "+91-9876543215",
-            vendor: "Delta Logistics Pvt Ltd",
-            vendorCode: "VND-003",
-            project: "Warangal Industrial Park",
-            lastFill: "2025-07-29 12:30:45",
-            quantity: 82.5,
-            mileage: 28745,
-            fuelLevel: 85,
-            status: "Active",
-            location: "Under Operation - Site C",
-            efficiency: 3.8,
-            totalFuelToday: 165.0,
-            trips: 9,
-            workingHours: 9.5,
-            hireRate: 1800,
-            issues: ["Tire pressure low - addressed"],
-            costCenter: "CC-WIP-002",
-            rfidTag: "RFID-003456",
-            engineTemp: 89,
-            oilPressure: 38,
-            hydraulicTemp: 68,
-            batteryVoltage: 12.4,
-            gpsStatus: "Active",
-            vendorInsurance: "Valid till 2025-12-31",
-            vendorRTA: "Valid till 2025-11-15"
-          },
-          {
-            vehicleNumber: "KA09PQ2468",
-            category: "Own",
-            driver: "Sunil Reddy",
-            driverPhone: "+91-9876543216",
-            project: "Polavaram Dam",
-            lastFill: "2025-07-29 11:15:30",
-            quantity: 90.0,
-            mileage: 52341,
-            fuelLevel: 25,
-            status: "Low Fuel Alert",
-            location: "Returning to Base",
-            efficiency: 4.1,
-            totalFuelToday: 90.0,
-            trips: 5,
-            workingHours: 7.5,
-            nextMaintenance: "2025-08-10",
-            issues: ["Low fuel - requires immediate fill"],
-            costCenter: "CC-PD-003",
-            rfidTag: "RFID-002468",
-            engineTemp: 91,
-            oilPressure: 35,
-            hydraulicTemp: 70,
-            batteryVoltage: 12.2,
-            gpsStatus: "Active",
-            lastService: "2025-07-08",
-            operatorLicense: "HMV-2024-089",
-            insuranceExpiry: "2025-11-10",
-            rtaExpiry: "2025-10-05"
-          }
-        ]
+        rfidTags: 28,
+        masterTags: 24,
+        costEfficiency: 92.1,
+        fuelVariance: -2.3,
+        ownRfid: 1580,
+        ownMaster: 960,
+        hiredRfid: 980,
+        hiredMaster: 636,
+        ownRfidVehicles: 18,
+        ownMasterVehicles: 14,
+        hiredRfidVehicles: 12,
+        hiredMasterVehicles: 8
       },
       {
         type: "Excavators",
@@ -269,75 +348,25 @@ const FDMS = () => {
         own: 19,
         hire: 15,
         totalFuel: 5967,
+        ownFuel: 3456,
+        hireFuel: 2511,
         avgConsumption: 175.5,
         efficiency: 12.5,
         activeToday: 28,
-        fuelCost: 534146,
         transactions: 78,
-        alerts: 1,
-        utilization: 92.1,
         breakdown: 1,
-        details: [
-          {
-            vehicleNumber: "AP29CK9876",
-            category: "Hire",
-            driver: "Suresh Reddy",
-            driverPhone: "+91-9876543211",
-            vendor: "L&T Construction Equipment",
-            vendorCode: "VND-001",
-            project: "Kaleshwaram Irrigation",
-            lastFill: "2025-07-29 14:38:15",
-            quantity: 145.0,
-            operatingHours: 1456,
-            fuelLevel: 95,
-            status: "Active",
-            location: "Under Operation - Dam Site",
-            efficiency: 12.5,
-            totalFuelToday: 145.0,
-            workingHours: 9.2,
-            hireRate: 2500,
-            nextMaintenance: "2025-08-05",
-            issues: [],
-            costCenter: "CC-KI-002",
-            rfidTag: "RFID-009876",
-            engineTemp: 86,
-            oilPressure: 48,
-            hydraulicTemp: 72,
-            batteryVoltage: 13.1,
-            gpsStatus: "Active",
-            vendorInsurance: "Valid till 2025-12-20",
-            vendorRTA: "Valid till 2025-10-30"
-          },
-          {
-            vehicleNumber: "TS07EF2345",
-            category: "Own",
-            driver: "Prakash Singh",
-            driverPhone: "+91-9876543217",
-            project: "Amaravati Capital City",
-            lastFill: "2025-07-29 13:15:30",
-            quantity: 138.0,
-            operatingHours: 2234,
-            fuelLevel: 89,
-            status: "Active",
-            location: "Under Operation - Foundation Work",
-            efficiency: 13.2,
-            totalFuelToday: 138.0,
-            workingHours: 8.2,
-            nextMaintenance: "2025-08-12",
-            issues: [],
-            costCenter: "CC-ACC-001",
-            rfidTag: "RFID-002345",
-            engineTemp: 84,
-            oilPressure: 46,
-            hydraulicTemp: 69,
-            batteryVoltage: 12.9,
-            gpsStatus: "Active",
-            lastService: "2025-07-12",
-            operatorLicense: "HMV-2024-123",
-            insuranceExpiry: "2025-12-05",
-            rtaExpiry: "2025-11-18"
-          }
-        ]
+        rfidTags: 18,
+        masterTags: 16,
+        costEfficiency: 88.7,
+        fuelVariance: 1.2,
+        ownRfid: 2134,
+        ownMaster: 1322,
+        hiredRfid: 1523,
+        hiredMaster: 988,
+        ownRfidVehicles: 11,
+        ownMasterVehicles: 8,
+        hiredRfidVehicles: 9,
+        hiredMasterVehicles: 6
       },
       {
         type: "Loaders",
@@ -346,46 +375,25 @@ const FDMS = () => {
         own: 18,
         hire: 10,
         totalFuel: 2634,
+        ownFuel: 1687,
+        hireFuel: 947,
         avgConsumption: 94.1,
         efficiency: 5.8,
         activeToday: 24,
-        fuelCost: 235743,
         transactions: 65,
-        alerts: 0,
-        utilization: 85.7,
         breakdown: 0,
-        details: [
-          {
-            vehicleNumber: "TG12AB5678",
-            category: "Own",
-            driver: "Venkat Rao",
-            driverPhone: "+91-9876543212",
-            project: "Polavaram Dam",
-            lastFill: "2025-07-29 14:32:08",
-            quantity: 75.0,
-            mileage: 23456,
-            fuelLevel: 88,
-            status: "Active",
-            location: "Under Operation - Material Loading",
-            efficiency: 5.8,
-            totalFuelToday: 75.0,
-            trips: 8,
-            workingHours: 7.8,
-            nextMaintenance: "2025-08-18",
-            issues: [],
-            costCenter: "CC-PD-003",
-            rfidTag: "RFID-005678",
-            engineTemp: 80,
-            oilPressure: 44,
-            hydraulicTemp: 63,
-            batteryVoltage: 12.7,
-            gpsStatus: "Active",
-            lastService: "2025-07-18",
-            operatorLicense: "HMV-2024-067",
-            insuranceExpiry: "2025-11-25",
-            rtaExpiry: "2025-10-12"
-          }
-        ]
+        rfidTags: 15,
+        masterTags: 13,
+        costEfficiency: 94.3,
+        fuelVariance: -1.8,
+        ownRfid: 1043,
+        ownMaster: 644,
+        hiredRfid: 574,
+        hiredMaster: 373,
+        ownRfidVehicles: 10,
+        ownMasterVehicles: 8,
+        hiredRfidVehicles: 6,
+        hiredMasterVehicles: 4
       },
       {
         type: "Cranes",
@@ -394,771 +402,1436 @@ const FDMS = () => {
         own: 14,
         hire: 8,
         totalFuel: 2289,
+        ownFuel: 1490,
+        hireFuel: 799,
         avgConsumption: 104.0,
         efficiency: 15.2,
         activeToday: 18,
-        fuelCost: 204866,
         transactions: 35,
-        alerts: 1,
-        utilization: 78.3,
         breakdown: 1,
-        details: [
-          {
-            vehicleNumber: "KA05MN7890",
-            category: "Hire",
-            driver: "Prakash Singh",
-            driverPhone: "+91-9876543213",
-            vendor: "ACE Crane Services",
-            vendorCode: "VND-002",
-            project: "Amaravati Capital City",
-            lastFill: "2025-07-29 14:25:45",
-            quantity: 125.0,
-            operatingHours: 2234,
-            fuelLevel: 92,
-            status: "Active",
-            location: "Under Operation - Heavy Lifting",
-            efficiency: 15.2,
-            totalFuelToday: 125.0,
-            workingHours: 8.0,
-            hireRate: 3500,
-            nextMaintenance: "2025-08-08",
-            issues: ["Minor hydraulic oil leak - reported"],
-            costCenter: "CC-ACC-004",
-            rfidTag: "RFID-007890",
-            engineTemp: 88,
-            oilPressure: 50,
-            hydraulicTemp: 75,
-            batteryVoltage: 13.0,
-            gpsStatus: "Active",
-            vendorInsurance: "Valid till 2025-12-15",
-            vendorRTA: "Valid till 2025-11-08"
-          }
-        ]
+        rfidTags: 12,
+        masterTags: 10,
+        costEfficiency: 85.9,
+        fuelVariance: 3.1,
+        ownRfid: 921,
+        ownMaster: 569,
+        hiredRfid: 484,
+        hiredMaster: 315,
+        ownRfidVehicles: 8,
+        ownMasterVehicles: 6,
+        hiredRfidVehicles: 5,
+        hiredMasterVehicles: 3
       }
     ],
     pumpStatus: [
       {
-        pumpId: "P-001",
-        pumpName: "Main Station - Site A",
-        dispensers: ["D-001A", "D-001B", "D-001C"],
+        pumpId: "DT 01",
+        pumpName: "BR01GN3831",
         location: "Hyderabad Metro - Site A",
-        coordinates: "17.4065, 78.4772",
         status: "Active",
-        fuelType: "Diesel",
         todayDispensed: 1756.5,
         totalTransactions: 52,
-        lastTransaction: "2025-07-29 14:45:22",
         tankLevel: 8500,
         tankCapacity: 12000,
         flowRate: 45.2,
         operator: "Sunil Kumar",
         operatorContact: "+91-9876543220",
-        lastMaintenance: "2025-07-15",
-        nextMaintenance: "2025-08-15",
         alerts: [],
-        tankTemperature: 28,
-        pumpPressure: 3.2,
-        filterStatus: "Good",
-        lastCalibration: "2025-07-01"
+        efficiency: 96.8
       },
       {
-        pumpId: "P-002",
-        pumpName: "Secondary Station - Site B",
-        dispensers: ["D-002A", "D-002B"],
+        pumpId: "DT 02",
+        pumpName: "BR02GN4832",
         location: "Kaleshwaram - Site B",
-        coordinates: "18.2543, 79.8371",
         status: "Active",
-        fuelType: "Diesel",
         todayDispensed: 1434.0,
         totalTransactions: 41,
-        lastTransaction: "2025-07-29 14:32:08",
         tankLevel: 7200,
         tankCapacity: 10000,
         flowRate: 42.8,
         operator: "Ramesh Singh",
         operatorContact: "+91-9876543221",
-        lastMaintenance: "2025-07-12",
-        nextMaintenance: "2025-08-12",
         alerts: [],
-        tankTemperature: 26,
-        pumpPressure: 3.1,
-        filterStatus: "Good",
-        lastCalibration: "2025-06-28"
+        efficiency: 94.2
       },
       {
-        pumpId: "P-003",
-        pumpName: "Mobile Station - Site C",
-        dispensers: ["D-003A"],
+        pumpId: "DT 03",
+        pumpName: "BR03GN5833",
         location: "Polavaram - Site C",
-        coordinates: "17.2403, 81.6412",
         status: "Maintenance",
-        fuelType: "Diesel",
         todayDispensed: 892.5,
         totalTransactions: 28,
-        lastTransaction: "2025-07-29 12:45:15",
         tankLevel: 6800,
         tankCapacity: 8000,
         flowRate: 0,
         operator: "Krishna Murthy",
         operatorContact: "+91-9876543222",
-        lastMaintenance: "2025-07-29",
-        nextMaintenance: "2025-08-29",
         alerts: ["Under maintenance - Filter replacement"],
-        tankTemperature: 30,
-        pumpPressure: 0,
-        filterStatus: "Needs Replacement",
-        lastCalibration: "2025-06-15"
+        efficiency: 0
+      },
+      {
+        pumpId: "DT 04",
+        pumpName: "BR04GN6834",
+        location: "Amaravati - Site D",
+        status: "Active",
+        todayDispensed: 1298.3,
+        totalTransactions: 38,
+        tankLevel: 9200,
+        tankCapacity: 12000,
+        flowRate: 46.1,
+        operator: "Venkat Rao",
+        operatorContact: "+91-9876543223",
+        alerts: [],
+        efficiency: 95.5
       }
     ],
-    // Fuel consumption data for graph based on period
     fuelConsumptionData: {
       day: [
-        { period: 'Mon', ownVehicles: 2340, hireVehicles: 1890 },
-        { period: 'Tue', ownVehicles: 2180, hireVehicles: 1650 },
-        { period: 'Wed', ownVehicles: 2560, hireVehicles: 2100 },
-        { period: 'Thu', ownVehicles: 2890, hireVehicles: 2340 },
-        { period: 'Fri', ownVehicles: 3120, hireVehicles: 2580 },
-        { period: 'Sat', ownVehicles: 2780, hireVehicles: 2230 },
-        { period: 'Sun', ownVehicles: 1890, hireVehicles: 1450 }
+        { 
+          period: 'Mon', 
+          ownVehicles: 2340, 
+          hireVehicles: 1890, 
+          ownRfid: 1450, 
+          ownMaster: 890, 
+          hiredRfid: 1134, 
+          hiredMaster: 756,
+          ownVehicleCount: 62,
+          hiredVehicleCount: 48,
+          ownRfidCount: 38,
+          ownMasterCount: 24,
+          hiredRfidCount: 29,
+          hiredMasterCount: 19,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 890, excavators: 750, loaders: 450, cranes: 250,
+              tippersCount: 18, excavatorsCount: 15, loadersCount: 12, cranesCount: 8
+            },
+            hired: { 
+              tippers: 650, excavators: 580, loaders: 380, cranes: 280,
+              tippersCount: 14, excavatorsCount: 12, loadersCount: 10, cranesCount: 6
+            }
+          }
+        },
+        { 
+          period: 'Tue', 
+          ownVehicles: 2180, 
+          hireVehicles: 1650, 
+          ownRfid: 1350, 
+          ownMaster: 830, 
+          hiredRfid: 990, 
+          hiredMaster: 660,
+          ownVehicleCount: 58,
+          hiredVehicleCount: 44,
+          ownRfidCount: 36,
+          ownMasterCount: 22,
+          hiredRfidCount: 27,
+          hiredMasterCount: 17,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 830, excavators: 700, loaders: 420, cranes: 230,
+              tippersCount: 17, excavatorsCount: 14, loadersCount: 11, cranesCount: 7
+            },
+            hired: { 
+              tippers: 570, excavators: 520, loaders: 340, cranes: 220,
+              tippersCount: 13, excavatorsCount: 11, loadersCount: 9, cranesCount: 5
+            }
+          }
+        },
+        { 
+          period: 'Wed', 
+          ownVehicles: 2560, 
+          hireVehicles: 2100, 
+          ownRfid: 1590, 
+          ownMaster: 970, 
+          hiredRfid: 1260, 
+          hiredMaster: 840,
+          ownVehicleCount: 64,
+          hiredVehicleCount: 52,
+          ownRfidCount: 40,
+          ownMasterCount: 24,
+          hiredRfidCount: 32,
+          hiredMasterCount: 20,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 970, excavators: 820, loaders: 480, cranes: 290,
+              tippersCount: 19, excavatorsCount: 16, loadersCount: 13, cranesCount: 9
+            },
+            hired: { 
+              tippers: 720, excavators: 660, loaders: 420, cranes: 300,
+              tippersCount: 15, excavatorsCount: 13, loadersCount: 11, cranesCount: 7
+            }
+          }
+        },
+        { 
+          period: 'Thu', 
+          ownVehicles: 2890, 
+          hireVehicles: 2340, 
+          ownRfid: 1790, 
+          ownMaster: 1100, 
+          hiredRfid: 1404, 
+          hiredMaster: 936,
+          ownVehicleCount: 68,
+          hiredVehicleCount: 56,
+          ownRfidCount: 42,
+          ownMasterCount: 26,
+          hiredRfidCount: 34,
+          hiredMasterCount: 22,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 1100, excavators: 930, loaders: 540, cranes: 320,
+              tippersCount: 20, excavatorsCount: 17, loadersCount: 14, cranesCount: 10
+            },
+            hired: { 
+              tippers: 800, excavators: 730, loaders: 480, cranes: 330,
+              tippersCount: 16, excavatorsCount: 14, loadersCount: 12, cranesCount: 8
+            }
+          }
+        },
+        { 
+          period: 'Fri', 
+          ownVehicles: 3120, 
+          hireVehicles: 2580, 
+          ownRfid: 1935, 
+          ownMaster: 1185, 
+          hiredRfid: 1548, 
+          hiredMaster: 1032,
+          ownVehicleCount: 72,
+          hiredVehicleCount: 60,
+          ownRfidCount: 44,
+          ownMasterCount: 28,
+          hiredRfidCount: 36,
+          hiredMasterCount: 24,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 1180, excavators: 1000, loaders: 580, cranes: 360,
+              tippersCount: 21, excavatorsCount: 18, loadersCount: 15, cranesCount: 11
+            },
+            hired: { 
+              tippers: 880, excavators: 810, loaders: 520, cranes: 370,
+              tippersCount: 17, excavatorsCount: 15, loadersCount: 13, cranesCount: 9
+            }
+          }
+        },
+        { 
+          period: 'Sat', 
+          ownVehicles: 2780, 
+          hireVehicles: 2230, 
+          ownRfid: 1725, 
+          ownMaster: 1055, 
+          hiredRfid: 1338, 
+          hiredMaster: 892,
+          ownVehicleCount: 66,
+          hiredVehicleCount: 54,
+          ownRfidCount: 41,
+          ownMasterCount: 25,
+          hiredRfidCount: 33,
+          hiredMasterCount: 21,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 1050, excavators: 890, loaders: 520, cranes: 320,
+              tippersCount: 19, excavatorsCount: 16, loadersCount: 13, cranesCount: 9
+            },
+            hired: { 
+              tippers: 760, excavators: 700, loaders: 450, cranes: 320,
+              tippersCount: 15, excavatorsCount: 13, loadersCount: 11, cranesCount: 7
+            }
+          }
+        },
+        { 
+          period: 'Today', 
+          ownVehicles: 1890, 
+          hireVehicles: 1450, 
+          ownRfid: 1173, 
+          ownMaster: 717, 
+          hiredRfid: 870, 
+          hiredMaster: 580,
+          ownVehicleCount: 58,
+          hiredVehicleCount: 46,
+          ownRfidCount: 36,
+          ownMasterCount: 22,
+          hiredRfidCount: 28,
+          hiredMasterCount: 18,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 715, excavators: 605, loaders: 355, cranes: 215,
+              tippersCount: 16, excavatorsCount: 14, loadersCount: 11, cranesCount: 8
+            },
+            hired: { 
+              tippers: 495, excavators: 455, loaders: 290, cranes: 210,
+              tippersCount: 12, excavatorsCount: 10, loadersCount: 8, cranesCount: 6
+            }
+          }
+        }
       ],
       month: [
-        { period: 'Jan', ownVehicles: 85400, hireVehicles: 67800 },
-        { period: 'Feb', ownVehicles: 78200, hireVehicles: 65400 },
-        { period: 'Mar', ownVehicles: 92300, hireVehicles: 78900 },
-        { period: 'Apr', ownVehicles: 89700, hireVehicles: 74500 },
-        { period: 'May', ownVehicles: 95600, hireVehicles: 82300 },
-        { period: 'Jun', ownVehicles: 88900, hireVehicles: 76800 },
-        { period: 'Jul', ownVehicles: 94200, hireVehicles: 81200 }
-      ],
-      year: [
-        { period: '2019', ownVehicles: 890000, hireVehicles: 720000 },
-        { period: '2020', ownVehicles: 920000, hireVehicles: 780000 },
-        { period: '2021', ownVehicles: 1050000, hireVehicles: 890000 },
-        { period: '2022', ownVehicles: 1180000, hireVehicles: 950000 },
-        { period: '2023', ownVehicles: 1340000, hireVehicles: 1120000 },
-        { period: '2024', ownVehicles: 1520000, hireVehicles: 1280000 },
-        { period: '2025', ownVehicles: 1680000, hireVehicles: 1420000 }
+        { 
+          period: 'Jan', 
+          ownVehicles: 85400, 
+          hireVehicles: 67800, 
+          ownRfid: 52996, 
+          ownMaster: 32404, 
+          hiredRfid: 40680, 
+          hiredMaster: 27120,
+          ownVehicleCount: 1890,
+          hiredVehicleCount: 1450,
+          ownRfidCount: 1145,
+          ownMasterCount: 745,
+          hiredRfidCount: 870,
+          hiredMasterCount: 580,
+          vehicleBreakdown: {
+            own: { 
+              tippers: 32325, excavators: 27380, loaders: 15795, cranes: 9900,
+              tippersCount: 715, excavatorsCount: 605, loadersCount: 355, cranesCount: 215
+            },
+            hired: { 
+              tippers: 23154, excavators: 21252, loaders: 13560, cranes: 9834,
+              tippersCount: 495, excavatorsCount: 455, loadersCount: 290, cranesCount: 210
+            }
+          }
+        }
       ]
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status.toLowerCase()) {
-      case 'active': return 'text-green-600 bg-green-100 border-green-200';
-      case 'completed': return 'text-blue-600 bg-blue-100 border-blue-200';
-      case 'maintenance': return 'text-orange-600 bg-orange-100 border-orange-200';
-      case 'inactive': return 'text-gray-600 bg-gray-100 border-gray-200';
-      case 'low fuel alert': return 'text-red-600 bg-red-100 border-red-200';
-      default: return 'text-gray-600 bg-gray-100 border-gray-200';
-    }
-  };
+  // Scroll to transactions section ref
+  const transactionSectionRef = useRef(null);
 
-  const getCategoryColor = (category) => {
-    return category === 'Own' ? 'text-green-600 bg-green-100 border-green-200' : 'text-purple-600 bg-purple-100 border-purple-200';
-  };
+  // Add click outside handler for tooltip
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (tooltipRef.current && !tooltipRef.current.contains(event.target)) {
+        setHoveredData(null);
+      }
+    };
 
-  const filteredVehicleTypes = fdmsData.vehicleTypeWise.filter(vehicleType => {
-    if (selectedCategory === 'all') return true;
-    return selectedCategory === 'own' ? vehicleType.own > 0 : vehicleType.hire > 0;
-  });
+    document.addEventListener('click', handleClickOutside);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+    };
+  }, []);
 
-  const filteredTransactions = fdmsData.realtimeTransactions.filter(transaction => {
-    const matchesSearch = transaction.vehicleNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         transaction.driverName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         transaction.project.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesProject = selectedProject === 'all' || transaction.projectCode === selectedProject;
-    const matchesCategory = selectedCategory === 'all' || 
-                           (selectedCategory === 'own' && transaction.category === 'Own') ||
-                           (selectedCategory === 'hire' && transaction.category === 'Hire');
-    return matchesSearch && matchesProject && matchesCategory;
-  });
-
-  // Fuel consumption graph component
-  const FuelConsumptionGraph = () => {
-    const data = fdmsData.fuelConsumptionData[fuelGraphPeriod];
-    const maxValue = Math.max(...data.map(d => Math.max(d.ownVehicles, d.hireVehicles)));
+  // Filtering functions
+  const getFilteredData = () => {
+    let data = { ...fdmsData };
     
+    // Apply vehicle category filter to summary
+    if (selectedVehicleCategory === 'own') {
+      data.summary.activeVehicles = data.summary.ownVehicles;
+      data.summary.hireVehicles = 0;
+      data.summary.totalDispensed = data.summary.ownRfid + data.summary.ownMaster;
+    } else if (selectedVehicleCategory === 'hired') {
+      data.summary.activeVehicles = data.summary.hireVehicles;
+      data.summary.ownVehicles = 0;
+      data.summary.totalDispensed = data.summary.hiredRfid + data.summary.hiredMaster;
+    }
+    
+    // Apply tag type filter to summary
+    if (selectedTagType === 'rfid') {
+      data.summary.totalDispensed = selectedVehicleCategory === 'own' ? data.summary.ownRfid :
+                                   selectedVehicleCategory === 'hired' ? data.summary.hiredRfid :
+                                   data.summary.ownRfid + data.summary.hiredRfid;
+    } else if (selectedTagType === 'master') {
+      data.summary.totalDispensed = selectedVehicleCategory === 'own' ? data.summary.ownMaster :
+                                   selectedVehicleCategory === 'hired' ? data.summary.hiredMaster :
+                                   data.summary.ownMaster + data.summary.hiredMaster;
+    }
+    
+    // Filter vehicle types
+    data.vehicleTypeWise = data.vehicleTypeWise.map(vt => {
+      let filteredVehicleType = { ...vt };
+      
+      if (selectedVehicleCategory === 'own') {
+        filteredVehicleType.total = vt.own;
+        filteredVehicleType.hire = 0;
+        filteredVehicleType.totalFuel = vt.ownFuel;
+        filteredVehicleType.hireFuel = 0;
+      } else if (selectedVehicleCategory === 'hired') {
+        filteredVehicleType.total = vt.hire;
+        filteredVehicleType.own = 0;
+        filteredVehicleType.totalFuel = vt.hireFuel;
+        filteredVehicleType.ownFuel = 0;
+      }
+      
+      if (selectedTagType === 'rfid') {
+        filteredVehicleType.rfidTags = selectedVehicleCategory === 'own' ? vt.ownRfidVehicles :
+                                      selectedVehicleCategory === 'hired' ? vt.hiredRfidVehicles :
+                                      vt.ownRfidVehicles + vt.hiredRfidVehicles;
+        filteredVehicleType.masterTags = 0;
+      } else if (selectedTagType === 'master') {
+        filteredVehicleType.masterTags = selectedVehicleCategory === 'own' ? vt.ownMasterVehicles :
+                                        selectedVehicleCategory === 'hired' ? vt.hiredMasterVehicles :
+                                        vt.ownMasterVehicles + vt.hiredMasterVehicles;
+        filteredVehicleType.rfidTags = 0;
+      }
+      
+      return filteredVehicleType;
+    });
+    
+    // Apply filters to transactions
+    data.realtimeTransactions = data.realtimeTransactions.filter(transaction => {
+      const categoryMatch = selectedVehicleCategory === 'both' || 
+                           (selectedVehicleCategory === 'own' && transaction.category === 'Own') ||
+                           (selectedVehicleCategory === 'hired' && transaction.category === 'Hired');
+      
+      const tagMatch = selectedTagType === 'both' ||
+                      (selectedTagType === 'master' && transaction.tagType === 'Master') ||
+                      (selectedTagType === 'rfid' && transaction.tagType === 'RFID');
+      
+      const vehicleTypeMatch = transactionFilters.vehicleType === 'all' || 
+                              transaction.vehicleType === transactionFilters.vehicleType;
+      
+      return categoryMatch && tagMatch && vehicleTypeMatch;
+    });
+    
+    return data;
+  };
+
+  const filteredData = getFilteredData();
+
+  // Handle clicks on dispensed fuel breakdown
+  const handleFuelBreakdownClick = (category) => {
+    setSelectedVehicleCategory(category);
+  };
+
+  // Handle tag type clicks
+  const handleTagTypeClick = (tagType) => {
+    setSelectedTagType(tagType);
+  };
+
+  // Handle vehicle type click from graph with scroll to transactions
+  const handleVehicleTypeClick = (vehicleType) => {
+    const typeMapping = {
+      'tippers': 'Tipper',
+      'excavators': 'Excavator', 
+      'loaders': 'Loader',
+      'cranes': 'Crane'
+    };
+    setTransactionFilters(prev => ({ ...prev, vehicleType: typeMapping[vehicleType] || vehicleType }));
+    setSelectedView('dashboard');
+    
+    // Scroll to transactions section
+    setTimeout(() => {
+      if (transactionSectionRef.current) {
+        transactionSectionRef.current.scrollIntoView({ 
+          behavior: 'smooth',
+          block: 'start'
+        });
+      }
+    }, 100);
+  };
+
+  // Clickable link component
+  const ClickableLink = ({ value, type, onClick, className = "", isSelected = false }) => (
+    <button
+      onClick={() => onClick(type)}
+      className={`relative text-inherit hover:underline transition-all duration-300 cursor-pointer ${className} ${
+        isSelected 
+          ? 'bg-white bg-opacity-20 backdrop-blur-sm rounded-md px-2 py-1 border border-white border-opacity-30 shadow-lg' 
+          : 'hover:bg-white hover:bg-opacity-10 hover:backdrop-blur-sm rounded-md px-2 py-1 hover:border hover:border-white hover:border-opacity-20'
+      }`}
+    >
+      {value}
+    </button>
+  );
+
+  // Enhanced Custom Tooltip Component with improved positioning
+  const CustomTooltip = ({ data, position }) => {
+    if (!data || !position) return null;
+
+    // Calculate dynamic positioning to ensure tooltip stays within viewport
+    const tooltipWidth = 400;
+    const tooltipHeight = 300;
+    const padding = 20;
+    
+    let xPosition = position.x + 15;
+    let yPosition = position.y - 20;
+    
+    // Adjust horizontal position if tooltip would go off-screen
+    if (xPosition + tooltipWidth > window.innerWidth - padding) {
+      xPosition = position.x - tooltipWidth - 15;
+    }
+    
+    // Adjust vertical position if tooltip would go off-screen
+    if (yPosition + tooltipHeight > window.innerHeight - padding) {
+      yPosition = window.innerHeight - tooltipHeight - padding;
+    }
+    
+    if (yPosition < padding) {
+      yPosition = padding;
+    }
+
     return (
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-lg font-semibold text-gray-900">Fuel Consumption - Own vs Hire Vehicles</h3>
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center space-x-2">
-              <div className="w-3 h-3 bg-green-500 rounded"></div>
-              <span className="text-sm text-gray-600">Own Vehicles</span>
+      <div 
+        ref={tooltipRef}
+        className="fixed bg-white border border-gray-300 rounded-lg shadow-2xl p-5 z-[1000] min-w-80 max-w-96"
+        style={{ 
+          left: xPosition, 
+          top: yPosition,
+        }}
+        onClick={(e) => e.stopPropagation()} // Prevent tooltip from closing when clicked
+      >
+        <h4 className="font-bold text-gray-900 mb-3 border-b pb-2">{data.period} - Detailed Fuel Analytics</h4>
+        
+        {/* Total Fuel Information */}
+        <div className="mb-4">
+          <div className="flex items-center justify-between mb-2">
+            <span className="font-semibold text-blue-600">Total Fuel Dispensed:</span>
+            <span className="font-bold text-lg text-gray-900">{(data.ownVehicles + data.hireVehicles).toLocaleString()}L</span>
+          </div>
+        </div>
+
+        {/* Vehicle Category Breakdown */}
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          <div className="bg-green-50 p-3 rounded-lg">
+            <h5 className="font-semibold text-green-700 mb-2">Own Vehicles</h5>
+            <div className="space-y-1 text-sm">
+              <div className="flex justify-between">
+                <span className="text-green-600">Fuel:</span>
+                <span className="font-medium">{data.ownVehicles?.toLocaleString()}L</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-green-600">Vehicles:</span>
+                <span className="font-medium">{data.ownVehicleCount || 0}</span>
+              </div>
             </div>
-            <div className="flex items-center space-x-2">
-              <div className="w-3 h-3 bg-purple-500 rounded"></div>
-              <span className="text-sm text-gray-600">Hire Vehicles</span>
+          </div>
+          
+          <div className="bg-purple-50 p-3 rounded-lg">
+            <h5 className="font-semibold text-purple-700 mb-2">Hired Vehicles</h5>
+            <div className="space-y-1 text-sm">
+              <div className="flex justify-between">
+                <span className="text-purple-600">Fuel:</span>
+                <span className="font-medium">{data.hireVehicles?.toLocaleString()}L</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-purple-600">Vehicles:</span>
+                <span className="font-medium">{data.hiredVehicleCount || 0}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Tag Type Breakdown */}
+        {data.ownRfid !== undefined && (
+          <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="bg-blue-50 p-3 rounded-lg">
+              <h5 className="font-semibold text-blue-700 mb-2">RFID Tags</h5>
+              <div className="space-y-1 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-blue-600">Fuel:</span>
+                  <span className="font-medium">{(data.ownRfid + data.hiredRfid).toLocaleString()}L</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-blue-600">Vehicles:</span>
+                  <span className="font-medium">{(data.ownRfidCount + data.hiredRfidCount) || 0}</span>
+                </div>
+              </div>
+            </div>
+            
+            <div className="bg-orange-50 p-3 rounded-lg">
+              <h5 className="font-semibold text-orange-700 mb-2">Master Tags</h5>
+              <div className="space-y-1 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-orange-600">Fuel:</span>
+                  <span className="font-medium">{(data.ownMaster + data.hiredMaster).toLocaleString()}L</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-orange-600">Vehicles:</span>
+                  <span className="font-medium">{(data.ownMasterCount + data.hiredMasterCount) || 0}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Vehicle Type Breakdown - if available */}
+        {data.vehicleBreakdown && (
+          <div className="border-t pt-3">
+            <h5 className="font-semibold text-gray-700 mb-2">Vehicle Types</h5>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {Object.entries(data.vehicleBreakdown.own).filter(([key]) => !key.includes('Count')).map(([type, fuel]) => (
+                <div key={type} className="flex justify-between">
+                  <button 
+                    onClick={() => handleVehicleTypeClick(type)}
+                    className="text-gray-600 hover:text-blue-600 hover:underline cursor-pointer capitalize"
+                  >
+                    {type}:
+                  </button>
+                  <span className="font-medium">
+                    {fuel}L ({data.vehicleBreakdown.own[`${type}Count`] || 0}v)
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        
+        <button 
+          onClick={() => setHoveredData(null)}
+          className="absolute top-2 right-2 text-gray-400 hover:text-gray-600 text-xl font-bold"
+        >
+          ×
+        </button>
+      </div>
+    );
+  };
+
+  // Enhanced Interactive Fuel Consumption Graph
+  const InteractiveFuelConsumptionGraph = () => {
+    const data = filteredData.fuelConsumptionData[fuelGraphPeriod];
+    
+    const getGraphData = () => {
+      switch (graphDrillDown.level) {
+        case 'ownVsHired':
+          return data.map(item => ({
+            ...item,
+            value1: item.ownVehicles,
+            value2: item.hireVehicles,
+            label1: 'Own Vehicles',
+            label2: 'Hire Vehicles',
+            color1: 'from-blue-500 to-blue-600',
+            color2: 'from-purple-500 to-purple-600'
+          }));
+          
+        case 'tagType':
+          if (graphDrillDown.selectedCategory === 'own') {
+            return data.map(item => ({
+              ...item,
+              value1: item.ownRfid,
+              value2: item.ownMaster,
+              label1: 'RFID Tags',
+              label2: 'Master Tags',
+              color1: 'from-green-500 to-green-600',
+              color2: 'from-orange-500 to-orange-600'
+            }));
+          } else {
+            return data.map(item => ({
+              ...item,
+              value1: item.hiredRfid,
+              value2: item.hiredMaster,
+              label1: 'RFID Tags',
+              label2: 'Master Tags',
+              color1: 'from-green-500 to-green-600',
+              color2: 'from-orange-500 to-orange-600'
+            }));
+          }
+          
+        case 'vehicleCategory':
+          const category = graphDrillDown.selectedCategory;
+          return data.map(item => {
+            const breakdown = item.vehicleBreakdown[category];
+            return {
+              ...item,
+              value1: breakdown.tippers,
+              value2: breakdown.excavators,
+              value3: breakdown.loaders,
+              value4: breakdown.cranes,
+              label1: 'Tippers',
+              label2: 'Excavators',
+              label3: 'Loaders',
+              label4: 'Cranes',
+              color1: 'from-red-400 to-red-500',
+              color2: 'from-yellow-400 to-yellow-500',
+              color3: 'from-green-400 to-green-500',
+              color4: 'from-indigo-400 to-indigo-500'
+            };
+          });
+          
+        default:
+          return data;
+      }
+    };
+
+    const graphData = getGraphData();
+    const maxValue = Math.max(...graphData.map(d => {
+      if (graphDrillDown.level === 'vehicleCategory') {
+        return Math.max(d.value1 || 0, d.value2 || 0, d.value3 || 0, d.value4 || 0);
+      }
+      return Math.max(d.value1 || 0, d.value2 || 0);
+    }));
+
+    const handleBarClick = (item, valueType) => {
+      if (graphDrillDown.level === 'ownVsHired') {
+        setGraphDrillDown({
+          level: 'tagType',
+          selectedCategory: valueType === 'value1' ? 'own' : 'hired',
+          selectedTag: null
+        });
+      } else if (graphDrillDown.level === 'tagType') {
+        setGraphDrillDown({
+          level: 'vehicleCategory',
+          selectedCategory: graphDrillDown.selectedCategory,
+          selectedTag: valueType === 'value1' ? 'rfid' : 'master'
+        });
+      } else if (graphDrillDown.level === 'vehicleCategory') {
+        // Handle vehicle type selection
+        const vehicleTypes = ['tippers', 'excavators', 'loaders', 'cranes'];
+        const selectedType = vehicleTypes[parseInt(valueType.replace('value', '')) - 1];
+        handleVehicleTypeClick(selectedType);
+      }
+    };
+
+    const handleBack = () => {
+      if (graphDrillDown.level === 'tagType') {
+        setGraphDrillDown({ level: 'ownVsHired', selectedCategory: null, selectedTag: null });
+      } else if (graphDrillDown.level === 'vehicleCategory') {
+        setGraphDrillDown({ 
+          level: 'tagType', 
+          selectedCategory: graphDrillDown.selectedCategory, 
+          selectedTag: null 
+        });
+      }
+    };
+
+    const getBreadcrumb = () => {
+      let breadcrumb = ['Own vs Hired'];
+      if (graphDrillDown.level === 'tagType') {
+        breadcrumb.push(`${graphDrillDown.selectedCategory === 'own' ? 'Own' : 'Hired'} - RFID vs Master`);
+      } else if (graphDrillDown.level === 'vehicleCategory') {
+        breadcrumb.push(`${graphDrillDown.selectedCategory === 'own' ? 'Own' : 'Hired'} - ${graphDrillDown.selectedTag === 'rfid' ? 'RFID' : 'Master'} - Vehicle Types`);
+      }
+      return breadcrumb;
+    };
+
+    const handleMouseEnter = (e, item) => {
+      const rect = e.target.getBoundingClientRect();
+      setHoveredData({
+        data: item,
+        position: { x: rect.left + window.scrollX, y: rect.top + window.scrollY }
+      });
+    };
+
+    return (
+      <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center space-x-4">
+            <h3 className="text-xl font-bold text-gray-900">Interactive Fuel Consumption Analytics</h3>
+            {graphDrillDown.level !== 'ownVsHired' && (
+              <button
+                onClick={handleBack}
+                className="flex items-center space-x-1 px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back</span>
+              </button>
+            )}
+          </div>
+          <div className="flex items-center space-x-4">
+            <div className="text-sm text-gray-600">
+              {getBreadcrumb().join(' → ')}
             </div>
             <select
               value={fuelGraphPeriod}
               onChange={(e) => setFuelGraphPeriod(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+              className="px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm bg-white"
             >
-              <option value="day">Day Wise</option>
-              <option value="month">Month Wise</option>
-              <option value="year">Year Wise</option>
+              <option value="day">Daily View</option>
+              <option value="month">Monthly View</option>
             </select>
           </div>
         </div>
         
-        <div className="h-80">
-          <div className="flex items-end justify-between h-full space-x-2">
-            {data.map((item, index) => (
+        <div className="h-80 mb-6 relative">
+          <div className="flex items-end justify-between h-full space-x-3">
+            {graphData.map((item, index) => (
               <div key={index} className="flex-1 flex flex-col items-center">
-                <div className="w-full flex justify-center space-x-1 mb-2" style={{ height: '280px' }}>
-                  <div className="flex flex-col justify-end space-y-1">
-                    <div
-                      className="bg-green-500 rounded-t w-8 flex items-end justify-center"
-                      style={{ height: `${(item.ownVehicles / maxValue) * 260}px`, minHeight: '20px' }}
-                    >
-                      <span className="text-xs text-white font-medium mb-1">
-                        {(item.ownVehicles / 1000).toFixed(0)}K
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex flex-col justify-end space-y-1">
-                    <div
-                      className="bg-purple-500 rounded-t w-8 flex items-end justify-center"
-                      style={{ height: `${(item.hireVehicles / maxValue) * 260}px`, minHeight: '20px' }}
-                    >
-                      <span className="text-xs text-white font-medium mb-1">
-                        {(item.hireVehicles / 1000).toFixed(0)}K
-                      </span>
-                    </div>
-                  </div>
+                <div className="w-full flex justify-center space-x-2 mb-2" style={{ height: '300px' }}>
+                  {graphDrillDown.level === 'vehicleCategory' ? (
+                    // Show 4 bars for vehicle types with clickable names
+                    <>
+                      {[1, 2, 3, 4].map(num => (
+                        <div key={num} className="flex flex-col justify-end">
+                          <div className="text-xs text-gray-500 mb-1 text-center">
+                            {(item[`value${num}`] / 1000).toFixed(1)}K
+                          </div>
+                          <button
+                            className={`bg-gradient-to-t ${item[`color${num}`]} rounded-t-lg w-6 shadow-sm cursor-pointer hover:opacity-80 transition-opacity`}
+                            style={{ height: `${(item[`value${num}`] / maxValue) * 260}px`, minHeight: '20px' }}
+                            onClick={() => handleBarClick(item, `value${num}`)}
+                            onMouseEnter={(e) => handleMouseEnter(e, item)}
+                            onMouseLeave={() => setHoveredData(null)}
+                          />
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    // Show 2 bars for other levels
+                    <>
+                      <div className="flex flex-col justify-end">
+                        <div className="text-xs text-gray-500 mb-1 text-center">
+                          {(item.value1 / 1000).toFixed(1)}K
+                        </div>
+                        <button
+                          className={`bg-gradient-to-t ${item.color1} rounded-t-lg w-10 shadow-sm cursor-pointer hover:opacity-80 transition-opacity`}
+                          style={{ height: `${(item.value1 / maxValue) * 260}px`, minHeight: '20px' }}
+                          onClick={() => handleBarClick(item, 'value1')}
+                          onMouseEnter={(e) => handleMouseEnter(e, item)}
+                          onMouseLeave={() => setHoveredData(null)}
+                        />
+                      </div>
+                      <div className="flex flex-col justify-end">
+                        <div className="text-xs text-gray-500 mb-1 text-center">
+                          {(item.value2 / 1000).toFixed(1)}K
+                        </div>
+                        <button
+                          className={`bg-gradient-to-t ${item.color2} rounded-t-lg w-10 shadow-sm cursor-pointer hover:opacity-80 transition-opacity`}
+                          style={{ height: `${(item.value2 / maxValue) * 260}px`, minHeight: '20px' }}
+                          onClick={() => handleBarClick(item, 'value2')}
+                          onMouseEnter={(e) => handleMouseEnter(e, item)}
+                          onMouseLeave={() => setHoveredData(null)}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
-                <span className="text-xs font-medium text-gray-600">{item.period}</span>
+                <span className="text-sm font-medium text-gray-700">{item.period}</span>
               </div>
             ))}
           </div>
         </div>
         
-        <div className="mt-4 grid grid-cols-3 gap-4 text-center">
-          <div className="p-3 bg-gray-50 rounded-lg">
-            <div className="text-lg font-bold text-gray-900">
-              {data.reduce((sum, item) => sum + item.ownVehicles, 0).toLocaleString()}L
+        {/* Legend with clickable vehicle types in vehicleCategory level */}
+        <div className="flex items-center justify-center space-x-6 mb-4">
+          {graphDrillDown.level === 'vehicleCategory' ? (
+            <>
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-gradient-to-r from-red-400 to-red-500 rounded"></div>
+                <button 
+                  onClick={() => handleVehicleTypeClick('tippers')}
+                  className="text-sm text-gray-600 hover:text-blue-600 hover:underline cursor-pointer"
+                >
+                  Tippers
+                </button>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-gradient-to-r from-yellow-400 to-yellow-500 rounded"></div>
+                <button 
+                  onClick={() => handleVehicleTypeClick('excavators')}
+                  className="text-sm text-gray-600 hover:text-blue-600 hover:underline cursor-pointer"
+                >
+                  Excavators
+                </button>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-gradient-to-r from-green-400 to-green-500 rounded"></div>
+                <button 
+                  onClick={() => handleVehicleTypeClick('loaders')}
+                  className="text-sm text-gray-600 hover:text-blue-600 hover:underline cursor-pointer"
+                >
+                  Loaders
+                </button>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-gradient-to-r from-indigo-400 to-indigo-500 rounded"></div>
+                <button 
+                  onClick={() => handleVehicleTypeClick('cranes')}
+                  className="text-sm text-gray-600 hover:text-blue-600 hover:underline cursor-pointer"
+                >
+                  Cranes
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center space-x-2">
+                <div className={`w-3 h-3 bg-gradient-to-r ${graphData[0]?.color1} rounded`}></div>
+                <span className="text-sm text-gray-600">{graphData[0]?.label1}</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className={`w-3 h-3 bg-gradient-to-r ${graphData[0]?.color2} rounded`}></div>
+                <span className="text-sm text-gray-600">{graphData[0]?.label2}</span>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Summary Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="p-4 bg-gradient-to-r from-blue-50 to-blue-100 rounded-lg">
+            <div className="text-lg font-bold text-blue-700">
+              {graphData.reduce((sum, item) => sum + (item.value1 || 0), 0).toLocaleString()}L
             </div>
-            <div className="text-sm text-green-600">Total Own Vehicles</div>
+            <div className="text-sm text-blue-600">{graphData[0]?.label1 || 'Category 1'}</div>
           </div>
-          <div className="p-3 bg-gray-50 rounded-lg">
-            <div className="text-lg font-bold text-gray-900">
-              {data.reduce((sum, item) => sum + item.hireVehicles, 0).toLocaleString()}L
+          <div className="p-4 bg-gradient-to-r from-purple-50 to-purple-100 rounded-lg">
+            <div className="text-lg font-bold text-purple-700">
+              {graphData.reduce((sum, item) => sum + (item.value2 || 0), 0).toLocaleString()}L
             </div>
-            <div className="text-sm text-purple-600">Total Hire Vehicles</div>
+            <div className="text-sm text-purple-600">{graphData[0]?.label2 || 'Category 2'}</div>
           </div>
-          <div className="p-3 bg-gray-50 rounded-lg">
-            <div className="text-lg font-bold text-gray-900">
-              {data.reduce((sum, item) => sum + item.ownVehicles + item.hireVehicles, 0).toLocaleString()}L
+          {graphDrillDown.level === 'vehicleCategory' && (
+            <>
+              <div className="p-4 bg-gradient-to-r from-green-50 to-green-100 rounded-lg">
+                <div className="text-lg font-bold text-green-700">
+                  {graphData.reduce((sum, item) => sum + (item.value3 || 0), 0).toLocaleString()}L
+                </div>
+                <div className="text-sm text-green-600">{graphData[0]?.label3}</div>
+              </div>
+              <div className="p-4 bg-gradient-to-r from-indigo-50 to-indigo-100 rounded-lg">
+                <div className="text-lg font-bold text-indigo-700">
+                  {graphData.reduce((sum, item) => sum + (item.value4 || 0), 0).toLocaleString()}L
+                </div>
+                <div className="text-sm text-indigo-600">{graphData[0]?.label4}</div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Custom Tooltip */}
+        {hoveredData && <CustomTooltip data={hoveredData.data} position={hoveredData.position} />}
+      </div>
+    );
+  };
+
+  // Enhanced Vehicle Type Analytics with liters
+  const VehicleTypeAnalytics = () => {
+    const filteredTypes = filteredData.vehicleTypeWise.filter(type => {
+      if (selectedVehicleCategory === 'own') return type.own > 0;
+      if (selectedVehicleCategory === 'hired') return type.hire > 0;
+      return true;
+    });
+
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {filteredTypes.map((vehicleType) => (
+          <div key={vehicleType.type} className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 hover:shadow-xl transition-shadow">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-3xl">{vehicleType.icon}</div>
+              <div className="text-right">
+                <div className="text-2xl font-bold text-gray-900">{vehicleType.total}</div>
+                <div className="text-sm text-gray-600">Total Units</div>
+              </div>
             </div>
-            <div className="text-sm text-blue-600">Total Fuel</div>
+            
+            <h3 className="font-bold text-gray-900 mb-3">{vehicleType.type}</h3>
+            
+            <div className="space-y-3">
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">Active Today:</span>
+                <span className="font-semibold text-green-600">{vehicleType.activeToday}</span>
+              </div>
+              
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">
+                  <ClickableLink 
+                    value="Own" 
+                    type="own" 
+                    onClick={handleFuelBreakdownClick}
+                    className="text-green-600 hover:text-green-700"
+                  />:
+                </span>
+                <span className="font-semibold text-green-600">
+                  {vehicleType.own} ({vehicleType.ownFuel}L)
+                </span>
+              </div>
+              
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">
+                  <ClickableLink 
+                    value="Hired" 
+                    type="hired" 
+                    onClick={handleFuelBreakdownClick}
+                    className="text-purple-600 hover:text-purple-700"
+                  />:
+                </span>
+                <span className="font-semibold text-purple-600">
+                  {vehicleType.hire} ({vehicleType.hireFuel}L)
+                </span>
+              </div>
+              
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">
+                  <ClickableLink 
+                    value="RFID" 
+                    type="rfid" 
+                    onClick={handleTagTypeClick}
+                    className="text-blue-600 hover:text-blue-700"
+                  />:
+                </span>
+                <span className="font-semibold text-blue-600">
+                  {vehicleType.rfidTags} ({(vehicleType.ownRfid + vehicleType.hiredRfid).toLocaleString()}L)
+                </span>
+              </div>
+              
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">
+                  <ClickableLink 
+                    value="Master" 
+                    type="master" 
+                    onClick={handleTagTypeClick}
+                    className="text-orange-600 hover:text-orange-700"
+                  />:
+                </span>
+                <span className="font-semibold text-orange-600">
+                  {vehicleType.masterTags} ({(vehicleType.ownMaster + vehicleType.hiredMaster).toLocaleString()}L)
+                </span>
+              </div>
+              
+              <div className="flex justify-between">
+                <span className="text-sm text-gray-600">Total Fuel:</span>
+                <span className="font-semibold text-indigo-600">{vehicleType.totalFuel}L</span>
+              </div>
+            </div>
           </div>
+        ))}
+      </div>
+    );
+  };
+
+  // Enhanced Recent Transactions with filters, sorting, and date range
+  const RecentTransactions = () => {
+    const filteredTransactions = filteredData.realtimeTransactions.filter(transaction => {
+      const matchesSearch = transaction.vehicleNumber.toLowerCase().includes(transactionFilters.search.toLowerCase()) ||
+                           transaction.driverName.toLowerCase().includes(transactionFilters.search.toLowerCase()) ||
+                           transaction.project.toLowerCase().includes(transactionFilters.search.toLowerCase());
+      
+      const transactionDate = transaction.timestamp.split(' ')[0];
+      const matchesDateRange = transactionDate >= transactionFilters.fromDate && 
+                              transactionDate <= transactionFilters.toDate;
+      
+      const matchesProject = transactionFilters.project === 'all' || 
+                            transaction.projectCode === transactionFilters.project;
+      
+      const matchesVehicleType = transactionFilters.vehicleType === 'all' || 
+                                transaction.vehicleType === transactionFilters.vehicleType;
+      
+      return matchesSearch && matchesDateRange && matchesProject && matchesVehicleType;
+    }).sort((a, b) => {
+      const direction = transactionFilters.sortOrder === 'asc' ? 1 : -1;
+      
+      switch (transactionFilters.sortBy) {
+        case 'timestamp':
+          return direction * (new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+        case 'vehicleNumber':
+          return direction * a.vehicleNumber.localeCompare(b.vehicleNumber);
+        case 'quantityDispensed':
+          return direction * (a.quantityDispensed - b.quantityDispensed);
+        case 'totalAmount':
+          return direction * (a.totalAmount - b.totalAmount);
+        default:
+          return 0;
+      }
+    });
+    
+    return (
+      <div ref={transactionSectionRef} className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-xl font-bold text-gray-900">Live Transaction Feed</h3>
+          <div className="flex items-center space-x-2 text-green-600">
+            <Activity className="w-4 h-4 animate-pulse" />
+            <span className="text-sm font-medium">Real-time</span>
+          </div>
+        </div>
+
+        {/* Enhanced Filters */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 mb-6">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+            <input
+              type="text"
+              placeholder="Search transactions..."
+              value={transactionFilters.search}
+              onChange={(e) => setTransactionFilters(prev => ({ ...prev, search: e.target.value }))}
+              className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            />
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <CalendarIcon className="w-4 h-4 text-gray-500" />
+            <input
+              type="date"
+              value={transactionFilters.fromDate}
+              onChange={(e) => setTransactionFilters(prev => ({ ...prev, fromDate: e.target.value }))}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            />
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <span className="text-sm text-gray-500">to</span>
+            <input
+              type="date"
+              value={transactionFilters.toDate}
+              onChange={(e) => setTransactionFilters(prev => ({ ...prev, toDate: e.target.value }))}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            />
+          </div>
+
+          <select
+            value={transactionFilters.project}
+            onChange={(e) => setTransactionFilters(prev => ({ ...prev, project: e.target.value }))}
+            className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+          >
+            <option value="all">All Projects</option>
+            {filteredData.projects.map(project => (
+              <option key={project.id} value={project.id}>{project.name}</option>
+            ))}
+          </select>
+
+          <select
+            value={transactionFilters.vehicleType}
+            onChange={(e) => setTransactionFilters(prev => ({ ...prev, vehicleType: e.target.value }))}
+            className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+          >
+            <option value="all">All Vehicle Types</option>
+            <option value="Tipper">Tipper</option>
+            <option value="Excavator">Excavator</option>
+            <option value="Loader">Loader</option>
+            <option value="Crane">Crane</option>
+          </select>
+
+          <div className="flex items-center space-x-2">
+            <ArrowUpDown className="w-4 h-4 text-gray-500" />
+            <select
+              value={`${transactionFilters.sortBy}-${transactionFilters.sortOrder}`}
+              onChange={(e) => {
+                const [sortBy, sortOrder] = e.target.value.split('-');
+                setTransactionFilters(prev => ({ ...prev, sortBy, sortOrder }));
+              }}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            >
+              <option value="timestamp-desc">Latest First</option>
+              <option value="timestamp-asc">Oldest First</option>
+              <option value="vehicleNumber-asc">Vehicle A-Z</option>
+              <option value="vehicleNumber-desc">Vehicle Z-A</option>
+              <option value="quantityDispensed-desc">Quantity High-Low</option>
+              <option value="quantityDispensed-asc">Quantity Low-High</option>
+              <option value="totalAmount-desc">Amount High-Low</option>
+              <option value="totalAmount-asc">Amount Low-High</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Results summary */}
+        <div className="mb-4 text-sm text-gray-600">
+          Showing {filteredTransactions.length} of {fdmsData.realtimeTransactions.length} transactions
+          {transactionFilters.vehicleType !== 'all' && (
+            <span className="ml-2 px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">
+              Filtered by: {transactionFilters.vehicleType}
+            </span>
+          )}
+        </div>
+        
+        <div className="space-y-4 max-h-96 overflow-y-auto">
+          {filteredTransactions.map((transaction) => (
+            <div key={transaction.id} className="flex items-center space-x-4 p-4 bg-gradient-to-r from-gray-50 to-gray-100 rounded-lg hover:from-blue-50 hover:to-blue-100 transition-all">
+              <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
+                <Fuel className="w-6 h-6 text-white" />
+              </div>
+              
+              <div className="flex-1">
+                <div className="flex items-center space-x-2 mb-1">
+                  <h4 className="font-bold text-gray-900">{transaction.vehicleNumber}</h4>
+                  <span className="text-sm text-gray-500">({transaction.vehicleType})</span>
+                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${transaction.category === 'Own' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>
+                    <ClickableLink 
+                      value={transaction.category} 
+                      type={transaction.category.toLowerCase() === 'own' ? 'own' : 'hired'} 
+                      onClick={handleFuelBreakdownClick}
+                    />
+                  </span>
+                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${transaction.tagType === 'RFID' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}`}>
+                    <ClickableLink 
+                      value={transaction.tagType} 
+                      type={transaction.tagType.toLowerCase()} 
+                      onClick={handleTagTypeClick}
+                    />
+                  </span>
+                </div>
+                <div className="flex items-center space-x-4 text-sm text-gray-600">
+                  <span>{transaction.driverName}</span>
+                  <span>•</span>
+                  <span>{transaction.project}</span>
+                  <span>•</span>
+                  <span>Pump: {transaction.pumpNumber}</span>
+                </div>
+                <p className="text-xs text-gray-500">{transaction.timestamp}</p>
+              </div>
+              
+              <div className="text-right">
+                <p className="font-bold text-lg text-gray-900">{transaction.quantityDispensed}L</p>
+                <p className="text-sm text-gray-600">₹{transaction.totalAmount.toLocaleString()}</p>
+                <p className={`text-xs ${transaction.variance < 0 ? 'text-green-600' : 'text-red-600'}`}>
+                  {transaction.variance < 0 ? '↓' : '↑'} {Math.abs(transaction.variance)}% var
+                </p>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     );
   };
 
   const renderDashboard = () => (
-    <div className="space-y-6">
-      {/* Key Metrics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+    <div className="space-y-6 lg:space-y-8">
+      {/* Enhanced Key Performance Indicators with glass effects */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+        {/* Total Fuel Dispensed Card */}
+        <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg text-white p-4 lg:p-6">
           <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Total Fuel Dispensed</p>
-              <p className="text-2xl font-bold text-gray-900">{fdmsData.summary.totalDispensed.toLocaleString()} L</p>
-              <p className="text-sm text-green-600">+12.3% from yesterday</p>
+            <div className="flex-1">
+              <p className="text-blue-100 text-sm font-medium">Total Fuel Dispensed</p>
+              <div className="flex items-center space-x-2 mt-2">
+                <p className="text-2xl lg:text-3xl font-bold">{filteredData.summary.totalDispensed.toLocaleString()}L</p>
+                <TrendingUp className="w-4 h-4 lg:w-5 lg:h-5 text-blue-200" />
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-xs lg:text-sm">
+                <div>
+                  <div className="text-blue-200">
+                    <ClickableLink 
+                      value="Own" 
+                      type="own" 
+                      onClick={handleFuelBreakdownClick}
+                      className="text-blue-200 hover:text-white"
+                      isSelected={selectedVehicleCategory === 'own'}
+                    />: {selectedVehicleCategory === 'hired' ? '0L' : (filteredData.summary.ownRfid + filteredData.summary.ownMaster).toLocaleString() + 'L'}
+                  </div>
+                  <div className="text-blue-200">
+                    <ClickableLink 
+                      value="Hired" 
+                      type="hired" 
+                      onClick={handleFuelBreakdownClick}
+                      className="text-blue-200 hover:text-white"
+                      isSelected={selectedVehicleCategory === 'hired'}
+                    />: {selectedVehicleCategory === 'own' ? '0L' : (filteredData.summary.hiredRfid + filteredData.summary.hiredMaster).toLocaleString() + 'L'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-blue-200">
+                    <ClickableLink 
+                      value="RFID" 
+                      type="rfid" 
+                      onClick={handleTagTypeClick}
+                      className="text-blue-200 hover:text-white"
+                      isSelected={selectedTagType === 'rfid'}
+                    />: {selectedTagType === 'master' ? '0L' : 
+                         (selectedVehicleCategory === 'own' ? filteredData.summary.ownRfid :
+                          selectedVehicleCategory === 'hired' ? filteredData.summary.hiredRfid :
+                          filteredData.summary.ownRfid + filteredData.summary.hiredRfid).toLocaleString() + 'L'}
+                  </div>
+                  <div className="text-blue-200">
+                    <ClickableLink 
+                      value="Master" 
+                      type="master" 
+                      onClick={handleTagTypeClick}
+                      className="text-blue-200 hover:text-white"
+                      isSelected={selectedTagType === 'master'}
+                    />: {selectedTagType === 'rfid' ? '0L' :
+                         (selectedVehicleCategory === 'own' ? filteredData.summary.ownMaster :
+                          selectedVehicleCategory === 'hired' ? filteredData.summary.hiredMaster :
+                          filteredData.summary.ownMaster + filteredData.summary.hiredMaster).toLocaleString() + 'L'}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-              <Fuel className="w-6 h-6 text-blue-600" />
+            <div className="w-12 h-12 lg:w-16 lg:h-16 bg-blue-400 bg-opacity-30 rounded-xl flex items-center justify-center ml-4">
+              <Fuel className="w-6 h-6 lg:w-8 lg:h-8" />
             </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        {/* Active Vehicles Card */}
+        <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-xl shadow-lg text-white p-4 lg:p-6">
           <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Active Vehicles</p>
-              <p className="text-2xl font-bold text-gray-900">{fdmsData.summary.activeVehicles}</p>
-              <p className="text-sm text-blue-600">{fdmsData.summary.ownVehicles} Own, {fdmsData.summary.hireVehicles} Hire</p>
+            <div className="flex-1">
+              <p className="text-green-100 text-sm font-medium">Active Vehicles</p>
+              <p className="text-2xl lg:text-3xl font-bold mt-2">{filteredData.summary.activeVehicles}</p>
+              <div className="mt-3 text-xs lg:text-sm space-y-1">
+                <div className="text-green-200">
+                  <ClickableLink 
+                    value="Own" 
+                    type="own" 
+                    onClick={handleFuelBreakdownClick}
+                    className="text-green-200 hover:text-white"
+                    isSelected={selectedVehicleCategory === 'own'}
+                  />: {selectedVehicleCategory === 'hired' ? 0 : filteredData.summary.ownVehicles}
+                </div>
+                <div className="text-green-200">
+                  <ClickableLink 
+                    value="Hired" 
+                    type="hired" 
+                    onClick={handleFuelBreakdownClick}
+                    className="text-green-200 hover:text-white"
+                    isSelected={selectedVehicleCategory === 'hired'}
+                  />: {selectedVehicleCategory === 'own' ? 0 : filteredData.summary.hireVehicles}
+                </div>
+              </div>
             </div>
-            <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-              <Truck className="w-6 h-6 text-green-600" />
+            <div className="w-12 h-12 lg:w-16 lg:h-16 bg-green-400 bg-opacity-30 rounded-xl flex items-center justify-center ml-4">
+              <Truck className="w-6 h-6 lg:w-8 lg:h-8" />
             </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        {/* Total Transactions Card */}
+        <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl shadow-lg text-white p-4 lg:p-6">
           <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Fuel Cost Today</p>
-              <p className="text-2xl font-bold text-gray-900">₹{fdmsData.summary.totalFuelCost.toLocaleString()}</p>
-              <p className="text-sm text-gray-600">Avg. ₹{fdmsData.summary.avgEfficiency}/L efficiency</p>
+            <div className="flex-1">
+              <p className="text-purple-100 text-sm font-medium">Total Transactions</p>
+              <p className="text-2xl lg:text-3xl font-bold mt-2">{filteredData.realtimeTransactions.length}</p>
+              <div className="mt-3 grid grid-cols-2 gap-2 text-xs lg:text-sm">
+                <div>
+                  <div className="text-purple-200">
+                    <ClickableLink 
+                      value="Own" 
+                      type="own" 
+                      onClick={handleFuelBreakdownClick}
+                      className="text-purple-200 hover:text-white"
+                      isSelected={selectedVehicleCategory === 'own'}
+                    />: {filteredData.realtimeTransactions.filter(t => t.category === 'Own').length}
+                  </div>
+                  <div className="text-purple-200">
+                    <ClickableLink 
+                      value="Hired" 
+                      type="hired" 
+                      onClick={handleFuelBreakdownClick}
+                      className="text-purple-200 hover:text-white"
+                      isSelected={selectedVehicleCategory === 'hired'}
+                    />: {filteredData.realtimeTransactions.filter(t => t.category === 'Hired').length}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-purple-200">
+                    <ClickableLink 
+                      value="RFID" 
+                      type="rfid" 
+                      onClick={handleTagTypeClick}
+                      className="text-purple-200 hover:text-white"
+                      isSelected={selectedTagType === 'rfid'}
+                    />: {filteredData.realtimeTransactions.filter(t => t.tagType === 'RFID').length}
+                  </div>
+                  <div className="text-purple-200">
+                    <ClickableLink 
+                      value="Master" 
+                      type="master" 
+                      onClick={handleTagTypeClick}
+                      className="text-purple-200 hover:text-white"
+                      isSelected={selectedTagType === 'master'}
+                    />: {filteredData.realtimeTransactions.filter(t => t.tagType === 'Master').length}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-              <DollarSign className="w-6 h-6 text-purple-600" />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-gray-600">Total Transactions</p>
-              <p className="text-2xl font-bold text-gray-900">{fdmsData.summary.totalTransactions}</p>
-              <p className="text-sm text-blue-600">Avg. {fdmsData.summary.avgFillTime} min/fill</p>
-            </div>
-            <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
-              <Activity className="w-6 h-6 text-orange-600" />
+            <div className="w-12 h-12 lg:w-16 lg:h-16 bg-purple-400 bg-opacity-30 rounded-xl flex items-center justify-center ml-4">
+              <Activity className="w-6 h-6 lg:w-8 lg:h-8" />
             </div>
           </div>
         </div>
       </div>
 
-      {/* Fuel Consumption Graph */}
-      <FuelConsumptionGraph />
+      {/* Interactive Fuel Consumption Graph */}
+      <InteractiveFuelConsumptionGraph />
 
-      {/* Project Overview */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Project-wise Fuel Consumption</h3>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="space-y-4">
-            {fdmsData.projects.map((project) => (
-              <div key={project.id} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div>
-                  <h4 className="font-medium text-gray-900">{project.name}</h4>
-                  <p className="text-sm text-gray-600">{project.vehicles} vehicles • {project.fuelUsed}L fuel</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-medium text-gray-900">₹{project.spent.toLocaleString()}</p>
-                  <p className="text-xs text-gray-500">{((project.spent/project.budget)*100).toFixed(1)}% of budget</p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="flex items-center justify-center">
-            <div className="text-center">
-              <div className="w-32 h-32 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center mb-4">
-                <div className="text-white text-center">
-                  <div className="text-2xl font-bold">{fdmsData.summary.utilizationRate}%</div>
-                  <div className="text-sm">Utilization</div>
-                </div>
-              </div>
-              <p className="text-sm text-gray-600">Overall Equipment Utilization</p>
-            </div>
-          </div>
-        </div>
+      {/* Vehicle Types Analytics */}
+      <div>
+        <h2 className="text-xl lg:text-2xl font-bold text-gray-900 mb-4 lg:mb-6">Fleet Analytics by Type</h2>
+        <VehicleTypeAnalytics />
       </div>
 
       {/* Recent Transactions */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold text-gray-900">Recent Fuel Transactions</h3>
-          <button className="text-blue-600 hover:text-blue-700 text-sm font-medium">View All</button>
-        </div>
-        <div className="space-y-4">
-          {fdmsData.realtimeTransactions.slice(0, 3).map((transaction) => (
-            <div key={transaction.id} className="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg">
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                <Fuel className="w-6 h-6 text-blue-600" />
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center space-x-2">
-                  <h4 className="font-medium text-gray-900">{transaction.vehicleNumber}</h4>
-                  <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getCategoryColor(transaction.category)}`}>
-                    {transaction.category}
-                  </span>
-                </div>
-                <p className="text-sm text-gray-600">{transaction.driverName} • {transaction.project}</p>
-                <p className="text-xs text-gray-500">{transaction.timestamp}</p>
-              </div>
-              <div className="text-right">
-                <p className="font-medium text-gray-900">{transaction.quantityDispensed}L</p>
-                <p className="text-sm text-gray-600">₹{transaction.totalAmount.toLocaleString()}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <RecentTransactions />
     </div>
   );
 
-  const renderVehicleTypeDetails = () => (
-    <div className="space-y-6">
-      {/* Vehicle Type Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredVehicleTypes.map((vehicleType) => (
-          <div key={vehicleType.type} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-3">
-                <div className="text-2xl">{vehicleType.icon}</div>
-                <div>
-                  <h3 className="font-semibold text-gray-900">{vehicleType.type}</h3>
-                  <p className="text-sm text-gray-600">{vehicleType.total} total vehicles</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setExpandedVehicle(expandedVehicle === vehicleType.type ? null : vehicleType.type)}
-                className="text-blue-600 hover:text-blue-700"
-              >
-                <Eye className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="text-center p-3 bg-green-50 rounded-lg">
-                <p className="text-lg font-bold text-green-600">{vehicleType.own}</p>
-                <p className="text-xs text-green-600">Own</p>
-              </div>
-              <div className="text-center p-3 bg-purple-50 rounded-lg">
-                <p className="text-lg font-bold text-purple-600">{vehicleType.hire}</p>
-                <p className="text-xs text-purple-600">Hire</p>
-              </div>
-            </div>
-
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Fuel Used:</span>
-                <span className="font-medium">{vehicleType.totalFuel}L</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Efficiency:</span>
-                <span className="font-medium">{vehicleType.efficiency}L/Hr</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Active Today:</span>
-                <span className="font-medium">{vehicleType.activeToday}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Utilization:</span>
-                <span className="font-medium">{vehicleType.utilization}%</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Fuel Cost:</span>
-                <span className="font-medium">₹{vehicleType.fuelCost.toLocaleString()}</span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Expanded Vehicle Details */}
-      {expandedVehicle && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            {expandedVehicle} - Detailed Vehicle Information
-          </h3>
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vehicle</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Driver</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Project</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fuel Level</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last Fill</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {fdmsData.vehicleTypeWise
-                  .find(vt => vt.type === expandedVehicle)
-                  ?.details.map((vehicle) => (
-                    <tr key={vehicle.vehicleNumber} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">{vehicle.vehicleNumber}</div>
-                          <div className="text-sm text-gray-500">RFID: {vehicle.rfidTag}</div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getCategoryColor(vehicle.category)}`}>
-                          {vehicle.category}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div>
-                          <div className="text-sm font-medium text-gray-900">{vehicle.driver}</div>
-                          <div className="text-sm text-gray-500">{vehicle.driverPhone}</div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{vehicle.project}</td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getStatusColor(vehicle.status)}`}>
-                          {vehicle.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div 
-                              className={`h-2 rounded-full ${vehicle.fuelLevel > 50 ? 'bg-green-500' : vehicle.fuelLevel > 25 ? 'bg-yellow-500' : 'bg-red-500'}`}
-                              style={{ width: `${vehicle.fuelLevel}%` }}
-                            ></div>
-                          </div>
-                          <span className="ml-2 text-sm text-gray-600">{vehicle.fuelLevel}%</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div>
-                          <div className="text-sm text-gray-900">{vehicle.lastFill.split(' ')[1]}</div>
-                          <div className="text-sm text-gray-500">{vehicle.quantity}L</div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                        <button className="text-blue-600 hover:text-blue-900 mr-3">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button className="text-green-600 hover:text-green-900 mr-3">
-                          <MapPin className="w-4 h-4" />
-                        </button>
-                        <button className="text-purple-600 hover:text-purple-900">
-                          <Phone className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  const renderTransactions = () => (
-    <div className="space-y-6">
-      {/* Search and Filters */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-            <input
-              type="text"
-              placeholder="Search vehicles, drivers, projects..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            />
-          </div>
-          
-          <select
-            value={selectedProject}
-            onChange={(e) => setSelectedProject(e.target.value)}
-            className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          >
-            <option value="all">All Projects</option>
-            {fdmsData.projects.map(project => (
-              <option key={project.id} value={project.id}>{project.name}</option>
-            ))}
-          </select>
-
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          >
-            <option value="all">All Categories</option>
-            <option value="own">Own Vehicles</option>
-            <option value="hire">Hire Vehicles</option>
-          </select>
-
-          <button className="flex items-center justify-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-            <Download className="w-4 h-4" />
-            <span>Export</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Transactions Table */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900">Real-time Fuel Transactions</h3>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Transaction</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Vehicle Details</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Driver</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fuel Details</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Project</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {filteredTransactions.map((transaction) => (
-                <tr key={transaction.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{transaction.id}</div>
-                      <div className="text-sm text-gray-500">{transaction.timestamp}</div>
-                      <div className="text-xs text-gray-400">Pump: {transaction.pumpNumber}</div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{transaction.vehicleNumber}</div>
-                      <div className="text-sm text-gray-500">{transaction.vehicleType}</div>
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getCategoryColor(transaction.category)}`}>
-                        {transaction.category}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{transaction.driverName}</div>
-                      <div className="text-sm text-gray-500">{transaction.driverId}</div>
-                      <div className="text-xs text-gray-400">{transaction.driverPhone}</div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{transaction.quantityDispensed}L</div>
-                      <div className="text-sm text-gray-500">₹{transaction.totalAmount.toLocaleString()}</div>
-                      <div className="text-xs text-gray-400">Rate: ₹{transaction.rate}/L</div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{transaction.projectCode}</div>
-                      <div className="text-sm text-gray-500">{transaction.location}</div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getStatusColor(transaction.status)}`}>
-                      {transaction.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    <button className="text-blue-600 hover:text-blue-900 mr-3">
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    <button className="text-green-600 hover:text-green-900 mr-3">
-                      <Download className="w-4 h-4" />
-                    </button>
-                    <button className="text-purple-600 hover:text-purple-900">
-                      <MapPin className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
 
   const renderPumpStatus = () => (
     <div className="space-y-6">
-      {/* Pump Status Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {fdmsData.pumpStatus.map((pump) => (
-          <div key={pump.pumpId} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="font-semibold text-gray-900">{pump.pumpName}</h3>
-                <p className="text-sm text-gray-600">{pump.pumpId}</p>
-              </div>
-              <span className={`px-2 py-1 text-xs font-medium rounded-full border ${getStatusColor(pump.status)}`}>
+      {/* Simplified Pump Status Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {filteredData.pumpStatus.map((pump) => (
+          <div key={pump.pumpId} className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 hover:shadow-xl transition-shadow">
+            <div className="text-center mb-4">
+              <h3 className="font-bold text-gray-900 text-lg">{pump.pumpId}</h3>
+              <p className="text-sm text-gray-600 font-medium">{pump.pumpName}</p>
+              <span className={`inline-block mt-2 px-3 py-1 text-sm font-medium rounded-full ${
+                pump.status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
+              }`}>
                 {pump.status}
               </span>
             </div>
 
-            <div className="space-y-3">
-              <div className="flex justify-between text-sm">
+            <div className="space-y-3 text-sm">
+              <div className="flex justify-between">
                 <span className="text-gray-600">Location:</span>
-                <span className="font-medium">{pump.location}</span>
+                <span className="font-medium text-right">{pump.location}</span>
               </div>
               
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between">
                 <span className="text-gray-600">Today Dispensed:</span>
-                <span className="font-medium">{pump.todayDispensed}L</span>
+                <span className="font-bold text-blue-600">{pump.todayDispensed}L</span>
               </div>
-
-              <div className="flex justify-between text-sm">
+              
+              <div className="flex justify-between">
                 <span className="text-gray-600">Transactions:</span>
                 <span className="font-medium">{pump.totalTransactions}</span>
               </div>
-
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Flow Rate:</span>
-                <span className="font-medium">{pump.flowRate}L/min</span>
-              </div>
-
-              <div className="flex justify-between text-sm">
+              
+              <div className="flex justify-between">
                 <span className="text-gray-600">Tank Level:</span>
                 <span className="font-medium">{pump.tankLevel}L / {pump.tankCapacity}L</span>
               </div>
-
+              
               <div className="w-full bg-gray-200 rounded-full h-2">
                 <div 
-                  className={`h-2 rounded-full ${(pump.tankLevel/pump.tankCapacity) > 0.5 ? 'bg-green-500' : (pump.tankLevel/pump.tankCapacity) > 0.25 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                  className={`h-2 rounded-full ${(pump.tankLevel/pump.tankCapacity) > 0.5 ? 'bg-green-500' : 
+                    (pump.tankLevel/pump.tankCapacity) > 0.25 ? 'bg-yellow-500' : 'bg-red-500'}`}
                   style={{ width: `${(pump.tankLevel/pump.tankCapacity)*100}%` }}
-                ></div>
+                />
               </div>
-
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Operator:</span>
-                <span className="font-medium">{pump.operator}</span>
-              </div>
-
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Contact:</span>
-                <span className="font-medium">{pump.operatorContact}</span>
+              
+              <div className="pt-2 border-t">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Operator:</span>
+                  <span className="font-medium">{pump.operator}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Contact:</span>
+                  <span className="font-medium text-blue-600">{pump.operatorContact}</span>
+                </div>
               </div>
 
               {pump.alerts.length > 0 && (
-                <div className="mt-3 p-2 bg-orange-50 rounded border border-orange-200">
-                  <p className="text-sm text-orange-600 font-medium">Alerts:</p>
+                <div className="p-2 bg-red-50 rounded border border-red-200">
+                  <div className="flex items-center space-x-1">
+                    <AlertOctagon className="w-3 h-3 text-red-500" />
+                    <span className="text-xs text-red-600 font-medium">Alert</span>
+                  </div>
                   {pump.alerts.map((alert, index) => (
-                    <p key={index} className="text-xs text-orange-600">{alert}</p>
+                    <p key={index} className="text-xs text-red-600 mt-1">{alert}</p>
                   ))}
                 </div>
               )}
-
-              <div className="flex space-x-2 mt-4">
-                <button className="flex-1 flex items-center justify-center space-x-1 px-3 py-2 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100">
-                  <Eye className="w-4 h-4" />
-                  <span>Details</span>
-                </button>
-                <button className="flex-1 flex items-center justify-center space-x-1 px-3 py-2 text-sm bg-green-50 text-green-600 rounded hover:bg-green-100">
-                  <MapPin className="w-4 h-4" />
-                  <span>Location</span>
-                </button>
-              </div>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Additional Pump Analytics */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Pump Performance Analytics</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="text-center p-4 bg-blue-50 rounded-lg">
-            <div className="text-2xl font-bold text-blue-600">
-              {fdmsData.pumpStatus.reduce((sum, pump) => sum + pump.todayDispensed, 0).toLocaleString()}L
+      {/* Pump Performance Summary */}
+      <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+        <h3 className="text-xl font-bold text-gray-900 mb-6">Pump Performance Overview</h3>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="text-center p-6 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg">
+            <div className="text-3xl font-bold text-blue-600">
+              {filteredData.pumpStatus.reduce((sum, pump) => sum + pump.todayDispensed, 0).toLocaleString()}L
             </div>
-            <div className="text-sm text-blue-600">Total Dispensed Today</div>
+            <div className="text-sm text-blue-600 mt-2">Total Dispensed Today</div>
           </div>
-          <div className="text-center p-4 bg-green-50 rounded-lg">
-            <div className="text-2xl font-bold text-green-600">
-              {fdmsData.pumpStatus.reduce((sum, pump) => sum + pump.totalTransactions, 0)}
+          <div className="text-center p-6 bg-gradient-to-br from-green-50 to-green-100 rounded-lg">
+            <div className="text-3xl font-bold text-green-600">
+              {filteredData.pumpStatus.reduce((sum, pump) => sum + pump.totalTransactions, 0)}
             </div>
-            <div className="text-sm text-green-600">Total Transactions</div>
+            <div className="text-sm text-green-600 mt-2">Total Transactions</div>
           </div>
-          <div className="text-center p-4 bg-purple-50 rounded-lg">
-            <div className="text-2xl font-bold text-purple-600">
-              {fdmsData.pumpStatus.filter(pump => pump.status === 'Active').length}/{fdmsData.pumpStatus.length}
+          <div className="text-center p-6 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg">
+            <div className="text-3xl font-bold text-purple-600">
+              {filteredData.pumpStatus.filter(pump => pump.status === 'Active').length}/{filteredData.pumpStatus.length}
             </div>
-            <div className="text-sm text-purple-600">Active Pumps</div>
+            <div className="text-sm text-purple-600 mt-2">Active Pumps</div>
+          </div>
+          <div className="text-center p-6 bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg">
+            <div className="text-3xl font-bold text-orange-600">
+              {(filteredData.pumpStatus.reduce((sum, pump) => sum + pump.efficiency, 0) / filteredData.pumpStatus.length).toFixed(1)}%
+            </div>
+            <div className="text-sm text-orange-600 mt-2">Average Efficiency</div>
           </div>
         </div>
       </div>
@@ -1166,49 +1839,83 @@ const FDMS = () => {
   );
 
   return (
-    <div className="bg-gray-50 min-h-screen">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-0 py-4">
+    <div className="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+      {/* Enhanced Header */}
+      <div className="bg-white shadow-lg border-b border-gray-200 sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
+              <div className="w-12 h-12 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center">
+                <Fuel className="w-7 h-7 text-white" />
+              </div>
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">FDMS - Fuel Dispense Management System</h1>
-                <p className="text-gray-600">Megha Engineering & Infrastructure Ltd. - Real-time Fuel Monitoring</p>
+                <h1 className="text-2xl font-bold text-gray-900">FDMS Dashboard</h1>
+                <p className="text-gray-600">Megha Engineering & Infrastructure Ltd.</p>
               </div>
             </div>
             
             <div className="flex items-center space-x-4">
               <div className="flex items-center space-x-2">
-                <select 
-                  value={selectedPeriod}
-                  onChange={(e) => setSelectedPeriod(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                >
-                  <option value="today">Today</option>
-                  <option value="week">This Week</option>
-                  <option value="month">This Month</option>
-                  <option value="quarter">This Quarter</option>
-                </select>
-                
-                <button className="flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 shadow-sm">
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Refresh</span>
-                </button>
+                <Clock className="w-4 h-4 text-gray-500" />
+                <span className="text-sm text-gray-600">Last Updated: {new Date().toLocaleTimeString()}</span>
               </div>
+              <button className="flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 shadow-md transition-all">
+                <RefreshCw className="w-4 h-4" />
+                <span>Refresh</span>
+              </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Navigation */}
+      {/* Primary Navigation Tabs */}
+      <div className="bg-white border-b border-gray-200 shadow-sm">
+        <div className="max-w-7xl mx-auto px-6">
+          {/* Vehicle Category Filter */}
+          <div className="flex items-center justify-between py-4">
+            <div className="flex items-center space-x-6">
+              <span className="text-sm font-medium text-gray-700">Vehicle Category:</span>
+              {['both', 'own', 'hired'].map((category) => (
+                <button
+                  key={category}
+                  onClick={() => setSelectedVehicleCategory(category)}
+                  className={`px-6 py-2 rounded-lg font-medium text-sm transition-all ${
+                    selectedVehicleCategory === category
+                      ? 'bg-blue-600 text-white shadow-md'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {category === 'both' ? 'All Vehicles' : category === 'own' ? 'Own Vehicles' : 'Hired Vehicles'}
+                </button>
+              ))}
+            </div>
+            
+            <div className="flex items-center space-x-6">
+              <span className="text-sm font-medium text-gray-700">Tag Type:</span>
+              {['both', 'rfid', 'master'].map((tagType) => (
+                <button
+                  key={tagType}
+                  onClick={() => setSelectedTagType(tagType)}
+                  className={`px-6 py-2 rounded-lg font-medium text-sm transition-all ${
+                    selectedTagType === tagType
+                      ? 'bg-purple-600 text-white shadow-md'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {tagType === 'both' ? 'All Tags' : tagType === 'rfid' ? 'RFID Tags' : 'Master Tags'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Secondary Navigation */}
       <div className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-0">
+        <div className="max-w-7xl mx-auto px-6">
           <nav className="flex space-x-8">
             {[
               { id: 'dashboard', name: 'Dashboard', icon: BarChart3 },
-              { id: 'vehicles', name: 'Vehicle Types', icon: Truck },
-              { id: 'transactions', name: 'Transactions', icon: Activity },
               { id: 'pumps', name: 'Pump Status', icon: Fuel }
             ].map((tab) => {
               const Icon = tab.icon;
@@ -1216,13 +1923,13 @@ const FDMS = () => {
                 <button
                   key={tab.id}
                   onClick={() => setSelectedView(tab.id)}
-                  className={`flex items-center space-x-2 py-4 px-1 border-b-2 font-medium text-sm ${
+                  className={`flex items-center space-x-2 py-4 px-1 border-b-2 font-medium text-sm transition-all ${
                     selectedView === tab.id
                       ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-5 h-5" />
                   <span>{tab.name}</span>
                 </button>
               );
@@ -1232,10 +1939,8 @@ const FDMS = () => {
       </div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-0 py-8">
+      <div className="max-w-7xl mx-auto px-6 py-8">
         {selectedView === 'dashboard' && renderDashboard()}
-        {selectedView === 'vehicles' && renderVehicleTypeDetails()}
-        {selectedView === 'transactions' && renderTransactions()}
         {selectedView === 'pumps' && renderPumpStatus()}
       </div>
     </div>
