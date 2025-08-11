@@ -8,7 +8,7 @@ export async function fetchFuelConsumption({
   baseUrl = 'http://3.109.216.230:8080',
   endpoint = '/api/v1/fuel-consumption',
   clientId = 'MEIL-5345',
-  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDg4Nzc5MywiZXhwIjoxNzU0OTIzNzkzfQ.86Bnyi8LR8IdfBYPbz-9k66KbwdamOOObqKtb_Jiz3s',
+  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDkxMDYyNywiZXhwIjoxNzU0OTQ2NjI3fQ.H3zuDgKXl3qJdtLki8UPvTWnyd6-qvi1WHA5u8Hcgsg',
   fromDate, // DD/MM/YYYY
   toDate,   // DD/MM/YYYY
   ownedOrHired = 'Both', // "Both" | "Own" | "Hired"
@@ -51,7 +51,7 @@ export async function fetchConsumptionByVehicle({
   baseUrl = 'http://3.109.216.230:8080',
   endpoint = '/api/v1/consumptionByVehicle',
   clientId = 'MEIL-5345',
-  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDg4Nzc5MywiZXhwIjoxNzU0OTIzNzkzfQ.86Bnyi8LR8IdfBYPbz-9k66KbwdamOOObqKtb_Jiz3s',
+  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDkxMDYyNywiZXhwIjoxNzU0OTQ2NjI3fQ.H3zuDgKXl3qJdtLki8UPvTWnyd6-qvi1WHA5u8Hcgsg',
   fromDate, // DD/MM/YYYY
   toDate,   // DD/MM/YYYY
   ownedOrHired = 'Both', // "Both" | "Own" | "Hired"
@@ -86,7 +86,7 @@ export async function fetchExcessConsumption({
   baseUrl = 'http://3.109.216.230:8080',
   endpoint = '/api/v1/excess-consumption',
   clientId = 'MEIL-5345',
-  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDg4Nzc5MywiZXhwIjoxNzU0OTIzNzkzfQ.86Bnyi8LR8IdfBYPbz-9k66KbwdamOOObqKtb_Jiz3s',
+  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDkxMDYyNywiZXhwIjoxNzU0OTQ2NjI3fQ.H3zuDgKXl3qJdtLki8UPvTWnyd6-qvi1WHA5u8Hcgsg',
   fromDate,
   toDate,
   ownedOrHired = 'Both',
@@ -125,7 +125,7 @@ export async function fetchVehicleLiveData({
   baseUrl = 'http://3.109.216.230:8080',
   endpoint = '/api/v1/vehicle-live-data',
   clientId = 'MEIL-5345',
-  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDg4Nzc5MywiZXhwIjoxNzU0OTIzNzkzfQ.86Bnyi8LR8IdfBYPbz-9k66KbwdamOOObqKtb_Jiz3s',
+  token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJVU0VSMTIzNDUiLCJjbGllbnRJZCI6Ik1FSUwtNTM0NSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc1NDkxMDYyNywiZXhwIjoxNzU0OTQ2NjI3fQ.H3zuDgKXl3qJdtLki8UPvTWnyd6-qvi1WHA5u8Hcgsg',
 } = {}) {
   const url = `${baseUrl}${endpoint}`;
 
