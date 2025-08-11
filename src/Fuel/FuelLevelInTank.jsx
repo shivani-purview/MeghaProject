@@ -1,91 +1,44 @@
-import React, { useState } from 'react';
-import { Fuel, AlertTriangle, CheckCircle, Clock, Search, Download, Eye, Activity, Truck, Building2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle,
+  Clock,
+  Search,
+  Download,
+  Activity,
+  Truck,
+  Building2,
+} from 'lucide-react';
+import { fetchVehicleLiveData } from '../Api/FuelApi';
+import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 
 const FuelLevelInTank = () => {
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [ownershipFilter, setOwnershipFilter] = useState('both');
   const [vehicleTypeFilter, setVehicleTypeFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [rawData, setRawData] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
-  const fuelLevelData = {
-    totalEquipment: 156,
-    criticalLevel: 23,
-    lowLevel: 34,
-    normalLevel: 99,
-    equipmentData: [
-      {
-        id: "EQ001",
-        name: "Excavator CAT-320",
-        currentLevel: 45,
-        maxCapacity: 180,
-        location: "Site A - Block 3",
-        lastUpdated: "2 mins ago",
-        status: "low",
-        operator: "Ravi Kumar",
-        ownership: "own",
-        vehicleType: "Heavy Machinery"
-      },
-      {
-        id: "EQ045",
-        name: "Loader JCB-3DX",
-        currentLevel: 25,
-        maxCapacity: 120,
-        location: "Site B - Block 1",
-        lastUpdated: "5 mins ago",
-        status: "critical",
-        operator: "Suresh Babu",
-        ownership: "hire",
-        vehicleType: "Loader"
-      },
-      {
-        id: "EQ023",
-        name: "Tipper TATA-1618",
-        currentLevel: 95,
-        maxCapacity: 150,
-        location: "Site C - Main Gate",
-        lastUpdated: "1 min ago",
-        status: "normal",
-        operator: "Prakash Reddy",
-        ownership: "own",
-        vehicleType: "Transport"
-      },
-      {
-        id: "EQ067",
-        name: "Crane TATA-407",
-        currentLevel: 80,
-        maxCapacity: 100,
-        location: "Site A - Block 5",
-        lastUpdated: "3 mins ago",
-        status: "normal",
-        operator: "Mahesh Kumar",
-        ownership: "hire",
-        vehicleType: "Crane"
-      },
-      {
-        id: "EQ089",
-        name: "Bulldozer D6T",
-        currentLevel: 15,
-        maxCapacity: 200,
-        location: "Site D - Zone 2",
-        lastUpdated: "4 mins ago",
-        status: "critical",
-        operator: "Venkat Rao",
-        ownership: "own",
-        vehicleType: "Heavy Machinery"
-      },
-      {
-        id: "EQ102",
-        name: "Grader 140M",
-        currentLevel: 110,
-        maxCapacity: 160,
-        location: "Site B - Block 3",
-        lastUpdated: "6 mins ago",
-        status: "normal",
-        operator: "Krishna Kumar",
-        ownership: "hire",
-        vehicleType: "Grader"
-      }
-    ]
+  // --- Helpers ---
+  const parseNumber = (val) => {
+    if (val == null) return null;
+    if (typeof val === 'number') return val;
+    const m = String(val).match(/-?\d+(\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  };
+
+  const toPercent = (current, max) => {
+    if (!current && current !== 0) return 0;
+    if (!max || max <= 0) return 0;
+    return Math.round((current / max) * 100);
+  };
+
+  const statusByPercent = (pct) => {
+    if (pct <= 20) return 'critical';
+    if (pct <= 40) return 'low';
+    return 'normal';
   };
 
   const getStatusColor = (status) => {
@@ -106,43 +59,119 @@ const FuelLevelInTank = () => {
     }
   };
 
-  const getFuelPercentage = (current, max) => {
-    return Math.round((current / max) * 100);
-  };
-
   const getProgressBarColor = (percentage) => {
     if (percentage <= 20) return 'bg-red-500';
     if (percentage <= 40) return 'bg-yellow-500';
     return 'bg-green-500';
   };
 
-  const getOwnershipIcon = (ownership) => {
-    return ownership === 'own' ? <Building2 className="w-3 h-3" /> : <Truck className="w-3 h-3" />;
-  };
+  const getOwnershipIcon = (ownership) =>
+    ownership === 'own' ? <Building2 className="w-3 h-3" /> : <Truck className="w-3 h-3" />;
 
-  const getOwnershipColor = (ownership) => {
-    return ownership === 'own' ? 'text-blue-600 bg-blue-100' : 'text-purple-600 bg-purple-100';
-  };
+  const getOwnershipColor = (ownership) =>
+    ownership === 'own' ? 'text-blue-600 bg-blue-100' : 'text-purple-600 bg-purple-100';
 
-  // Get unique vehicle types for filter
-  const vehicleTypes = [...new Set(fuelLevelData.equipmentData.map(eq => eq.vehicleType))];
+  // --- Fetch live data (GET) ---
+  useEffect(() => {
+    let mounted = true;
 
-  const filteredData = fuelLevelData.equipmentData.filter(equipment => {
-    const matchesFilter = selectedFilter === 'all' || equipment.status === selectedFilter;
-    const matchesOwnership = ownershipFilter === 'both' || equipment.ownership === ownershipFilter;
-    const matchesVehicleType = vehicleTypeFilter === 'all' || equipment.vehicleType === vehicleTypeFilter;
-    const matchesSearch = equipment.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         equipment.id.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesFilter && matchesOwnership && matchesVehicleType && matchesSearch;
-  });
+    const load = async () => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const data = await fetchVehicleLiveData({});
+        if (!mounted) return;
 
-  // Calculate filtered stats
-  const filteredStats = {
-    total: filteredData.length,
-    critical: filteredData.filter(eq => eq.status === 'critical').length,
-    low: filteredData.filter(eq => eq.status === 'low').length,
-    normal: filteredData.filter(eq => eq.status === 'normal').length
-  };
+        // Map to UI shape, build EQ## id, then sort ascending by numeric id
+        const mapped = (Array.isArray(data) ? data : [])
+          .filter(
+            (d) =>
+              d &&
+              (d.vehicleName || d.id != null) &&
+              (d.fuelLevel != null || d.tankCapacity != null)
+          )
+          .map((d) => {
+            const numericId = Number(d.id);
+            const idLabel = Number.isFinite(numericId)
+              ? String(numericId).padStart(2, '0') // -> 01, 05, 47, ...
+              : '--';
+
+            const currentLevel = parseNumber(d.fuelLevel) ?? 0; // liters
+            const maxCapacity  = parseNumber(d.tankCapacity) ?? 0; // liters
+            const percentage   = toPercent(currentLevel, maxCapacity);
+            const status       = statusByPercent(percentage);
+
+            return {
+              _numericId: numericId,                   // keep for sorting
+              id: `EQ${idLabel}`,                      // display like EQ01
+              name: d.vehicleName || 'Unknown Vehicle',// subtitle (vehicle number)
+              currentLevel,
+              maxCapacity,
+              location: d.location || '—',
+              lastUpdated: d.lastUpdatedTime ? d.lastUpdatedTime : '—',
+              status,
+              operator: 'Nil',                         // per requirement
+              ownership: 'own',                        // placeholder to keep design
+              vehicleType: d.vehicleCategory || 'Unknown Category', // title
+            };
+          })
+          .sort((a, b) => {
+            const ax = Number.isFinite(a._numericId) ? a._numericId : Infinity;
+            const bx = Number.isFinite(b._numericId) ? b._numericId : Infinity;
+            return ax - bx;
+          });
+
+        setRawData(mapped);
+      } catch (e) {
+        if (mounted) setLoadError(e?.message || 'Failed to load data');
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    };
+
+    load();
+    const t = setInterval(load, 60000); // optional polling
+    return () => {
+      mounted = false;
+      clearInterval(t);
+    };
+  }, []);
+
+  // Vehicle types for filter (built from live data)
+  const vehicleTypes = useMemo(() => {
+    const set = new Set();
+    rawData.forEach((eq) => set.add(eq.vehicleType));
+    return Array.from(set);
+  }, [rawData]);
+
+  // Filtering
+  const filteredData = useMemo(() => {
+    return rawData.filter((equipment) => {
+      const matchesFilter =
+        selectedFilter === 'all' || equipment.status === selectedFilter;
+      const matchesOwnership =
+        ownershipFilter === 'both' || equipment.ownership === ownershipFilter;
+      const matchesVehicleType =
+        vehicleTypeFilter === 'all' || equipment.vehicleType === vehicleTypeFilter;
+      const term = searchTerm.trim().toLowerCase();
+      const matchesSearch =
+        !term ||
+        equipment.name.toLowerCase().includes(term) ||
+        equipment.id.toLowerCase().includes(term);
+      return matchesFilter && matchesOwnership && matchesVehicleType && matchesSearch;
+    });
+  }, [rawData, selectedFilter, ownershipFilter, vehicleTypeFilter, searchTerm]);
+
+  // Summary stats
+  const filteredStats = useMemo(
+    () => ({
+      total: filteredData.length,
+      critical: filteredData.filter((eq) => eq.status === 'critical').length,
+      low: filteredData.filter((eq) => eq.status === 'low').length,
+      normal: filteredData.filter((eq) => eq.status === 'normal').length,
+    }),
+    [filteredData]
+  );
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -157,14 +186,11 @@ const FuelLevelInTank = () => {
       </div>
 
       {/* Ownership Filter Tabs */}
-      <div
-        className="inline-flex items-center gap-1 mb-6
-                  bg-gray-100 rounded-lg p-1 w-fit"
-      >
+      <div className="inline-flex items-center gap-1 mb-6 bg-gray-100 rounded-lg p-1 w-fit">
         {[
           { key: 'both', label: 'Both' },
           { key: 'own',  label: 'Own' },
-          { key: 'hire', label: 'Hire' }
+          { key: 'hire', label: 'Hire' },
         ].map(({ key, label }) => (
           <button
             key={key}
@@ -180,6 +206,18 @@ const FuelLevelInTank = () => {
           </button>
         ))}
       </div>
+
+      {/* Loading / Error */}
+      {loading && (
+        <div className="mb-4">
+          <LoadingSpinner label="Fetching live vehicle data..." />
+        </div>
+      )}
+      {loadError && (
+        <div className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+          {loadError}
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
@@ -248,9 +286,9 @@ const FuelLevelInTank = () => {
             className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
         </div>
-        
+
         <div className="flex items-center space-x-4">
-          <select 
+          <select
             value={selectedFilter}
             onChange={(e) => setSelectedFilter(e.target.value)}
             className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -261,14 +299,16 @@ const FuelLevelInTank = () => {
             <option value="normal">Normal</option>
           </select>
 
-          <select 
+          <select
             value={vehicleTypeFilter}
             onChange={(e) => setVehicleTypeFilter(e.target.value)}
             className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="all">All Vehicle Types</option>
-            {vehicleTypes.map(type => (
-              <option key={type} value={type}>{type}</option>
+            {vehicleTypes.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
             ))}
           </select>
 
@@ -282,26 +322,46 @@ const FuelLevelInTank = () => {
       {/* Equipment Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredData.map((equipment, index) => {
-          const percentage = getFuelPercentage(equipment.currentLevel, equipment.maxCapacity);
+          const percentage = toPercent(equipment.currentLevel, equipment.maxCapacity);
           return (
-            <div key={index} className={`border-2 rounded-lg p-6 transition-all duration-200 hover:shadow-md ${getStatusColor(equipment.status)}`}>
+            <div
+              key={index}
+              className={`border-2 rounded-lg p-6 transition-all duration-200 hover:shadow-md ${getStatusColor(
+                equipment.status
+              )}`}
+            >
               {/* Equipment Header */}
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center space-x-3">
                   <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center border-2">
-                    <span className="text-xs font-bold text-gray-700">{equipment.id}</span>
+                    <span className="text-xs font-bold text-gray-700">
+                      {equipment.id}
+                    </span>
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900 text-sm">{equipment.name}</h3>
-                    <p className="text-xs text-gray-600">{equipment.location}</p>
+                    {/* Title -> vehicleCategory; Subtitle -> vehicleName */}
+                    <h3 className="font-semibold text-gray-900 text-sm">
+                      {equipment.vehicleType}
+                    </h3>
+                    <p className="text-xs text-gray-600">
+                      {equipment.name}
+                    </p>
                   </div>
                 </div>
                 <div className="flex flex-col space-y-1">
-                  <div className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(equipment.status)}`}>
+                  <div
+                    className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(
+                      equipment.status
+                    )}`}
+                  >
                     {getStatusIcon(equipment.status)}
                     <span className="capitalize">{equipment.status}</span>
                   </div>
-                  <div className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${getOwnershipColor(equipment.ownership)}`}>
+                  <div
+                    className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${getOwnershipColor(
+                      equipment.ownership
+                    )}`}
+                  >
                     {getOwnershipIcon(equipment.ownership)}
                     <span className="capitalize">{equipment.ownership}</span>
                   </div>
@@ -315,8 +375,10 @@ const FuelLevelInTank = () => {
                   <span className="text-sm font-bold text-gray-900">{percentage}%</span>
                 </div>
                 <div className="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
-                  <div 
-                    className={`h-3 rounded-full transition-all duration-300 ${getProgressBarColor(percentage)}`}
+                  <div
+                    className={`h-3 rounded-full transition-all duration-300 ${getProgressBarColor(
+                      percentage
+                    )}`}
                     style={{ width: `${percentage}%` }}
                   ></div>
                 </div>
@@ -343,6 +405,12 @@ const FuelLevelInTank = () => {
             </div>
           );
         })}
+
+        {!loading && filteredData.length === 0 && (
+          <div className="col-span-full text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-md px-4 py-6 text-center">
+            No equipment found for the selected filters.
+          </div>
+        )}
       </div>
     </div>
   );
