@@ -14,6 +14,12 @@ import FuelLevelInTank from '../Fuel/FuelLevelInTank';
 import HireVsOwned from '../Fuel/HireVsOwned';
 import FuelDebit from '../Fuel/FuelDebit';
 import FDMS from '../Fuel/FDMS';
+import UtilVsAvail from '../Utility/UtilVsAvail';
+import DailyLogs from '../Utility/DailyLogs';
+import IdleReason from '../Utility/IdleReason';
+import UtilHireVsOwn from '../Utility/UtilHireVsOwn';
+import Surplus from '../Utility/Surplus';
+import Reports from '../Utility/Reports';
 
 
 const DashboardCastleMatic = ({ onLogout }) => {
@@ -34,6 +40,14 @@ const DashboardCastleMatic = ({ onLogout }) => {
             <Route path="/fuel/hire-vs-own" element={<HireVsOwned />} />
             <Route path="/fuel/fuel-debit" element={<FuelDebit />} />
             <Route path="/fuel/fdms" element={<FDMS />} />
+
+
+            <Route path="/utilization/vs-availability" element={<UtilVsAvail />} />
+            <Route path="/utilization/daily-log" element={<DailyLogs />} />
+            <Route path="/utilization/idle-reason" element={<IdleReason />} />
+            <Route path="/utilization/hire-vs-own" element={<UtilHireVsOwn />} />
+            <Route path="/utilization/surplus" element={<Surplus />} />
+            <Route path="/utilization/reports" element={<Reports />} />
 
 
 
