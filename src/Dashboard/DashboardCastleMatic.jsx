@@ -1,6 +1,7 @@
-import React from 'react'
+// src/Dashboard/DashboardCastleMatic.jsx
+import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import './DashboardCastleMatic.css'
+import './DashboardCastleMatic.css';
 import Theft from '../Fuel/Theft';
 import HelpDesk from '../HelpDesk/HelpDesk';
 import Settings from '../Settings/Settings';
@@ -20,46 +21,49 @@ import IdleReason from '../Utility/IdleReason';
 import UtilHireVsOwn from '../Utility/UtilHireVsOwn';
 import Surplus from '../Utility/Surplus';
 import Reports from '../Utility/Reports';
+import { useAuth } from '../Contexts/AuthContext';
 
+const DashboardCastleMatic = () => {
+  const { logout } = useAuth();
 
-const DashboardCastleMatic = ({ onLogout }) => {
   return (
-    <div className='dashboard'>
-      <Sidebar className='side_bar' onLogout={onLogout}/>
-      <div className='dashboard_content'>
+    <div className="dashboard">
+      <Sidebar className="side_bar" onLogout={logout} />
+      <div className="dashboard_content">
         <Navbar />
         <div style={{ flex: 1, overflowY: 'auto' }}>
           <Routes>
-            <Route path="/" element={<Navigate to="/fuel/theft" replace />} />
-            <Route path="/fuel/theft" element={<Theft />} />
-            <Route path="/fuel/norms-vs-consumption" element={<NormsVsConsumption />} />
-            <Route path="/fuel/excess-fuel" element={<ExcessFuelConsumption />} />
-            <Route path="/fuel/fuel-issue" element={<FuelIssue />} />
-            <Route path="/fuel/consumption" element={<Consumption />} />
-            <Route path="/fuel/fuel-level" element={<FuelLevelInTank />} />
-            <Route path="/fuel/hire-vs-own" element={<HireVsOwned />} />
-            <Route path="/fuel/fuel-debit" element={<FuelDebit />} />
-            <Route path="/fuel/fdms" element={<FDMS />} />
+            {/* index route under /dashboard */}
+            <Route index element={<Navigate to="fuel/theft" replace />} />
 
+            {/* All routes are RELATIVE under /dashboard/* */}
+            <Route path="fuel/theft" element={<Theft />} />
+            <Route path="fuel/norms-vs-consumption" element={<NormsVsConsumption />} />
+            <Route path="fuel/excess-fuel" element={<ExcessFuelConsumption />} />
+            <Route path="fuel/fuel-issue" element={<FuelIssue />} />
+            <Route path="fuel/consumption" element={<Consumption />} />
+            <Route path="fuel/fuel-level" element={<FuelLevelInTank />} />
+            <Route path="fuel/hire-vs-own" element={<HireVsOwned />} />
+            <Route path="fuel/fuel-debit" element={<FuelDebit />} />
+            <Route path="fuel/fdms" element={<FDMS />} />
 
-            <Route path="/utilization/vs-availability" element={<UtilVsAvail />} />
-            <Route path="/utilization/daily-log" element={<DailyLogs />} />
-            <Route path="/utilization/idle-reason" element={<IdleReason />} />
-            <Route path="/utilization/hire-vs-own" element={<UtilHireVsOwn />} />
-            <Route path="/utilization/surplus" element={<Surplus />} />
-            <Route path="/utilization/reports" element={<Reports />} />
+            <Route path="utilization/vs-availability" element={<UtilVsAvail />} />
+            <Route path="utilization/daily-log" element={<DailyLogs />} />
+            <Route path="utilization/idle-reason" element={<IdleReason />} />
+            <Route path="utilization/hire-vs-own" element={<UtilHireVsOwn />} />
+            <Route path="utilization/surplus" element={<Surplus />} />
+            <Route path="utilization/reports" element={<Reports />} />
 
+            <Route path="help-desk" element={<HelpDesk />} />
+            <Route path="settings" element={<Settings />} />
 
-
-
-            <Route path="/help-desk" element={<HelpDesk />} />
-            <Route path="/settings" element={<Settings />} />
-
+            {/* Fallback inside dashboard */}
+            <Route path="*" element={<Navigate to="fuel/theft" replace />} />
           </Routes>
         </div>
       </div>
     </div>
-  )
-}
+  );
+};
 
 export default DashboardCastleMatic;

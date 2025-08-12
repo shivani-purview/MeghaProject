@@ -1,45 +1,34 @@
-import React, { useState } from 'react';
+// src/App.jsx
+import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './Contexts/AuthContext';
+import ProtectedRoute from './Routes/ProtectedRoute';
 import CastleMaticLogin from './LoginPage/CastleMaticLogin';
 import DashboardCastleMatic from './Dashboard/DashboardCastleMatic';
 
 const App = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-
-  const handleLoginSuccess = () => {
-    setIsAuthenticated(true);
-  };
-
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-  };
-
   return (
-    <Router>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            !isAuthenticated ? (
-              <CastleMaticLogin onLoginSuccess={handleLoginSuccess} />
-            ) : (
-              <Navigate to="/fuel/theft" replace />
-            )
-          }
-        />
-        <Route
-          path="/*"
-          element={
-            isAuthenticated ? (
-              <DashboardCastleMatic onLogout={handleLogout} />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-      </Routes>
-    </Router>
-  );
-}
+    <AuthProvider>
+      <Router>
+        <Routes>
+          <Route path="/login" element={<CastleMaticLogin />} />
 
-export default App
+          <Route
+            path="/dashboard/*"
+            element={
+              <ProtectedRoute>
+                <DashboardCastleMatic />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Default + unknown routes */}
+          <Route path="/" element={<Navigate to="/dashboard/fuel/theft" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard/fuel/theft" replace />} />
+        </Routes>
+      </Router>
+    </AuthProvider>
+  );
+};
+
+export default App;
