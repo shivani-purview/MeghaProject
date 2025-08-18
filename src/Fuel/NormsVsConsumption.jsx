@@ -1,116 +1,571 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { AlertTriangle, TrendingUp, TrendingDown, Settings, Search, Filter, ArrowUpDown, Calendar, Fuel, Download, Eye } from 'lucide-react';
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip,
+  Legend,
+  ArcElement
+} from 'chart.js';
+import { Bar, Pie } from 'react-chartjs-2';
+import { 
+  TrendingUp, 
+  Calendar, 
+  DollarSign, 
+  BarChart3, 
+  Activity, 
+  Fuel, 
+  Truck, 
+  AlertTriangle,
+  RefreshCw,
+  Download,
+  Filter,
+  Search,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronUp,
+  ArrowLeft,
+  FileText,
+  CheckSquare,
+  Square,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  FilterX,
+  ThumbsUp,
+  ThumbsDown,
+  Minus
+} from 'lucide-react';
+import { getVarianceForVehicle } from '../Api/FuelApi';
+
+// Register Chart.js components
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip,
+  Legend,
+  ArcElement
+);
 
 const NormsVsConsumption = () => {
-  const [selectedUnit, setSelectedUnit] = useState('lithr');
-  const [selectedPeriod, setSelectedPeriod] = useState('7days');
-  const [selectedVehicleCategory, setSelectedVehicleCategory] = useState('all');
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState('all'); // New filter for status
-  const [thresholdValue, setThresholdValue] = useState(5);
+  const [dateRange, setDateRange] = useState('past7days');
+  const [customFromDate, setCustomFromDate] = useState('');
+  const [customToDate, setCustomToDate] = useState('');
+  const [varianceData, setVarianceData] = useState({ kmpl: [], lph: [] });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [showCustomCalendar, setShowCustomCalendar] = useState(false);
+  const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
+  const [expandedRow, setExpandedRow] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
   const [sortField, setSortField] = useState('');
   const [sortDirection, setSortDirection] = useState('asc');
-  const [showAllVehicles, setShowAllVehicles] = useState(false);
+  
+  // Enhanced states for drill-down functionality
+  const [chartType, setChartType] = useState('both');
+  const [selectedCategoryForDrillDown, setSelectedCategoryForDrillDown] = useState(null);
+  const [drillDownType, setDrillDownType] = useState('');
+  const [selectedVehicleForFilter, setSelectedVehicleForFilter] = useState(null);
+  const [showTopPerformers, setShowTopPerformers] = useState(false);
+  const [selectedRowsForExport, setSelectedRowsForExport] = useState(new Set());
+  const [selectAllRows, setSelectAllRows] = useState(false);
+  
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [recordsPerPage, setRecordsPerPage] = useState(10);
 
-  // Generate realistic dummy data based on vehicle type and unit
-  const generateDummyData = () => {
-    const vehicleCategories = [
-      { name: 'Loader', unit: 'lithr', baseNorm: 12, movingVehicle: false },
-      { name: 'Tipper', unit: 'litkm', baseNorm: 8, movingVehicle: true },
-      { name: 'Crane', unit: 'lithr', baseNorm: 15, movingVehicle: false },
-      { name: 'Bulldozer', unit: 'lithr', baseNorm: 18, movingVehicle: false },
-      { name: 'Grader', unit: 'litkm', baseNorm: 10, movingVehicle: true },
-      { name: 'Excavator', unit: 'lithr', baseNorm: 16, movingVehicle: false }
-    ];
-
-    const vehicleData = [];
-    let serialNumber = 1;
-
-    // Generate vehicle data for each category
-    vehicleCategories.forEach(category => {
-      const vehicleCount = Math.floor(Math.random() * 20) + 15; // 15-35 vehicles per category
-      
-      for (let i = 1; i <= vehicleCount; i++) {
-        const normConsumption = category.baseNorm + (Math.random() - 0.5) * 4; // ±2 variation in norm
-        const actualConsumption = normConsumption + (Math.random() - 0.5) * (thresholdValue * 2.5); // Realistic variance
-        const variance = actualConsumption - normConsumption;
-        const status = Math.abs(variance) <= thresholdValue ? 'OK' : 
-                      variance > thresholdValue ? 'Above' : 'Below';
-        
-        vehicleData.push({
-          id: serialNumber,
-          vehicleNumber: `KA-${String(Math.floor(Math.random() * 20) + 1).padStart(2, '0')}-${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}-${Math.floor(Math.random() * 9000) + 1000}`,
-          category: category.name,
-          unit: category.unit,
-          normConsumption: parseFloat(normConsumption.toFixed(1)),
-          actualConsumption: parseFloat(actualConsumption.toFixed(1)),
-          variance: parseFloat(variance.toFixed(1)),
-          variancePercent: parseFloat(((variance / normConsumption) * 100).toFixed(1)),
-          status: status,
-          totalFuelUsed: parseFloat((actualConsumption * (Math.floor(Math.random() * 200) + 100)).toFixed(1)),
-          lastUpdated: new Date(Date.now() - Math.floor(Math.random() * 7 * 24 * 60 * 60 * 1000)).toISOString()
-        });
-        serialNumber++;
-      }
-    });
-
-    // Calculate accurate category-wise analytics
-    const categoryAnalytics = vehicleCategories.map(category => {
-      const categoryVehicles = vehicleData.filter(v => v.category === category.name);
-      const totalVariance = categoryVehicles.reduce((sum, v) => sum + Math.abs(v.variance), 0);
-      const avgVariance = totalVariance / categoryVehicles.length;
-      const aboveThreshold = categoryVehicles.filter(v => v.status === 'Above').length;
-      const belowThreshold = categoryVehicles.filter(v => v.status === 'Below').length;
-      const okCount = categoryVehicles.filter(v => v.status === 'OK').length;
-
-      return {
-        category: category.name,
-        unit: category.unit,
-        totalVehicles: categoryVehicles.length,
-        avgVariance: parseFloat(avgVariance.toFixed(1)),
-        aboveThreshold,
-        belowThreshold,
-        okCount,
-        totalFuelWaste: parseFloat((totalVariance * 100).toFixed(1))
-      };
-    }).sort((a, b) => b.avgVariance - a.avgVariance);
-
-    // Calculate accurate summary statistics
-    const summary = {
-      totalVehicles: vehicleData.length,
-      okCount: vehicleData.filter(v => v.status === 'OK').length,
-      aboveCount: vehicleData.filter(v => v.status === 'Above').length,
-      belowCount: vehicleData.filter(v => v.status === 'Below').length,
-      totalFuelWaste: categoryAnalytics.reduce((sum, cat) => sum + cat.totalFuelWaste, 0)
-    };
-
+  // Utility function to calculate date ranges
+  const getDateRange = (period) => {
+    const today = new Date();
+    const fromDate = new Date();
+    
+    switch(period) {
+      case 'past7days':
+        fromDate.setDate(today.getDate() - 7);
+        break;
+      case 'past30days':
+        fromDate.setDate(today.getDate() - 30);
+        break;
+      case 'past90days':
+        fromDate.setDate(today.getDate() - 90);
+        break;
+      default:
+        fromDate.setDate(today.getDate() - 7);
+    }
+    
     return {
-      vehicles: vehicleData,
-      analytics: categoryAnalytics,
-      summary: summary
+      fromDate: formatDateForDisplay(fromDate),
+      toDate: formatDateForDisplay(today)
     };
   };
 
-  const [data, setData] = useState(generateDummyData());
+  const formatDateForDisplay = (date) => {
+    return date.toISOString().split('T')[0];
+  };
 
-  // Recalculate data when threshold changes
-  useEffect(() => {
-    setData(generateDummyData());
-  }, [thresholdValue]);
+  const getEffectiveDateRange = () => {
+    if (dateRange === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
+      return {
+        fromDate: customFromDate,
+        toDate: customToDate
+      };
+    }
+    return getDateRange(dateRange);
+  };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'OK': return 'text-green-600 bg-green-50';
-      case 'Above': return 'text-red-600 bg-red-50';
-      case 'Below': return 'text-blue-600 bg-blue-50';
-      default: return 'text-gray-600 bg-gray-50';
+  // Enhanced chart data processing
+  const processKMPLData = () => {
+    if (!varianceData.kmpl || varianceData.kmpl.length === 0) return null;
+
+    const categoryTotals = {};
+    
+    varianceData.kmpl.forEach(item => {
+      const category = item.vehicleCategory;
+      if (!categoryTotals[category]) {
+        categoryTotals[category] = {
+          norms: 0,
+          consumed: 0,
+          count: 0,
+          vehicles: []
+        };
+      }
+      
+      categoryTotals[category].norms += parseFloat(item.normsValue || 0);
+      categoryTotals[category].consumed += parseFloat(item.consumedValue || 0);
+      categoryTotals[category].count += 1;
+      categoryTotals[category].vehicles.push(item);
+    });
+
+    const categories = Object.keys(categoryTotals);
+    const normsData = categories.map(cat => categoryTotals[cat].norms);
+    const consumedData = categories.map(cat => categoryTotals[cat].consumed);
+
+    return {
+      labels: categories,
+      datasets: [
+        {
+          label: 'Norms Value',
+          data: normsData,
+          backgroundColor: 'rgba(34, 197, 94, 0.8)',
+          borderColor: 'rgba(34, 197, 94, 1)',
+          borderWidth: 1,
+        },
+        {
+          label: 'Consumed Value',
+          data: consumedData,
+          backgroundColor: 'rgba(239, 68, 68, 0.8)',
+          borderColor: 'rgba(239, 68, 68, 1)',
+          borderWidth: 1,
+        }
+      ],
+      categoryTotals
+    };
+  };
+
+  const processLPHData = () => {
+    if (!varianceData.lph || varianceData.lph.length === 0) return null;
+
+    const categoryTotals = {};
+    
+    varianceData.lph.forEach(item => {
+      const category = item.vehicleCategory;
+      if (!categoryTotals[category]) {
+        categoryTotals[category] = {
+          norms: 0,
+          consumed: 0,
+          vehicles: []
+        };
+      }
+      
+      categoryTotals[category].norms += parseFloat(item.normsValue || 0);
+      categoryTotals[category].consumed += parseFloat(item.consumedValue || 0);
+      categoryTotals[category].vehicles.push(item);
+    });
+
+    const categories = Object.keys(categoryTotals);
+    const normsData = categories.map(cat => categoryTotals[cat].norms);
+    const consumedData = categories.map(cat => categoryTotals[cat].consumed);
+
+    return {
+      labels: categories,
+      datasets: [
+        {
+          label: 'Norms Value (LPH)',
+          data: normsData,
+          backgroundColor: 'rgba(59, 130, 246, 0.8)',
+          borderColor: 'rgba(59, 130, 246, 1)',
+          borderWidth: 1,
+        },
+        {
+          label: 'Consumed Value (LPH)',
+          data: consumedData,
+          backgroundColor: 'rgba(245, 158, 11, 0.8)',
+          borderColor: 'rgba(245, 158, 11, 1)',
+          borderWidth: 1,
+        }
+      ],
+      categoryTotals
+    };
+  };
+
+  // Enhanced drill-down data processing
+  const getDrillDownData = (category, type) => {
+    const dataSource = type === 'kmpl' ? varianceData.kmpl : varianceData.lph;
+    const categoryData = dataSource?.filter(item => item.vehicleCategory === category) || [];
+    
+    // Sort by variance
+    const sortedData = [...categoryData].sort((a, b) => {
+      return parseFloat(a.varianceValue) - parseFloat(b.varianceValue);
+    });
+    
+    const underPerforming = sortedData.slice(0, 5);
+    const overPerforming = sortedData.slice(-5).reverse();
+    
+    const createChartData = (vehicles, label) => ({
+      labels: vehicles.map(v => v.vehicleName),
+      datasets: [{
+        label: `${label} - Variance`,
+        data: vehicles.map(v => parseFloat(v.varianceValue)),
+        backgroundColor: vehicles.map(v => 
+          parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(34, 197, 94, 0.8)'
+        ),
+        borderColor: vehicles.map(v => 
+          parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 1)' : 'rgba(34, 197, 94, 1)'
+        ),
+        borderWidth: 1,
+      }]
+    });
+
+    return {
+      underPerforming: createChartData(underPerforming, 'Under Performing'),
+      overPerforming: createChartData(overPerforming, 'Over Performing'),
+      underPerformingData: underPerforming,
+      overPerformingData: overPerforming,
+      allCategoryData: categoryData
+    };
+  };
+
+  // Calculate performance metrics for dynamic cards
+  // Calculate performance metrics for dynamic cards
+  const getPerformanceMetrics = () => {
+    let dataToAnalyze = [];
+    
+    // Get the appropriate data based on chart type
+    if (chartType === 'both') {
+      dataToAnalyze = [...(varianceData.kmpl || []), ...(varianceData.lph || [])];
+    } else if (chartType === 'kmpl') {
+      dataToAnalyze = varianceData.kmpl || [];
+    } else if (chartType === 'lph') {
+      dataToAnalyze = varianceData.lph || [];
+    }
+
+    // Categorize performance based on the filtered data
+    const underPerforming = dataToAnalyze.filter(item => parseFloat(item.varianceValue) < -0.5);
+    const overPerforming = dataToAnalyze.filter(item => parseFloat(item.varianceValue) > 0.5);
+    const wellPerforming = dataToAnalyze.filter(item => 
+      parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5
+    );
+
+    return {
+      total: dataToAnalyze.length,
+      underPerforming: underPerforming.length,
+      overPerforming: overPerforming.length,
+      wellPerforming: wellPerforming.length,
+      // These should show individual totals regardless of chart type selection
+      kmplTotal: varianceData.kmpl?.length || 0,
+      lphTotal: varianceData.lph?.length || 0,
+      // For the performance breakdown in cards, use the filtered data
+      filteredTotal: dataToAnalyze.length
+    };
+  };
+
+
+  const fetchVarianceData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const { fromDate, toDate } = getEffectiveDateRange();
+      
+      if (!fromDate || !toDate) {
+        setError('Please select valid from and to dates');
+        return;
+      }
+
+      console.log('📅 Fetching variance data for:', { fromDate, toDate, dateRange });
+      
+      const data = await getVarianceForVehicle(fromDate, toDate);
+      
+      console.log('📊 API Response:', data);
+      
+      // Only keep KMPL and LPH data, remove other
+      setVarianceData({
+        kmpl: data.kmpl || [],
+        lph: data.lph || []
+      });
+    } catch (err) {
+      console.error('❌ Error fetching variance data:', err);
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const getVarianceColor = (variance) => {
-    if (Math.abs(variance) <= thresholdValue) return 'text-green-600';
-    return variance > 0 ? 'text-red-600' : 'text-blue-600';
+  useEffect(() => {
+    const { fromDate, toDate } = getEffectiveDateRange();
+    if (fromDate && toDate) {
+      fetchVarianceData();
+    }
+  }, [dateRange, customFromDate, customToDate, isDateFilterApplied]);
+
+  // Enhanced filter and search data with drill-down support
+  const getFilteredData = () => {
+    // Only use KMPL and LPH data, exclude other
+    let allData = [...(varianceData.kmpl || []), ...(varianceData.lph || [])];
+    
+    // Apply drill-down filters first
+    if (selectedVehicleForFilter) {
+      // If a specific vehicle is selected, show only that vehicle
+      allData = allData.filter(item => item.vehicleName === selectedVehicleForFilter);
+    } else if (selectedCategoryForDrillDown && showTopPerformers) {
+      // If showing top performers, show top 5 under and over performing vehicles
+      const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
+      const topPerformers = [...drillDownData.underPerformingData, ...drillDownData.overPerformingData];
+      allData = allData.filter(item => 
+        topPerformers.some(topItem => topItem.vehicleName === item.vehicleName)
+      );
+    }
+    
+    // Apply category filter (this should work independently)
+    if (selectedCategory !== 'all') {
+      allData = allData.filter(item => item.vehicleCategory === selectedCategory);
+    }
+    
+    // Apply search filter
+    if (searchQuery) {
+      allData = allData.filter(item => 
+        item.vehicleName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.vehicleCategory?.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+
+    // Apply sorting
+    if (sortField) {
+      allData.sort((a, b) => {
+        let aVal = a[sortField];
+        let bVal = b[sortField];
+        
+        if (typeof aVal === 'string') {
+          aVal = aVal.toLowerCase();
+          bVal = bVal.toLowerCase();
+        } else {
+          aVal = parseFloat(aVal) || 0;
+          bVal = parseFloat(bVal) || 0;
+        }
+        
+        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+      });
+    }
+
+    return allData;
+  };
+
+  // Pagination logic
+  const paginatedData = useMemo(() => {
+    const filtered = getFilteredData();
+    const startIndex = (currentPage - 1) * recordsPerPage;
+    const endIndex = startIndex + recordsPerPage;
+    return filtered.slice(startIndex, endIndex);
+  }, [varianceData, selectedCategory, searchQuery, sortField, sortDirection, currentPage, recordsPerPage, selectedCategoryForDrillDown, showTopPerformers, selectedVehicleForFilter]);
+
+  const totalPages = Math.ceil(getFilteredData().length / recordsPerPage);
+
+  // Enhanced chart click handlers
+  const handleChartClick = (event, elements, type) => {
+    if (elements.length > 0) {
+      const clickedIndex = elements[0].index;
+      const chartData = type === 'kmpl' ? processKMPLData() : processLPHData();
+      const category = chartData.labels[clickedIndex];
+      
+      setSelectedCategoryForDrillDown(category);
+      setDrillDownType(type);
+      setShowTopPerformers(true);
+      setSelectedVehicleForFilter(null);
+      setCurrentPage(1);
+    }
+  };
+
+  // Handle vehicle selection from drill-down charts
+  const handleVehicleClick = (event, elements, performanceData) => {
+    if (elements.length > 0) {
+      const clickedIndex = elements[0].index;
+      const vehicleName = event.chart.data.labels[clickedIndex];
+      
+      setSelectedVehicleForFilter(vehicleName);
+      setShowTopPerformers(false);
+      setSearchQuery('');
+      setCurrentPage(1);
+    }
+  };
+
+  // Navigate back to category view from vehicle view
+  const backToCategoryView = () => {
+    setSelectedVehicleForFilter(null);
+    setShowTopPerformers(true);
+    setCurrentPage(1);
+  };
+
+  // Navigate back to overview from drill-down
+  const backToOverview = () => {
+    setSelectedCategoryForDrillDown(null);
+    setDrillDownType('');
+    setShowTopPerformers(false);
+    setSelectedVehicleForFilter(null);
+    setCurrentPage(1);
+  };
+
+  // Clear all filters
+  const clearAllFilters = () => {
+    setSelectedCategoryForDrillDown(null);
+    setDrillDownType('');
+    setShowTopPerformers(false);
+    setSelectedVehicleForFilter(null);
+    setSelectedCategory('all');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
+
+  // Clear table filters only (keep chart drill-down state)
+  const clearTableFilters = () => {
+    setSelectedCategory('all');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
+
+  // Row selection handlers
+  const handleRowSelect = (vehicleName, isSelected) => {
+    const newSelection = new Set(selectedRowsForExport);
+    if (isSelected) {
+      newSelection.add(vehicleName);
+    } else {
+      newSelection.delete(vehicleName);
+    }
+    setSelectedRowsForExport(newSelection);
+    setSelectAllRows(false);
+  };
+
+  const handleSelectAll = () => {
+    if (selectAllRows) {
+      setSelectedRowsForExport(new Set());
+    } else {
+      const allVehicleNames = new Set(paginatedData.map(item => item.vehicleName));
+      setSelectedRowsForExport(allVehicleNames);
+    }
+    setSelectAllRows(!selectAllRows);
+  };
+
+  // Export functionality
+  const exportToHTML = () => {
+    const dataToExport = selectedRowsForExport.size > 0 
+      ? getFilteredData().filter(item => selectedRowsForExport.has(item.vehicleName))
+      : getFilteredData();
+
+    const { fromDate, toDate } = getEffectiveDateRange();
+    
+    const htmlContent = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Norms vs Consumption Report</title>
+        <style>
+            body { font-family: Arial, sans-serif; margin: 20px; }
+            .header { text-align: center; margin-bottom: 30px; }
+            .date-range { text-align: center; color: #666; margin-bottom: 20px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+            th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+            th { background-color: #f5f5f5; font-weight: bold; }
+            tr:nth-child(even) { background-color: #f9f9f9; }
+            .positive { color: #059669; font-weight: bold; }
+            .negative { color: #dc2626; font-weight: bold; }
+            .summary { margin-bottom: 30px; }
+            .summary-card { display: inline-block; margin: 10px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; }
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <h1>Norms vs Consumption Report</h1>
+            <div class="date-range">Report Period: ${fromDate} to ${toDate}</div>
+            <div style="color: #666; font-size: 14px;">Generated on: ${new Date().toLocaleString('en-IN')}</div>
+        </div>
+        
+        <div class="summary">
+            <h2>Summary</h2>
+            <div class="summary-card">
+                <strong>Total Records:</strong> ${dataToExport.length}
+            </div>
+            <div class="summary-card">
+                <strong>KMPL Records:</strong> ${varianceData.kmpl?.length || 0}
+            </div>
+            <div class="summary-card">
+                <strong>LPH Records:</strong> ${varianceData.lph?.length || 0}
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Vehicle Name</th>
+                    <th>Category</th>
+                    <th>Norms Value</th>
+                    <th>Consumed Value</th>
+                    <th>Variance</th>
+                    <th>Performance Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${dataToExport.map(item => `
+                    <tr>
+                        <td>${item.vehicleName}</td>
+                        <td>${item.vehicleCategory}</td>
+                        <td>${item.normsValue}</td>
+                        <td>${item.consumedValue}</td>
+                        <td class="${parseFloat(item.varianceValue) < 0 ? 'negative' : 'positive'}">
+                            ${item.varianceValue}
+                        </td>
+                        <td class="${parseFloat(item.varianceValue) < 0 ? 'negative' : 'positive'}">
+                            ${parseFloat(item.varianceValue) < 0 ? 'Under-performing' : 
+                              parseFloat(item.varianceValue) > 0 ? 'Over-performing' : 'Meeting expectations'}
+                        </td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+        
+        <div style="margin-top: 30px; text-align: center; color: #666; font-size: 12px;">
+            This report was generated automatically from the Norms vs Consumption Dashboard.
+        </div>
+    </body>
+    </html>
+    `;
+
+    const blob = new Blob([htmlContent], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `norms-vs-consumption-report-${new Date().toISOString().split('T')[0]}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const handleSort = (field) => {
@@ -122,158 +577,72 @@ const NormsVsConsumption = () => {
     }
   };
 
-  const handleCardClick = (cardType) => {
-    setSelectedStatusFilter(cardType);
-    setSelectedVehicleCategory('all');
-    setShowAllVehicles(false);
-    
-    setTimeout(() => {
-      const chartElement = document.getElementById('analytics-chart');
-      if (chartElement) {
-        chartElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 100);
+  const handleDateRangeChange = (field, value) => {
+    if (field === 'from') setCustomFromDate(value);
+    if (field === 'to') setCustomToDate(value);
+    setIsDateFilterApplied(false);
   };
 
-  const handleBarClick = (clickedData) => {
-    setSelectedVehicleCategory(clickedData.category);
-    setShowAllVehicles(false);
-    
-    setTimeout(() => {
-      const tableElement = document.getElementById('vehicles-table');
-      if (tableElement) {
-        tableElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 100);
+  const applyDateFilter = () => {
+    if (customFromDate && customToDate) {
+      setIsDateFilterApplied(true);
+      setShowCustomCalendar(false);
+    }
   };
 
-  const filteredAndSortedVehicles = useMemo(() => {
-    let vehicles = data.vehicles;
-    
-    // Filter by unit type
-    vehicles = vehicles.filter(v => v.unit === selectedUnit);
-    
-    // Filter by status
-    if (selectedStatusFilter !== 'all') {
-      vehicles = vehicles.filter(v => v.status === selectedStatusFilter);
-    }
-    
-    // Filter by category
-    if (selectedVehicleCategory !== 'all') {
-      vehicles = vehicles.filter(v => v.category === selectedVehicleCategory);
-    }
-    
-    // Filter by search query
-    if (searchQuery && !showAllVehicles) {
-      vehicles = vehicles.filter(v => 
-        v.vehicleNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        v.category.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-    
-    // Sort
-    if (sortField) {
-      vehicles.sort((a, b) => {
-        let aVal = a[sortField];
-        let bVal = b[sortField];
-        
-        if (typeof aVal === 'string') {
-          aVal = aVal.toLowerCase();
-          bVal = bVal.toLowerCase();
-        }
-        
-        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
-    
-    return vehicles;
-  }, [data.vehicles, selectedUnit, selectedStatusFilter, selectedVehicleCategory, searchQuery, sortField, sortDirection, showAllVehicles]);
-
-  const filteredAnalytics = useMemo(() => {
-    let analytics = data.analytics.filter(cat => cat.unit === selectedUnit);
-    
-    if (selectedStatusFilter !== 'all') {
-      // Filter analytics based on status filter
-      analytics = analytics.map(cat => {
-        const categoryVehicles = data.vehicles.filter(v => 
-          v.category === cat.category && 
-          v.unit === selectedUnit &&
-          v.status === selectedStatusFilter
-        );
-        
-        if (categoryVehicles.length === 0) {
-          return { ...cat, totalVehicles: 0, avgVariance: 0 };
-        }
-        
-        const totalVariance = categoryVehicles.reduce((sum, v) => sum + Math.abs(v.variance), 0);
-        return {
-          ...cat,
-          totalVehicles: categoryVehicles.length,
-          avgVariance: parseFloat((totalVariance / categoryVehicles.length).toFixed(1))
-        };
-      }).filter(cat => cat.totalVehicles > 0)
-        .sort((a, b) => b.avgVariance - a.avgVariance);
-    }
-    
-    return analytics;
-  }, [data.analytics, data.vehicles, selectedUnit, selectedStatusFilter]);
-
-  const filteredSummary = useMemo(() => {
-    const unitVehicles = data.vehicles.filter(v => v.unit === selectedUnit);
-    
-    return {
-      totalVehicles: unitVehicles.length,
-      okCount: unitVehicles.filter(v => v.status === 'OK').length,
-      aboveCount: unitVehicles.filter(v => v.status === 'Above').length,
-      belowCount: unitVehicles.filter(v => v.status === 'Below').length,
-      totalFuelWaste: unitVehicles.reduce((sum, v) => sum + Math.abs(v.variance) * 100, 0)
-    };
-  }, [data.vehicles, selectedUnit]);
-
-  const handleViewAll = () => {
-    setShowAllVehicles(true);
-    setSelectedVehicleCategory('all');
-    setSelectedStatusFilter('all');
-    setSearchQuery('');
+  const clearDateFilter = () => {
+    setCustomFromDate('');
+    setCustomToDate('');
+    setIsDateFilterApplied(false);
+    setDateRange('past7days');
+    setShowCustomCalendar(false);
   };
 
-  const handleClearAllFilters = () => {
-    setSelectedVehicleCategory('all');
-    setSelectedStatusFilter('all');
-    setSearchQuery('');
-    setShowAllVehicles(false);
+  const kmplChartData = processKMPLData();
+  const lphChartData = processLPHData();
+  const filteredData = getFilteredData();
+  const performanceMetrics = getPerformanceMetrics();
+  
+  // All categories for dropdown (only from KMPL and LPH data)
+  const allCategories = [...new Set([...(varianceData.kmpl || []), ...(varianceData.lph || [])]
+    .map(item => item.vehicleCategory).filter(Boolean))];
+
+  const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'top',
+      },
+      title: {
+        display: true,
+        text: 'Norms vs Consumption Analysis'
+      },
+    },
+    scales: {
+      y: {
+        beginAtZero: true,
+      },
+    }
   };
 
-  const getChartTitle = () => {
-    let title = 'Fuel Variance by Vehicle Category';
-    if (selectedStatusFilter !== 'all') {
-      const statusNames = {
-        'OK': 'Within Threshold',
-        'Above': 'Above Threshold', 
-        'Below': 'Below Threshold'
-      };
-      title = `${statusNames[selectedStatusFilter]} Vehicles - ${title}`;
+  const drillDownChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'top',
+      },
+      title: {
+        display: true,
+        text: `Top 5 Vehicles Performance - ${selectedCategoryForDrillDown}`
+      },
+    },
+    scales: {
+      y: {
+        beginAtZero: true,
+      },
     }
-    return title;
-  };
-
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl">
-          <p className="font-semibold text-gray-900 mb-2">{`Category: ${label}`}</p>
-          <p className="text-sm text-gray-600">{`Vehicles: ${data.totalVehicles}`}</p>
-          <p className="text-sm text-gray-600">{`Unit: ${selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'}`}</p>
-          <div className="mt-2 pt-2 border-t">
-            <p className="text-xs text-blue-600 font-medium">Click to filter table by this category</p>
-          </div>
-        </div>
-      );
-    }
-    return null;
   };
 
   return (
@@ -281,396 +650,780 @@ const NormsVsConsumption = () => {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6 space-y-4 lg:space-y-0">
         <div className="flex items-center space-x-3">
+          <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+            <BarChart3 className="w-6 h-6 text-white" />
+          </div>
           <div>
-            <h2 className="text-xl font-semibold text-gray-900">Norms Vs Consumption</h2>
-            <p className="text-sm text-gray-500">
-              Fleet fuel efficiency monitoring system
+            <h2 className="text-xl font-semibold text-gray-900">Norms vs Consumption Dashboard</h2>
+            <div className="text-sm text-gray-500 flex items-center">
+              <span>Real-time fuel efficiency monitoring</span>
               <span className="ml-2 inline-flex items-center">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-1"></div>
-                Live
+                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-1 inline-block"></span>
+                <span>Live</span>
               </span>
-            </p>
+            </div>
           </div>
         </div>
         
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center space-x-2">
-            <label className="text-sm font-medium text-gray-700">Unit:</label>
-            <select 
-              value={selectedUnit}
-              onChange={(e) => setSelectedUnit(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value="lithr">Liters/Hour (L/hr)</option>
-              <option value="litkm">Kilometer/Liter (Km/L)</option>
-            </select>
-          </div>
-          <div className="flex items-center space-x-2">
-            <select 
-              value={selectedPeriod}
-              onChange={(e) => setSelectedPeriod(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value="7days">Past 7 days</option>
-              <option value="30days">Past 30 days</option>
-              <option value="90days">Past 90 days</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Threshold Settings */}
-      {/* <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <Settings className="w-5 h-5 text-blue-600" />
-            <div>
-              <h3 className="text-sm font-medium text-blue-900">Threshold Configuration</h3>
-              <p className="text-xs text-blue-700">Set acceptable variance range for fuel consumption</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <label className="text-sm font-medium text-blue-900">Threshold (±{selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'}):</label>
-            <input
-              type="number"
-              min="1"
-              max="20"
-              value={thresholdValue}
-              onChange={(e) => setThresholdValue(Number(e.target.value))}
-              className="w-20 px-3 py-2 border border-blue-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-          </div>
-        </div>
-      </div> */}
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <div 
-          onClick={() => handleCardClick('OK')}
-          className="bg-gradient-to-br from-green-50 to-green-100 rounded-xl p-6 border border-green-200 shadow-lg cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-green-600 mb-2">Within Threshold</p>
-              <p className="text-3xl font-bold text-green-900">{filteredSummary.okCount}</p>
-              <p className="text-xs text-green-600 mt-2">{Math.round((filteredSummary.okCount / filteredSummary.totalVehicles) * 100)}% of fleet</p>
-            </div>
-            <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
-              <TrendingUp className="w-7 h-7 text-white" />
-            </div>
-          </div>
-        </div>
-
-        <div 
-          onClick={() => handleCardClick('Above')}
-          className="bg-gradient-to-br from-red-50 to-red-100 rounded-xl p-6 border border-red-200 shadow-lg cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-red-600 mb-2">Above Threshold</p>
-              <p className="text-3xl font-bold text-red-900">{filteredSummary.aboveCount}</p>
-              <p className="text-xs text-red-600 mt-2">High consumption</p>
-            </div>
-            <div className="w-14 h-14 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center shadow-lg">
-              <AlertTriangle className="w-7 h-7 text-white" />
-            </div>
-          </div>
-        </div>
-
-        <div 
-          onClick={() => handleCardClick('Below')}
-          className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-6 border border-blue-200 shadow-lg cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-blue-600 mb-2">Below Threshold</p>
-              <p className="text-3xl font-bold text-blue-900">{filteredSummary.belowCount}</p>
-              <p className="text-xs text-blue-600 mt-2">Low consumption</p>
-            </div>
-            <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-              <TrendingDown className="w-7 h-7 text-white" />
-            </div>
-          </div>
-        </div>
-
-        <div 
-          onClick={() => handleCardClick('all')}
-          className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-xl p-6 border border-purple-200 shadow-lg cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-purple-600 mb-2">Total Fleet</p>
-              <p className="text-3xl font-bold text-purple-900">{filteredSummary.totalVehicles}</p>
-              <p className="text-xs text-purple-600 mt-2">Active vehicles</p>
-            </div>
-            <div className="w-14 h-14 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
-              <Fuel className="w-7 h-7 text-white" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Analytics Chart */}
-      <div id="analytics-chart" className="mb-8">
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4 lg:mb-0">
-              {getChartTitle()} ({selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'})
-            </h3>
-            <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-2">
-                <Filter className="w-4 h-4 text-gray-500" />
-                <span className="text-sm font-medium text-gray-700">Status Filter:</span>
-                <select 
-                  value={selectedStatusFilter}
-                  onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="all">All Status</option>
-                  <option value="OK">Within Threshold</option>
-                  <option value="Above">Above Threshold</option>
-                  <option value="Below">Below Threshold</option>
-                </select>
-              </div>
-              {(selectedStatusFilter !== 'all' || selectedVehicleCategory !== 'all') && (
-                <button 
-                  onClick={handleClearAllFilters}
-                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors"
-                >
-                  Clear All Filters
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={filteredAnalytics}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis 
-                  dataKey="category" 
-                  tick={{ fontSize: 12 }}
-                  angle={-45}
-                  textAnchor="end"
-                  height={60}
-                />
-                <YAxis tick={{ fontSize: 12 }} label={{ value: `Avg Variance (${selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'})`, angle: -90, position: 'insideLeft', dy: 50 }} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar 
-                  dataKey="avgVariance" 
-                  fill="#3b82f6" 
-                  radius={[4, 4, 0, 0]}
-                  cursor="pointer"
-                  onClick={handleBarClick}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-4 text-center">
-            <p className="text-sm text-gray-600 bg-blue-50 border border-blue-200 rounded-lg p-3">
-              💡 <strong>Pro Tip:</strong> Chart shows vehicles for {selectedUnit === 'lithr' ? 'stationary equipment (L/hr)' : 'moving vehicles (Km/L)'}. Click on any bar to filter the table below.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6 space-y-4 lg:space-y-0">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search vehicles..."
-              className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full lg:w-64"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          
-          <div className="flex items-center space-x-2">
-            <Filter className="w-4 h-4 text-gray-500" />
-            <span className="text-sm font-medium text-gray-700">Vehicle Category:</span>
-            <select 
-              value={selectedVehicleCategory}
-              onChange={(e) => setSelectedVehicleCategory(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              <option value="all">All Categories</option>
-              {filteredAnalytics.map(cat => (
-                <option key={cat.category} value={cat.category}>{cat.category}</option>
-              ))}
-            </select>
-          </div>
-          
-          {(selectedVehicleCategory !== 'all' || selectedStatusFilter !== 'all') && (
-            <div className="flex items-center space-x-2">
-              {selectedStatusFilter !== 'all' && (
-                <div className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-medium">
-                  Status: {selectedStatusFilter === 'OK' ? 'Within Threshold' : selectedStatusFilter === 'Above' ? 'Above Threshold' : 'Below Threshold'}
-                </div>
-              )}
-              {selectedVehicleCategory !== 'all' && (
-                <div className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
-                  Category: {selectedVehicleCategory}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-        
-        <div className="flex items-center space-x-3">
-          <button 
-            onClick={handleViewAll}
-            className="flex items-center space-x-1 px-4 py-2 text-blue-600 hover:text-blue-800 text-sm font-medium bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+          {/* Chart Type Selector */}
+          <select 
+            value={chartType}
+            onChange={(e) => {
+              setChartType(e.target.value);
+              clearAllFilters();
+            }}
+            className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
-            <Eye className="w-4 h-4" />
-            <span>View All ({data.vehicles.filter(v => v.unit === selectedUnit).length})</span>
+            <option value="both">Both Charts</option>
+            <option value="kmpl">KMPL Only</option>
+            <option value="lph">LPH Only</option>
+          </select>
+
+          <select 
+            value={dateRange}
+            onChange={(e) => {
+              setDateRange(e.target.value);
+              if (e.target.value !== 'custom') {
+                setShowCustomCalendar(false);
+                setIsDateFilterApplied(false);
+              }
+            }}
+            className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          >
+            <option value="past7days">Past 7 days</option>
+            <option value="past30days">Past 30 days</option>
+            <option value="past90days">Past 90 days</option>
+            <option value="custom">Custom Range</option>
+          </select>
+          
+          {dateRange === 'custom' && (
+            <button 
+              onClick={() => setShowCustomCalendar(!showCustomCalendar)}
+              className="flex items-center space-x-1 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+            >
+              <Calendar className="w-4 h-4" />
+              <span>Select Dates</span>
+            </button>
+          )}
+          
+          <button 
+            onClick={fetchVarianceData}
+            disabled={loading}
+            className="flex items-center space-x-1 px-3 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white rounded-lg text-sm font-medium transition-colors"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* Vehicles Table */}
-      <div id="vehicles-table" className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-        {filteredAndSortedVehicles.length === 0 ? (
-          <div className="p-12 text-center">
-            <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
-            <p className="text-sm text-gray-500">No vehicles match your current filter criteria.</p>
-            <button 
-              onClick={handleViewAll}
-              className="mt-4 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              Clear All Filters
-            </button>
+      {/* Custom Date Range Picker */}
+      {showCustomCalendar && dateRange === 'custom' && (
+        <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">From Date</label>
+              <input
+                type="date"
+                value={customFromDate}
+                onChange={(e) => handleDateRangeChange('from', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">To Date</label>
+              <input
+                type="date"
+                value={customToDate}
+                onChange={(e) => handleDateRangeChange('to', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-full">
-              <thead className="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
-                <tr>
-                  <th className="px-6 py-4 text-left">
-                    <button 
-                      onClick={() => handleSort('id')}
-                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                    >
-                      <span>S.No</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-6 py-4 text-left">
-                    <button 
-                      onClick={() => handleSort('vehicleNumber')}
-                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                    >
-                      <span>Vehicle Number</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-6 py-4 text-left">
-                    <button 
-                      onClick={() => handleSort('category')}
-                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                    >
-                      <span>Category</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-6 py-4 text-left">
-                    <button 
-                      onClick={() => handleSort('normConsumption')}
-                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                    >
-                      <span>Norm ({selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'})</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-6 py-4 text-left">
-                    <button 
-                      onClick={() => handleSort('actualConsumption')}
-                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                    >
-                      <span>Actual ({selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'})</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-6 py-4 text-left">
-                    <button 
-                      onClick={() => handleSort('variance')}
-                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                    >
-                      <span>Variance</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-6 py-4 text-left">
-                    <button 
-                      onClick={() => handleSort('status')}
-                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                    >
-                      <span>Status</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-100">
-                {filteredAndSortedVehicles.map((vehicle, index) => (
-                  <tr key={vehicle.id} className="hover:bg-gradient-to-r hover:from-gray-50 hover:to-gray-25 transition-all duration-200">
-                    <td className="px-6 py-5 whitespace-nowrap">
-                      <span className="text-sm font-bold text-gray-900">{index + 1}</span>
-                    </td>
-                    <td className="px-6 py-5 whitespace-nowrap">
-                      <span className="text-sm font-semibold text-gray-900">{vehicle.vehicleNumber}</span>
-                    </td>
-                    <td className="px-6 py-5 whitespace-nowrap">
-                      <span className="text-sm font-semibold text-gray-900">{vehicle.category}</span>
-                    </td>
-                    <td className="px-6 py-5 whitespace-nowrap">
-                      <span className="text-sm font-medium text-gray-900">{vehicle.normConsumption}</span>
-                    </td>
-                    <td className="px-6 py-5 whitespace-nowrap">
-                      <span className="text-sm font-medium text-gray-900">{vehicle.actualConsumption}</span>
-                    </td>
-                    <td className="px-6 py-5 whitespace-nowrap">
-                      <div className="flex flex-col">
-                        <span className={`text-sm font-bold ${getVarianceColor(vehicle.variance)}`}>
-                          {vehicle.variance > 0 ? '+' : ''}{vehicle.variance}
-                        </span>
-                        <span className={`text-xs ${getVarianceColor(vehicle.variance)}`}>
-                          ({vehicle.variancePercent > 0 ? '+' : ''}{vehicle.variancePercent}%)
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5 whitespace-nowrap">
-                      <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold ${getStatusColor(vehicle.status)}`}>
-                        {vehicle.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex items-center justify-between">
+            <div className="flex space-x-3">
+              <button
+                onClick={applyDateFilter}
+                disabled={!customFromDate || !customToDate}
+                className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Apply Filter
+              </button>
+              <button
+                onClick={clearDateFilter}
+                className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Clear
+              </button>
+            </div>
+            {isDateFilterApplied && (
+              <div className="flex items-center text-sm text-green-600 font-medium">
+                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                Filter Applied
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Footer */}
-      <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">
-        <p className="text-xs text-gray-500">
-          Showing <span className="font-semibold">{filteredAndSortedVehicles.length}</span> of <span className="font-semibold">{data.vehicles.filter(v => v.unit === selectedUnit).length}</span> vehicles
-          • Unit: {selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'}
-          • Threshold: ±{thresholdValue} {selectedUnit === 'lithr' ? 'L/hr' : 'Km/L'}
-          • Last updated: {new Date().toLocaleString()}
-        </p>
-        <div className="flex items-center space-x-4 text-xs text-gray-500">
-          <div className="flex items-center space-x-1">
-            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-            <span>Real-time monitoring active</span>
-          </div>
-          <span>•</span>
-          <span>Fleet Management System</span>
+      {/* Current Date Range Display */}
+      <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-blue-700 font-medium">
+            📅 Current Range: {(() => {
+              const { fromDate, toDate } = getEffectiveDateRange();
+              return `${fromDate} to ${toDate}`;
+            })()}
+          </span>
+          <span className="text-blue-600">
+            Total Records: {(varianceData.kmpl?.length || 0) + (varianceData.lph?.length || 0)}
+          </span>
         </div>
       </div>
+
+      {/* Loading and Error States */}
+      {loading && (
+        <div className="flex justify-center items-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <span className="ml-3 text-gray-600">Loading variance data...</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6">
+          <div className="flex items-center justify-between">
+            <span>❌ Error: {error}</span>
+            <button 
+              onClick={fetchVarianceData}
+              className="ml-4 px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && (
+        <>
+          {/* Dynamic Responsive Summary Cards - Only KMPL, LPH, and Current View */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+            {/* KMPL Records Card */}
+            {(chartType === 'both' || chartType === 'kmpl') && (
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <p className="text-sm font-medium text-blue-600 mb-2">KMPL Records</p>
+                    <p className="text-3xl font-bold text-blue-900">{performanceMetrics.kmplTotal}</p>
+                  </div>
+                  <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+                    <Truck className="w-7 h-7 text-white" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center text-red-600">
+                      <ThumbsDown className="w-3 h-3 mr-1" />
+                      Under Performing
+                    </span>
+                    <span className="font-semibold text-red-700">
+                      {chartType === 'kmpl' ? 
+                        (varianceData.kmpl || []).filter(item => parseFloat(item.varianceValue) < -0.5).length :
+                        performanceMetrics.underPerforming}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center text-gray-600">
+                      <Minus className="w-3 h-3 mr-1" />
+                      Well Performing
+                    </span>
+                    <span className="font-semibold text-gray-700">
+                      {chartType === 'kmpl' ? 
+                        (varianceData.kmpl || []).filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length :
+                        performanceMetrics.wellPerforming}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center text-green-600">
+                      <ThumbsUp className="w-3 h-3 mr-1" />
+                      Over Performing
+                    </span>
+                    <span className="font-semibold text-green-700">
+                      {chartType === 'kmpl' ? 
+                        (varianceData.kmpl || []).filter(item => parseFloat(item.varianceValue) > 0.5).length :
+                        performanceMetrics.overPerforming}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+
+            {/* LPH Records Card */}
+           
+            {(chartType === 'both' || chartType === 'lph') && (
+              <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <p className="text-sm font-medium text-green-600 mb-2">LPH Records</p>
+                    <p className="text-3xl font-bold text-green-900">{performanceMetrics.lphTotal}</p>
+                  </div>
+                  <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+                    <Activity className="w-7 h-7 text-white" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center text-red-600">
+                      <ThumbsDown className="w-3 h-3 mr-1" />
+                      Under Performing
+                    </span>
+                    <span className="font-semibold text-red-700">
+                      {chartType === 'lph' ? 
+                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) < -0.5).length :
+                        performanceMetrics.underPerforming}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center text-gray-600">
+                      <Minus className="w-3 h-3 mr-1" />
+                      Well Performing
+                    </span>
+                    <span className="font-semibold text-gray-700">
+                      {chartType === 'lph' ? 
+                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length :
+                        performanceMetrics.wellPerforming}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center text-green-600">
+                      <ThumbsUp className="w-3 h-3 mr-1" />
+                      Over Performing
+                    </span>
+                    <span className="font-semibold text-green-700">
+                      {chartType === 'lph' ? 
+                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) > 0.5).length :
+                        performanceMetrics.overPerforming}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+
+            {/* Current View Card */}
+            <div className="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl p-6 border border-orange-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-orange-600 mb-2">Current View</p>
+                  <p className="text-3xl font-bold text-orange-900">{filteredData.length}</p>
+                  <p className="text-xs text-orange-600 mt-2 flex items-center">
+                    <TrendingUp className="w-3 h-3 mr-1" />
+                    Filtered results
+                  </p>
+                </div>
+                <div className="w-14 h-14 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <BarChart3 className="w-7 h-7 text-white" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Enhanced Navigation and Filter Status - Moved after cards */}
+          {(selectedCategoryForDrillDown || selectedVehicleForFilter || searchQuery || selectedCategory !== 'all') && (
+            <div className="mb-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-lg">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center space-x-3">
+                  <div className="text-lg font-semibold text-indigo-800">
+                    🔍 Current View:
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedVehicleForFilter && (
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                        🚛 Vehicle: {selectedVehicleForFilter}
+                      </span>
+                    )}
+                    {selectedCategoryForDrillDown && showTopPerformers && !selectedVehicleForFilter && (
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                        📊 Top Performers: {selectedCategoryForDrillDown} ({drillDownType?.toUpperCase()})
+                      </span>
+                    )}
+                    {selectedCategory !== 'all' && (
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                        🏷️ Category: {selectedCategory}
+                      </span>
+                    )}
+                    {searchQuery && (
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                        🔍 Search: "{searchQuery}"
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center space-x-2">
+                  {/* Navigation buttons */}
+                  {selectedVehicleForFilter && selectedCategoryForDrillDown && (
+                    <button 
+                      onClick={backToCategoryView}
+                      className="flex items-center space-x-1 px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back to Top 5</span>
+                    </button>
+                  )}
+                  {selectedCategoryForDrillDown && (
+                    <button 
+                      onClick={backToOverview}
+                      className="flex items-center space-x-1 px-3 py-2 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-medium rounded-lg transition-colors"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back to Overview</span>
+                    </button>
+                  )}
+                  <button 
+                    onClick={clearAllFilters}
+                    className="flex items-center space-x-1 px-3 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded-lg transition-colors"
+                  >
+                    <FilterX className="w-4 h-4" />
+                    <span>Clear All</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Charts Section */}
+          {!selectedCategoryForDrillDown ? (
+            <div className={`grid grid-cols-1 ${(chartType === 'both' && kmplChartData && lphChartData) ? 'lg:grid-cols-2' : ''} gap-8 mb-8`}>
+              {/* KMPL Chart */}
+              {(chartType === 'both' || chartType === 'kmpl') && kmplChartData && (
+                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                    <Truck className="w-5 h-5 mr-2 text-blue-600" />
+                    KMPL Analysis
+                    <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to drill down)</span>
+                  </h3>
+                  <div className="h-80">
+                    <Bar 
+                      data={kmplChartData} 
+                      options={{
+                        ...chartOptions,
+                        onClick: (event, elements) => handleChartClick(event, elements, 'kmpl')
+                      }} 
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* LPH Chart */}
+              {(chartType === 'both' || chartType === 'lph') && lphChartData && (
+                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                    <Activity className="w-5 h-5 mr-2 text-green-600" />
+                    LPH Analysis
+                    <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to drill down)</span>
+                  </h3>
+                  <div className="h-80">
+                    <Bar 
+                      data={lphChartData} 
+                      options={{
+                        ...chartOptions,
+                        onClick: (event, elements) => handleChartClick(event, elements, 'lph')
+                      }} 
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Drill-down Charts */
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+              {(() => {
+                const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
+                return (
+                  <>
+                    {/* Under Performing Chart */}
+                    <div className="bg-white p-6 rounded-xl border border-red-200 shadow-lg">
+                      <h3 className="text-lg font-semibold text-red-800 mb-4 flex items-center">
+                        <AlertTriangle className="w-5 h-5 mr-2 text-red-600" />
+                        Top 5 Under Performing
+                        <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
+                      </h3>
+                      <div className="h-80">
+                        <Bar 
+                          data={drillDownData.underPerforming} 
+                          options={{
+                            ...drillDownChartOptions,
+                            onClick: (event, elements) => handleVehicleClick(event, elements, drillDownData.underPerformingData)
+                          }} 
+                        />
+                      </div>
+                    </div>
+
+                    {/* Over Performing Chart */}
+                    <div className="bg-white p-6 rounded-xl border border-green-200 shadow-lg">
+                      <h3 className="text-lg font-semibold text-green-800 mb-4 flex items-center">
+                        <TrendingUp className="w-5 h-5 mr-2 text-green-600" />
+                        Top 5 Over Performing
+                        <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
+                      </h3>
+                      <div className="h-80">
+                        <Bar 
+                          data={drillDownData.overPerforming} 
+                          options={{
+                            ...drillDownChartOptions,
+                            onClick: (event, elements) => handleVehicleClick(event, elements, drillDownData.overPerformingData)
+                          }} 
+                        />
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* No Charts Message */}
+          {!kmplChartData && !lphChartData && (
+            <div className="bg-gray-50 rounded-xl p-12 text-center mb-8">
+              <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Chart Data Available</h3>
+              <p className="text-sm text-gray-500">
+                No data available for the selected date range. Try selecting a different date range or check if vehicles were active during this period.
+              </p>
+            </div>
+          )}
+
+          {/* Table Controls */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6 space-y-4 lg:space-y-0">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search vehicles..."
+                  className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full lg:w-64"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                />
+              </div>
+              
+              <div className="flex items-center space-x-2">
+                <Filter className="w-4 h-4 text-gray-500" />
+                <span className="text-sm font-medium text-gray-700">Category:</span>
+                <select 
+                  value={selectedCategory}
+                  onChange={(e) => {
+                    setSelectedCategory(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value="all">All Categories</option>
+                  {allCategories.map(category => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <span className="text-sm font-medium text-gray-700">Per page:</span>
+                <select 
+                  value={recordsPerPage}
+                  onChange={(e) => {
+                    setRecordsPerPage(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+
+              {/* Clear Table Filters Button */}
+              {(selectedCategory !== 'all' || searchQuery) && (
+                <button 
+                  onClick={clearTableFilters}
+                  className="flex items-center space-x-1 px-3 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg transition-colors"
+                >
+                  <FilterX className="w-4 h-4" />
+                  <span>Clear Table Filters</span>
+                </button>
+              )}
+            </div>
+            
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={exportToHTML}
+                className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>Export {selectedRowsForExport.size > 0 ? `(${selectedRowsForExport.size})` : 'All'}</span>
+              </button>
+              
+              <div className="text-sm text-gray-600">
+                Showing {paginatedData.length} of {filteredData.length} records
+              </div>
+            </div>
+          </div>
+
+          {/* Data Table */}
+          <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+            {filteredData.length === 0 ? (
+              <div className="p-12 text-center">
+                <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
+                <p className="text-sm text-gray-500">
+                  No records match your current filters. Try adjusting your search criteria or date range.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-full">
+                  <thead className="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
+                    <tr>
+                      <th className="px-6 py-4 text-left">
+                        <button
+                          onClick={handleSelectAll}
+                          className="flex items-center space-x-2 hover:text-gray-800"
+                        >
+                          {selectAllRows ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+                        </button>
+                      </th>
+                      <th className="px-6 py-4 text-left">
+                        <button 
+                          onClick={() => handleSort('vehicleName')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span>Vehicle Name</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
+                      </th>
+                      <th className="px-6 py-4 text-left">
+                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Category</span>
+                      </th>
+                      <th className="px-6 py-4 text-left">
+                        <button 
+                          onClick={() => handleSort('normsValue')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span>Norms Value</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
+                      </th>
+                      <th className="px-6 py-4 text-left">
+                        <button 
+                          onClick={() => handleSort('consumedValue')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span>Consumed Value</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
+                      </th>
+                      <th className="px-6 py-4 text-left">
+                        <button 
+                          onClick={() => handleSort('varianceValue')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span>Variance</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-100">
+                    {paginatedData.map((item, index) => (
+                      <React.Fragment key={`${item.vehicleName}-${index}`}>
+                        <tr className={`hover:bg-gradient-to-r hover:from-gray-50 hover:to-gray-25 transition-all duration-200 ${
+                          selectedVehicleForFilter === item.vehicleName ? 'bg-blue-50 border-l-4 border-blue-500' : ''
+                        }`}>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <button
+                              onClick={() => handleRowSelect(item.vehicleName, !selectedRowsForExport.has(item.vehicleName))}
+                              className="hover:text-gray-800"
+                            >
+                              {selectedRowsForExport.has(item.vehicleName) ? 
+                                <CheckSquare className="w-4 h-4 text-blue-600" /> : 
+                                <Square className="w-4 h-4" />
+                              }
+                            </button>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="flex items-center">
+                              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mr-3">
+                                <Truck className="w-5 h-5 text-blue-600" />
+                              </div>
+                              <div>
+                                <p className={`text-sm font-semibold ${
+                                  selectedVehicleForFilter === item.vehicleName ? 'text-blue-900' : 'text-gray-900'
+                                }`}>
+                                  {item.vehicleName}
+                                </p>
+                                {selectedVehicleForFilter === item.vehicleName && (
+                                  <p className="text-xs text-blue-600 font-medium">🎯 Selected Vehicle</p>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              selectedVehicleForFilter === item.vehicleName 
+                                ? 'bg-blue-200 text-blue-900' 
+                                : 'bg-blue-100 text-blue-800'
+                            }`}>
+                              {item.vehicleCategory}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="text-sm font-semibold text-gray-900">{item.normsValue}</div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="text-sm font-semibold text-gray-900">{item.consumedValue}</div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              parseFloat(item.varianceValue) < 0 
+                                ? 'bg-red-100 text-red-800' 
+                                : parseFloat(item.varianceValue) > 0 
+                                  ? 'bg-green-100 text-green-800'
+                                  : 'bg-gray-100 text-gray-800'
+                            }`}>
+                              {item.varianceValue}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-right">
+                            <button 
+                              onClick={() => setExpandedRow(expandedRow === index ? null : index)}
+                              className="text-gray-500 hover:text-gray-700 transition-colors"
+                            >
+                              {expandedRow === index ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                            </button>
+                          </td>
+                        </tr>
+                        {expandedRow === index && (
+                          <tr className="bg-gray-50">
+                            <td colSpan="7" className="px-6 py-6">
+                              <div className="bg-white rounded-lg p-4 border border-gray-200">
+                                <h4 className="text-sm font-semibold text-gray-800 mb-3">Vehicle Details</h4>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                                  <div>
+                                    <span className="font-medium text-gray-600">Vehicle Name:</span>
+                                    <p className="text-gray-900">{item.vehicleName}</p>
+                                  </div>
+                                  <div>
+                                    <span className="font-medium text-gray-600">Category:</span>
+                                    <p className="text-gray-900">{item.vehicleCategory}</p>
+                                  </div>
+                                  <div>
+                                    <span className="font-medium text-gray-600">Efficiency Status:</span>
+                                    <p className={`font-semibold ${
+                                      parseFloat(item.varianceValue) < 0 
+                                        ? 'text-red-600' 
+                                        : parseFloat(item.varianceValue) > 0 
+                                          ? 'text-green-600'
+                                          : 'text-gray-600'
+                                    }`}>
+                                      {parseFloat(item.varianceValue) < 0 
+                                        ? 'Under-performing' 
+                                        : parseFloat(item.varianceValue) > 0 
+                                          ? 'Over-performing'
+                                          : 'Meeting expectations'}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
+              <div className="text-sm text-gray-600">
+                Showing {((currentPage - 1) * recordsPerPage) + 1} to {Math.min(currentPage * recordsPerPage, filteredData.length)} of {filteredData.length} results
+              </div>
+              
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => setCurrentPage(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  className="flex items-center px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4 mr-1" />
+                  Previous
+                </button>
+                
+                <div className="flex items-center space-x-1">
+                  {[...Array(Math.min(5, totalPages))].map((_, i) => {
+                    let pageNum;
+                    if (totalPages <= 5) {
+                      pageNum = i + 1;
+                    } else if (currentPage <= 3) {
+                      pageNum = i + 1;
+                    } else if (currentPage >= totalPages - 2) {
+                      pageNum = totalPages - 4 + i;
+                    } else {
+                      pageNum = currentPage - 2 + i;
+                    }
+                    
+                    return (
+                      <button
+                        key={pageNum}
+                        onClick={() => setCurrentPage(pageNum)}
+                        className={`px-3 py-2 text-sm rounded-lg transition-colors ${
+                          currentPage === pageNum
+                            ? 'bg-blue-500 text-white'
+                            : 'border border-gray-300 hover:bg-gray-50'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  })}
+                </div>
+                
+                <button
+                  onClick={() => setCurrentPage(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                  className="flex items-center px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  Next
+                  <ChevronRight className="w-4 h-4 ml-1" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Footer */}
+          <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">
+            <p className="text-xs text-gray-500">
+              Last updated: {new Date().toLocaleString('en-IN')} • 
+              Showing {paginatedData.length} of {filteredData.length} records ({selectedRowsForExport.size} selected)
+            </p>
+            <div className="flex items-center space-x-4 text-xs text-gray-500">
+              <div className="flex items-center space-x-1">
+                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse inline-block"></span>
+                <span>Real-time monitoring</span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

@@ -33,6 +33,27 @@ export function fetchExcessConsumption({ fromDate, toDate, ownedOrHired = 'Both'
   });
 }
 
+export function fetchExcessWithVehicles({ fromDate, toDate } = {}) {
+  return apiService.post('/v1/excess-with-vehicles', {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+  });
+}
+
+export function fetchFuelStats({ fromDate, toDate } = {}) {
+  return apiService.post('/v1/fuelStats', {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+  });
+}
+
+export function fetchPumpStatus({ fromDate, toDate } = {}) {
+  return apiService.post('/v1/fdmsReportByTerminal', {
+    fromDate: toDDMMYYYY(fromDate), // expects DD/MM/YYYY
+    toDate: toDDMMYYYY(toDate),
+  });
+}
+
 export function fetchVehicleLiveData() {
   return apiService.get('/v1/vehicle-live-data'); // GET, token auto-added
 }
@@ -54,6 +75,14 @@ export async function getFuelTheftByVehicleType(fromDate, toDate, ownedOrHired =
     ownedOrHired,
   });
   return res || [];
+}
+
+export async function getVarianceForVehicle(fromDate, toDate) {
+  const res = await apiService.post('/v1/variance-for-vehicle', {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+  });
+  return res || { kmpl: [], lph: [], other: [] };
 }
 
 export async function exportFuelTheftData(fromDate, toDate, vehicleCategory = 'Both') {

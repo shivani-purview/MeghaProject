@@ -7,6 +7,8 @@ import {
   User, Building, Gauge, Droplet, ThermometerSun, AlertOctagon,
   Target, Percent, Timer, Award, ArrowLeft, ArrowUpDown, CalendarIcon
 } from 'lucide-react';
+import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
+import { fetchPumpStatus } from '../Api/FuelApi';
 
 const FDMS = () => {
   // Primary filter states
@@ -15,6 +17,63 @@ const FDMS = () => {
   const [selectedPeriod, setSelectedPeriod] = useState('today');
   const [selectedView, setSelectedView] = useState('dashboard');
   const [fuelGraphPeriod, setFuelGraphPeriod] = useState('day');
+  // --- Pump Status: filter state (like consumption) ---
+const [pumpRange, setPumpRange] = useState('7days'); // 7days | 30days | 90days | custom
+const [pumpShowCustom, setPumpShowCustom] = useState(false);
+const [pumpCustomFrom, setPumpCustomFrom] = useState('');
+const [pumpCustomTo, setPumpCustomTo] = useState('');
+const [pumpFilterApplied, setPumpFilterApplied] = useState(false);
+
+// --- Pump Status: api state ---
+const [pumpLoading, setPumpLoading] = useState(false);
+const [pumpError, setPumpError] = useState('');
+const [pumpList, setPumpList] = useState([]);
+
+// date helpers (UI uses YYYY-MM-DD; API needs DD/MM/YYYY handled in FuelApi)
+const iso = (d) => d.toISOString().split('T')[0];
+const getPumpRangeForPeriod = (period) => {
+  const today = new Date();
+  const start = new Date(today);
+  if (period === '7days') start.setDate(start.getDate() - 7);
+  else if (period === '30days') start.setDate(start.getDate() - 30);
+  else if (period === '90days') start.setDate(start.getDate() - 90);
+  return { fromDate: iso(start), toDate: iso(today) };
+};
+const getPumpEffectiveRange = () => {
+  if (pumpRange === 'custom' && pumpFilterApplied && pumpCustomFrom && pumpCustomTo) {
+    return { fromDate: pumpCustomFrom, toDate: pumpCustomTo };
+  }
+  return getPumpRangeForPeriod(pumpRange);
+};
+const handlePumpDateChange = (field, value) => {
+  if (field === 'from') setPumpCustomFrom(value);
+  if (field === 'to') setPumpCustomTo(value);
+  setPumpFilterApplied(false);
+};
+const applyPumpDateFilter = () => {
+  if (pumpCustomFrom && pumpCustomTo) {
+    setPumpFilterApplied(true);
+    setPumpShowCustom(false);
+  }
+};
+const clearPumpDateFilter = () => {
+  setPumpCustomFrom('');
+  setPumpCustomTo('');
+  setPumpFilterApplied(false);
+  setPumpRange('7days');
+  setPumpShowCustom(false);
+};
+
+// parse "DT04 (BR01GN3831)" or "DT01(BR01GJ9752)" safely
+const parseTerminalForCard = (desc = '') => {
+  const idMatch = desc.match(/^\s*([A-Za-z0-9]+)\s*/);
+  const nameMatch = desc.match(/\(([^)]+)\)/);
+  return {
+    pumpId: idMatch ? idMatch[1] : (desc || 'NA'),
+    pumpName: nameMatch ? nameMatch[1] : (desc || 'NA'),
+  };
+};
+
   
   // Graph drill-down states
   const [graphDrillDown, setGraphDrillDown] = useState({
@@ -709,6 +768,49 @@ const FDMS = () => {
       document.removeEventListener('click', handleClickOutside);
     };
   }, []);
+
+  // --- Pump Status: fetch whenever range changes ---
+useEffect(() => {
+  const load = async () => {
+    setPumpLoading(true);
+    setPumpError('');
+    try {
+      const { fromDate, toDate } = getPumpEffectiveRange();
+      const res = await fetchPumpStatus({ fromDate, toDate });
+      const rows = Array.isArray(res) ? res : [];
+      const mapped = rows.map((r) => {
+        const { pumpId, pumpName } = parseTerminalForCard(r.terminalDescription || '');
+        const tx = Number(r.numberOfTransactions || 0);
+        return {
+          pumpId,
+          pumpName,
+          project: r.project || 'NA',
+          todayDispensed: Number(r.totalTransQuantity || 0), // liters in selected range
+          totalTransactions: tx,
+          operator: r.operator || 'NA',
+          operatorContact: r.contact || 'NA',
+          status: tx > 0 ? 'Active' : 'Idle',
+          // API doesn’t provide tank/flow/efficiency; keep NA so design stays intact
+          tankLevel: undefined,
+          tankCapacity: undefined,
+          flowRate: undefined,
+          efficiency: undefined,
+          alerts: [],
+        };
+      });
+      setPumpList(mapped);
+    } catch (e) {
+      setPumpError(e?.message || 'Failed to fetch pump status');
+      setPumpList([]);
+    } finally {
+      setPumpLoading(false);
+    }
+  };
+  load();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [pumpRange, pumpFilterApplied, pumpCustomFrom, pumpCustomTo]);
+
+
 
   // Filtering functions
   const getFilteredData = () => {
@@ -1733,110 +1835,232 @@ const FDMS = () => {
   );
 
 
-  const renderPumpStatus = () => (
-    <div className="space-y-6">
-      {/* Simplified Pump Status Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {filteredData.pumpStatus.map((pump) => (
-          <div key={pump.pumpId} className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 hover:shadow-xl transition-shadow">
-            <div className="text-center mb-4">
-              <h3 className="font-bold text-gray-900 text-lg">{pump.pumpId}</h3>
-              <p className="text-sm text-gray-600 font-medium">{pump.pumpName}</p>
-              <span className={`inline-block mt-2 px-3 py-1 text-sm font-medium rounded-full ${
-                pump.status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
-              }`}>
-                {pump.status}
-              </span>
-            </div>
+  const renderPumpStatus = () => {
+  const { fromDate, toDate } = getPumpEffectiveRange();
 
-            <div className="space-y-3 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Location:</span>
-                <span className="font-medium text-right">{pump.location}</span>
-              </div>
-              
-              <div className="flex justify-between">
-                <span className="text-gray-600">Today Dispensed:</span>
-                <span className="font-bold text-blue-600">{pump.todayDispensed}L</span>
-              </div>
-              
-              <div className="flex justify-between">
-                <span className="text-gray-600">Transactions:</span>
-                <span className="font-medium">{pump.totalTransactions}</span>
-              </div>
-              
-              <div className="flex justify-between">
-                <span className="text-gray-600">Tank Level:</span>
-                <span className="font-medium">{pump.tankLevel}L / {pump.tankCapacity}L</span>
-              </div>
-              
-              <div className="w-full bg-gray-200 rounded-full h-2">
-                <div 
-                  className={`h-2 rounded-full ${(pump.tankLevel/pump.tankCapacity) > 0.5 ? 'bg-green-500' : 
-                    (pump.tankLevel/pump.tankCapacity) > 0.25 ? 'bg-yellow-500' : 'bg-red-500'}`}
-                  style={{ width: `${(pump.tankLevel/pump.tankCapacity)*100}%` }}
+  return (
+    <div className="space-y-6">
+      {/* Date Range Controls (like consumption) */}
+      <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h3 className="text-xl font-bold text-gray-900">Pump Status</h3>
+            <p className="text-sm text-gray-600">Filter by period or set a custom range. Data updates live from API.</p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <select
+              value={pumpRange}
+              onChange={(e) => {
+                const v = e.target.value;
+                setPumpRange(v);
+                setPumpShowCustom(v === 'custom');
+              }}
+              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
+            >
+              <option value="7days">Past 7 days</option>
+              <option value="30days">Past 30 days</option>
+              <option value="90days">Past 90 days</option>
+              <option value="custom">Custom range</option>
+            </select>
+
+            <button
+              onClick={() => setPumpShowCustom((s) => !s)}
+              className={`px-3 py-2 rounded-lg text-sm border ${pumpShowCustom ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-gray-50 border-gray-200 text-gray-700'}`}
+              disabled={pumpRange !== 'custom'}
+            >
+              {pumpShowCustom ? 'Hide Calendar' : 'Choose Dates'}
+            </button>
+          </div>
+        </div>
+
+        {/* Custom Date Range Picker */}
+        {pumpShowCustom && pumpRange === 'custom' && (
+          <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">From Date</label>
+                <input
+                  type="date"
+                  value={pumpCustomFrom}
+                  onChange={(e) => handlePumpDateChange('from', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
               </div>
-              
-              <div className="pt-2 border-t">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Operator:</span>
-                  <span className="font-medium">{pump.operator}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Contact:</span>
-                  <span className="font-medium text-blue-600">{pump.operatorContact}</span>
-                </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">To Date</label>
+                <input
+                  type="date"
+                  value={pumpCustomTo}
+                  onChange={(e) => handlePumpDateChange('to', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
               </div>
-
-              {pump.alerts.length > 0 && (
-                <div className="p-2 bg-red-50 rounded border border-red-200">
-                  <div className="flex items-center space-x-1">
-                    <AlertOctagon className="w-3 h-3 text-red-500" />
-                    <span className="text-xs text-red-600 font-medium">Alert</span>
-                  </div>
-                  {pump.alerts.map((alert, index) => (
-                    <p key={index} className="text-xs text-red-600 mt-1">{alert}</p>
-                  ))}
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex space-x-3">
+                <button
+                  onClick={applyPumpDateFilter}
+                  disabled={!pumpCustomFrom || !pumpCustomTo}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+                >
+                  Apply Filter
+                </button>
+                <button
+                  onClick={clearPumpDateFilter}
+                  className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white text-sm font-medium rounded-lg transition-colors"
+                >
+                  Clear
+                </button>
+              </div>
+              {pumpFilterApplied && (
+                <div className="flex items-center text-sm text-green-600 font-medium">
+                  <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                  Filter Applied
                 </div>
               )}
             </div>
           </div>
-        ))}
+        )}
+        {/* Current Date Range Display */}
+        <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
+          📅 Current Range:&nbsp;
+          <span className="font-medium">
+            {fromDate} to {toDate}
+          </span>
+        </div>
       </div>
 
-      {/* Pump Performance Summary */}
+      {/* Summary cards (same design) */}
       <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
         <h3 className="text-xl font-bold text-gray-900 mb-6">Pump Performance Overview</h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="text-center p-6 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg">
             <div className="text-3xl font-bold text-blue-600">
-              {filteredData.pumpStatus.reduce((sum, pump) => sum + pump.todayDispensed, 0).toLocaleString()}L
+              {pumpList.reduce((s, p) => s + (p.todayDispensed || 0), 0).toLocaleString()}L
             </div>
-            <div className="text-sm text-blue-600 mt-2">Total Dispensed Today</div>
+            <div className="text-sm text-blue-600 mt-2">Total Dispensed (range)</div>
           </div>
+
           <div className="text-center p-6 bg-gradient-to-br from-green-50 to-green-100 rounded-lg">
             <div className="text-3xl font-bold text-green-600">
-              {filteredData.pumpStatus.reduce((sum, pump) => sum + pump.totalTransactions, 0)}
+              {pumpList.reduce((s, p) => s + (p.totalTransactions || 0), 0)}
             </div>
             <div className="text-sm text-green-600 mt-2">Total Transactions</div>
           </div>
+
           <div className="text-center p-6 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg">
             <div className="text-3xl font-bold text-purple-600">
-              {filteredData.pumpStatus.filter(pump => pump.status === 'Active').length}/{filteredData.pumpStatus.length}
+              {pumpList.filter((p) => p.status === 'Active').length}/{pumpList.length}
             </div>
             <div className="text-sm text-purple-600 mt-2">Active Pumps</div>
           </div>
-          <div className="text-center p-6 bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg">
-            <div className="text-3xl font-bold text-orange-600">
-              {(filteredData.pumpStatus.reduce((sum, pump) => sum + pump.efficiency, 0) / filteredData.pumpStatus.length).toFixed(1)}%
-            </div>
-            <div className="text-sm text-orange-600 mt-2">Average Efficiency</div>
-          </div>
         </div>
+      </div>
+
+      {/* Cards grid (previous design; just swap data + add spinner + guard tank bar) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {pumpLoading ? (
+          <div className="col-span-full">
+            <LoadingSpinner label="Loading pump status..." />
+          </div>
+        ) : pumpError ? (
+          <div className="col-span-full p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">
+            {pumpError}
+          </div>
+        ) : pumpList.length === 0 ? (
+          <div className="col-span-full p-8 text-center bg-white rounded-xl border border-gray-100">
+            <p className="text-gray-600">No data for the selected date range.</p>
+          </div>
+        ) : (
+          pumpList.map((pump) => (
+            <div
+              key={`${pump.pumpId}-${pump.pumpName}`}
+              className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 hover:shadow-xl transition-shadow"
+            >
+              <div className="text-center mb-4">
+                <h3 className="font-bold text-gray-900 text-lg">{pump.pumpId}</h3>
+                <p className="text-sm text-gray-600 font-medium">{pump.pumpName}</p>
+                <span
+                  className={`inline-block mt-2 px-3 py-1 text-sm font-medium rounded-full ${
+                    pump.status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
+                  }`}
+                >
+                  {pump.status}
+                </span>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Project:</span>
+                  <span className="font-medium text-right">{pump.project}</span>
+                </div>
+
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Dispensed (range):</span>
+                  <span className="font-bold text-blue-600">{(pump.todayDispensed || 0).toLocaleString()}L</span>
+                </div>
+
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Transactions:</span>
+                  <span className="font-medium">{pump.totalTransactions}</span>
+                </div>
+
+                {/* Tank level gauge (guarded; only show if data exists) */}
+                {Number.isFinite(pump.tankLevel) && Number.isFinite(pump.tankCapacity) && pump.tankCapacity > 0 && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Tank Level:</span>
+                      <span className="font-medium">
+                        {pump.tankLevel}L / {pump.tankCapacity}L
+                      </span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2">
+                      <div
+                        className={`h-2 rounded-full ${
+                          pump.tankLevel / pump.tankCapacity > 0.5
+                            ? 'bg-green-500'
+                            : pump.tankLevel / pump.tankCapacity > 0.25
+                            ? 'bg-yellow-500'
+                            : 'bg-red-500'
+                        }`}
+                        style={{ width: `${(pump.tankLevel / pump.tankCapacity) * 100}%` }}
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="pt-2 border-t">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Operator:</span>
+                    <span className="font-medium">{pump.operator}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Contact:</span>
+                    <span className="font-medium text-blue-600">{pump.operatorContact}</span>
+                  </div>
+                </div>
+
+                {Array.isArray(pump.alerts) && pump.alerts.length > 0 && (
+                  <div className="p-2 bg-red-50 rounded border border-red-200 mt-2">
+                    <div className="flex items-center space-x-1">
+                      <span className="text-xs text-red-600 font-medium">Alert</span>
+                    </div>
+                    {pump.alerts.map((a, idx) => (
+                      <p key={idx} className="text-xs text-red-600 mt-1">
+                        {a}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   );
+};
 
   return (
     <div className="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">

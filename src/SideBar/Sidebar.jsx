@@ -96,8 +96,8 @@ const Sidebar = ({ onLogout }) => {
         { label: 'Util vs Avail.', name: 'Utilization Vs. Availability', icon: Activity, path: '/dashboard/utilization/vs-availability' },
         { label: 'Daily Logs', name: 'Daily Log details for Own & Hire Equipment', icon: FileText, path: '/dashboard/utilization/daily-log' },
         { label: 'Idle Reason', name: 'Reason for Idle', icon: Clock, path: '/dashboard/utilization/idle-reason' },
-        { label: 'Hire vs Own', name: 'Hire Vs Own Comparison', icon: BarChart3, path: '/dashboard/utilization/hire-vs-own' },
-        { label: 'Surplus', name: 'Surplus', icon: BarChart3, path: '/dashboard/utilization/surplus' },
+        //{ label: 'Hire vs Own', name: 'Hire Vs Own Comparison', icon: BarChart3, path: '/dashboard/utilization/hire-vs-own' },
+        //{ label: 'Surplus', name: 'Surplus', icon: BarChart3, path: '/dashboard/utilization/surplus' },
         { label: 'Reports', name: 'Utilisation Reports for requested periods for Own and Hire Equipment', icon: FileText, path: '/dashboard/utilization/reports' }
       ]
     },
