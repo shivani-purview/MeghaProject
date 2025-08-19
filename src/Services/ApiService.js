@@ -1,5 +1,6 @@
 // src/services/apiService.js
-const API_BASE_URL = 'http://3.109.216.230:8080/api';
+//const API_BASE_URL = 'http://3.109.216.230:8080/api';
+const API_BASE_URL = 'https://api-analytics.castlematic.com/';
 const CLIENT_ID = 'MEIL-5345';
 
 class ApiService {
