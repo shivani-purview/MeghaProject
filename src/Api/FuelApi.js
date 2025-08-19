@@ -85,6 +85,52 @@ export async function getVarianceForVehicle(fromDate, toDate) {
   return res || { kmpl: [], lph: [], other: [] };
 }
 
+export async function getFdmsStats(fromDate, toDate, ownedOrHired = 'Both') {
+  const response = await apiService.request('/v1/fdmsStats', {
+    method: 'POST',
+    body: JSON.stringify({
+      fromDate: toDDMMYYYY(fromDate),
+      toDate: toDDMMYYYY(toDate),
+      ownedOrHired
+    }),
+  });
+  return response || { rfNumber: {}, mastercard: {} };
+}
+
+export async function getFuelIssued(fromDate, toDate) {
+  const response = await apiService.request('/v1/fuel-issued', {
+    method: 'POST',
+    body: JSON.stringify({
+      fromDate: toDDMMYYYY(fromDate),
+      toDate: toDDMMYYYY(toDate)
+    }),
+  });
+  return response || { totalFuelFilled: "0", totalTransactions: "0", activeVehicles: "0" };
+}
+
+export async function getFuelStatsByCategory(fromDate, toDate) {
+  const response = await apiService.request('/v1/fuel-stats/category', {
+    method: 'POST',
+    body: JSON.stringify({
+      fromDate: toDDMMYYYY(fromDate),
+      toDate: toDDMMYYYY(toDate)
+    }),
+  });
+  return response || [];
+}
+
+export async function getFuelIssueVehicles(fromDate, toDate) {
+  const response = await apiService.request('/v1/fuel-issue/vehicles', {
+    method: 'POST',
+    body: JSON.stringify({
+      fromDate: toDDMMYYYY(fromDate),
+      toDate: toDDMMYYYY(toDate)
+    }),
+  });
+  return response || [];
+}
+
+
 export async function exportFuelTheftData(fromDate, toDate, vehicleCategory = 'Both') {
   const blob = await apiService.request('/v1/fuel-theft/export', {
     method: 'POST',

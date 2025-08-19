@@ -1,8 +1,94 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, AlertTriangle, MapPin, Clock, TrendingUp, Download, Eye, Filter, ChevronDown, ChevronUp, Check, X, FileText, Search, ExternalLink, ArrowUpDown, Calendar, Fuel, Activity, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  Shield, AlertTriangle, MapPin, Clock, TrendingUp,
+  Download, Eye, Filter, ChevronDown, ChevronUp, Check, X, FileText, Search,
+  ExternalLink, ArrowUpDown, Calendar, Fuel, Activity, BarChart3, ChevronLeft, ChevronRight
+} from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import {getFdmsStats, getFuelIssued, getFuelStatsByCategory, getFuelIssueVehicles  } from '../Api/FuelApi';
+
+const vehicleCategories = [
+  "LOADER", "TIPPER", "CRANE", "BULLDOZER", "GRADER", "EXCAVATOR",
+  "BUS", "BITUMEN SPRAYER", "DG SET", "40 FEET LOW BED TRAILER", "Bolero",
+  "WHEEL LOADER", "BOOM PLACER", "DIESEL TANKER", "WATER TANKER", "TANDEM ROLLER",
+  "COMMERCIAL", "COMPACTOR", "MOBILE BELT CONVEYOR", "TRANSIT MIXER"
+];
+
+// Helper functions
+const formatTimestamp = (timestamp) => {
+  if (!timestamp || timestamp === 'NA') return 'NA';
+  try {
+    const date = new Date(timestamp);
+    return date.toLocaleString('en-IN', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', hour12: true
+    });
+  } catch (error) {
+    return 'NA';
+  }
+};
+
+const formatDateForAPI = (dateObj) => {
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const yyyy = dateObj.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+};
+
+const getSeverityColor = (severity) => {
+  switch (severity) {
+    case 'high': return 'text-red-600 bg-red-50 border-red-200';
+    case 'medium': return 'text-yellow-600 bg-yellow-50 border-yellow-200';
+    case 'low': return 'text-green-600 bg-green-50 border-green-200';
+    default: return 'text-gray-600 bg-gray-50 border-gray-200';
+  }
+};
+
+const getStatusColor = (status) => {
+  switch (status) {
+    case 'completed': return 'text-green-600 bg-green-50';
+    case 'resolved': return 'text-blue-600 bg-blue-50';
+    case 'pending_review': return 'text-orange-600 bg-orange-50';
+    default: return 'text-gray-600 bg-gray-50';
+  }
+};
+
+const getSeverityIcon = (severity) => {
+  switch (severity) {
+    case 'high': return <AlertTriangle className="w-4 h-4 text-red-500" />;
+    case 'medium': return <AlertTriangle className="w-4 h-4 text-yellow-500" />;
+    default: return <Shield className="w-4 h-4 text-green-500" />;
+  }
+};
+
+// Custom Tooltip Component
+const CustomTooltip = ({ active, payload, label }) => {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload;
+    return (
+      <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl border-l-4 border-l-blue-500">
+        <p className="font-semibold text-gray-900 mb-3 text-base">{`Vehicle Type: ${label}`}</p>
+        <div className="space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="text-sm text-gray-600">Total Fuel:</span>
+            <span className="font-semibold text-blue-600">{data.totalFuel?.toLocaleString() || 'N/A'}L</span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-sm text-gray-600">Transactions:</span>
+            <span className="font-semibold text-green-600">{data.transactions || 'N/A'}</span>
+          </div>
+        </div>
+        <div className="mt-3 pt-3 border-t border-gray-200">
+          <p className="text-xs text-blue-600 font-medium">📊 Click to filter table by this vehicle type</p>
+        </div>
+      </div>
+    );
+  }
+  return null;
+};
 
 const FuelIssue = () => {
+  // UI states
   const [activeTab, setActiveTab] = useState('filled');
   const [selectedPeriod, setSelectedPeriod] = useState('7days');
   const [selectedSeverity, setSelectedSeverity] = useState('all');
@@ -10,215 +96,207 @@ const FuelIssue = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVehicleType, setSelectedVehicleType] = useState('all');
   const [selectedVehicleCategory, setSelectedVehicleCategory] = useState('all');
+  const [selectedOwnership, setSelectedOwnership] = useState('all'); // New filter for Hired/Own
   const [sortField, setSortField] = useState('');
   const [sortDirection, setSortDirection] = useState('asc');
   const [commentTexts, setCommentTexts] = useState({});
   const [showAllIncidents, setShowAllIncidents] = useState(false);
   const [showCustomCalendar, setShowCustomCalendar] = useState(false);
-  const [customDateRange, setCustomDateRange] = useState({
-    from: '',
-    to: ''
-  });
+  const [customDateRange, setCustomDateRange] = useState({ from: '', to: '' });
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
   const [exportFormat, setExportFormat] = useState('csv');
   const [showExportOptions, setShowExportOptions] = useState(false);
-  
-  // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
   const [recordsPerPage, setRecordsPerPage] = useState(10);
+  const [isLoading, setIsLoading] = useState(true);
+  const [dataError, setDataError] = useState(null);
+  const [lastUpdated, setLastUpdated] = useState(new Date());
 
-  // Generate comprehensive dummy data for fuel filling monitoring
-  const generateDummyData = () => {
-    const vehicleTypes = ['Loader', 'Tipper', 'Crane', 'Bulldozer', 'Grader', 'Excavator'];
-    const locations = [
-      '12.9716, 77.5946',
-      '13.0827, 80.2707',
-      '19.0760, 72.8777',
-      '22.5726, 88.3639',
-      '28.7041, 77.1025'
-    ];
-
-    // Generate fuel filled transactions (156 total)
-    const fuelTransactions = [];
-    for (let i = 1; i <= 156; i++) {
-      const vehicleType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
-      const issuedQty = Math.floor(Math.random() * 150) + 50; // 50-200L
-      const date = new Date();
-      date.setDate(date.getDate() - Math.floor(Math.random() * 30));
-      
-      fuelTransactions.push({
-        id: i,
-        serialNumber: `FF${String(i).padStart(3, '0')}`,
-        vehicleNumber: `KA-${String(Math.floor(Math.random() * 20) + 1).padStart(2, '0')}-${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}-${Math.floor(Math.random() * 9000) + 1000}`,
-        vehicleCategory: vehicleType,
-        issuedQty: issuedQty,
-        timestamp: date.toISOString(),
-        location: locations[Math.floor(Math.random() * locations.length)],
-        status: 'completed',
-        transactionId: `TXN${Date.now()}${i}`,
-        tagId: `TAG${String(Math.floor(Math.random() * 1000) + 1).padStart(4, '0')}`,
-        operatorId: `OP${String(Math.floor(Math.random() * 50) + 1).padStart(3, '0')}`
-      });
+  // Backend data structure
+  const [data, setData] = useState({
+    filled: {
+      totalFuelFilled: 0,
+      totalTransactions: 0,
+      activeVehicles: 0,
+      avgFuelPerTransaction: 0,
+      transactions: []
+    },
+    incidents: {
+      totalIncidents: 0,
+      resolved: 0,
+      pending: 0,
+      avgDiscrepancy: 0,
+      incidents: []
+    },
+    comparison: {
+      totalFdmsFuel: 0,
+      totalSensorFuel: 0,
+      totalDifference: 0,
+      comparisonData: []
+    },
+    analytics: {
+      fuelByVehicleType: []
     }
+  });
 
-    // Generate incidents with discrepancies (43 total)
-    const incidents = [];
-    for (let i = 1; i <= 43; i++) {
-      const vehicleType = vehicleTypes[Math.floor(Math.random() * vehicleTypes.length)];
-      const fdmsReading = Math.floor(Math.random() * 150) + 50; // Tag-based reading
-      const sensorReading = fdmsReading + (Math.random() > 0.5 ? 1 : -1) * (Math.floor(Math.random() * 20) + 5); // Sensor reading with difference
-      const difference = Math.abs(fdmsReading - sensorReading);
-      const percentDiff = ((difference / fdmsReading) * 100).toFixed(2);
-      const date = new Date();
-      date.setDate(date.getDate() - Math.floor(Math.random() * 30));
-      
-      // Split between resolved and pending
-      const isResolved = i <= 25; // 25 resolved, 18 pending
-      
-      incidents.push({
-        id: i,
-        serialNumber: `INC${String(i).padStart(3, '0')}`,
-        vehicleNumber: `KA-${String(Math.floor(Math.random() * 20) + 1).padStart(2, '0')}-${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}-${Math.floor(Math.random() * 9000) + 1000}`,
-        vehicleCategory: vehicleType,
-        fdmsReading: fdmsReading,
-        sensorReading: sensorReading,
-        difference: difference,
-        percentDiff: parseFloat(percentDiff),
-        timestamp: date.toISOString(),
-        location: locations[Math.floor(Math.random() * locations.length)],
-        status: isResolved ? 'resolved' : 'pending_review',
-        severity: percentDiff > 15 ? 'high' : percentDiff > 10 ? 'medium' : 'low',
-        comments: isResolved ? 'Discrepancy resolved - sensor calibration issue' : '',
-        alertType: 'Fuel reading mismatch detected',
-        isProcessed: isResolved
-      });
-    }
-
-    // Calculate totals and analytics
-    const totalFuelFilled = fuelTransactions.reduce((sum, transaction) => sum + transaction.issuedQty, 0);
-    const totalTransactions = fuelTransactions.length;
-    const resolvedIncidents = incidents.filter(i => i.status === 'resolved').length;
-    const pendingIncidents = incidents.filter(i => i.status === 'pending_review').length;
-
-    // Calculate comparison totals
-    const totalFdmsFuel = incidents.reduce((sum, incident) => sum + incident.fdmsReading, 0);
-    const totalSensorFuel = incidents.reduce((sum, incident) => sum + incident.sensorReading, 0);
-    const totalDifference = incidents.reduce((sum, incident) => sum + incident.difference, 0);
-
-    return {
-      filled: {
-        totalFuelFilled: totalFuelFilled,
-        totalTransactions: totalTransactions,
-        avgFuelPerTransaction: Math.round(totalFuelFilled / totalTransactions),
-        transactions: fuelTransactions
-      },
-      incidents: {
-        totalIncidents: 43,
-        resolved: resolvedIncidents,
-        pending: pendingIncidents,
-        avgDiscrepancy: incidents.reduce((sum, inc) => sum + inc.percentDiff, 0) / incidents.length,
-        incidents: incidents
-      },
-      comparison: {
-        totalFdmsFuel: totalFdmsFuel,
-        totalSensorFuel: totalSensorFuel,
-        totalDifference: totalDifference,
-        comparisonData: incidents // Using incidents data for comparison table
-      },
-      analytics: {
-        fuelByVehicleType: vehicleTypes.map(type => {
-          const typeTransactions = fuelTransactions.filter(t => t.vehicleCategory === type);
-          const typeIncidents = incidents.filter(i => i.vehicleCategory === type);
-          
-          // Calculate aggregated readings for incidents
-          const totalFdmsReading = typeIncidents.length > 0 ? 
-            typeIncidents.reduce((sum, i) => sum + i.fdmsReading, 0) : 0;
-          const totalSensorReading = typeIncidents.length > 0 ? 
-            typeIncidents.reduce((sum, i) => sum + i.sensorReading, 0) : 0;
-          const avgDifference = typeIncidents.length > 0 ? 
-            (typeIncidents.reduce((sum, i) => sum + i.difference, 0) / typeIncidents.length).toFixed(1) : 0;
-          
-          return {
-            type,
-            totalFuel: typeTransactions.reduce((sum, t) => sum + t.issuedQty, 0),
-            transactions: typeTransactions.length,
-            incidents: typeIncidents.length,
-            fdmsReading: totalFdmsReading,
-            sensorReading: totalSensorReading,
-            avgDifference: parseFloat(avgDifference),
-            vehicles: [...new Set(typeTransactions.map(t => t.vehicleNumber))].slice(0, 3)
-          };
-        }).sort((a, b) => {
-          // Sort by appropriate field based on tab in descending order
-          if (activeTab === 'filled') {
-            return b.totalFuel - a.totalFuel;
-          } else {
-            return b.fdmsReading - a.fdmsReading;
-          }
-        })
+  // Utility: get API date range
+  const getDateRange = () => {
+    let fromDate, toDate;
+    if (selectedPeriod === 'custom' && isDateFilterApplied && customDateRange.from && customDateRange.to) {
+      fromDate = new Date(customDateRange.from);
+      toDate = new Date(customDateRange.to);
+    } else {
+      toDate = new Date();
+      fromDate = new Date();
+      switch (selectedPeriod) {
+        case '7days': fromDate.setDate(toDate.getDate() - 7); break;
+        case '30days': fromDate.setDate(toDate.getDate() - 30); break;
+        case '90days': fromDate.setDate(toDate.getDate() - 90); break;
+        default: fromDate.setDate(toDate.getDate() - 7);
       }
+    }
+    return {
+      fromDate: formatDateForAPI(fromDate),
+      toDate: formatDateForAPI(toDate)
     };
   };
 
-  const [data, setData] = useState(generateDummyData());
+  // Transform API data to component format
+  const transformVehicleData = (apiData) => {
+    return apiData.map((item, index) => ({
+      id: item.sno || index + 1,
+      serialNumber: `FF${String(item.sno || index + 1).padStart(3, '0')}`,
+      vehicleNumber: item.vehicleName || 'NA',
+      vehicleCategory: item.vehicleCategory || 'UNKNOWN',
+      issuedQty: parseFloat(item.fuelIssued) || 0,
+      fdmsReading: 'NA', // Not available yet
+      sensorReading: parseFloat(item.fuelIssued) || 0,
+      difference: 0, // Will be calculated when FDMS data is available
+      percentDiff: 0,
+      timestamp: item.timeStamp || 'NA',
+      location: item.location || 'NA',
+      status: 'completed',
+      severity: 'low',
+      comments: '',
+      alertType: 'Fuel reading mismatch detected',
+      isProcessed: true,
+      transactionId: `TXN${Date.now()}${item.sno}`,
+      tagId: `TAG${String(Math.floor(Math.random() * 1000) + 1).padStart(4, '0')}`,
+      operatorId: `OP${String(Math.floor(Math.random() * 50) + 1).padStart(3, '0')}`,
+      ownership: item.vehicleName?.startsWith('Hire') ? 'Hired' : 'Own'
+    }));
+  };
+  
 
-  // Real-time data simulation
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (Math.random() > 0.8) {
-        setData(prev => {
-          const newData = { ...prev };
-          if (activeTab === 'filled' && Math.random() > 0.7) {
-            newData.filled.totalTransactions = newData.filled.totalTransactions + 1;
-          }
-          return newData;
-        });
-      }
-    }, 30000);
-
-    return () => clearInterval(interval);
-  }, [activeTab]);
-
-  const getSeverityColor = (severity) => {
-    switch (severity) {
-      case 'high': return 'text-red-600 bg-red-50 border-red-200';
-      case 'medium': return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-      case 'low': return 'text-green-600 bg-green-50 border-green-200';
-      default: return 'text-gray-600 bg-gray-50 border-gray-200';
+  // API Fetch Functions
+  const fetchFdmsStats = async (dateRange) => {
+    try {
+      const response = await getFdmsStats(dateRange.fromDate, dateRange.toDate, 'Both');
+      return (response.rfNumber?.totalTransQuantity || 0) + (response.mastercard?.totalTransQuantity || 0);
+    } catch (error) {
+      console.error('Failed to fetch FDMS stats:', error);
+      return 0;
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'completed': return 'text-green-600 bg-green-50';
-      case 'resolved': return 'text-blue-600 bg-blue-50';
-      case 'pending_review': return 'text-orange-600 bg-orange-50';
-      default: return 'text-gray-600 bg-gray-50';
+  const fetchFuelIssued = async (dateRange) => {
+    try {
+      const resp = await getFuelIssued(dateRange.fromDate, dateRange.toDate);
+      return {
+        totalFuelFilled: parseInt(resp.totalFuelFilled || 0, 10),
+        totalTransactions: parseInt(resp.totalTransactions || 0, 10),
+        activeVehicles: parseInt(resp.activeVehicles || 0, 10)
+      };
+    } catch (error) {
+      console.error('Failed to fetch fuel issued data:', error);
+      return { totalFuelFilled: 0, totalTransactions: 0, activeVehicles: 0 };
     }
   };
 
-  const getSeverityIcon = (severity) => {
-    switch (severity) {
-      case 'high': return <AlertTriangle className="w-4 h-4 text-red-500" />;
-      case 'medium': return <AlertTriangle className="w-4 h-4 text-yellow-500" />;
-      default: return <Shield className="w-4 h-4 text-green-500" />;
+  const fetchFuelStatsByCategory = async (dateRange) => {
+    try {
+      const response = await getFuelStatsByCategory(dateRange.fromDate, dateRange.toDate);
+      return response
+        .filter(item => item.vehicleCategory && item.vehicleCategory.trim() !== '')
+        .map(item => ({
+          type: item.vehicleCategory,
+          totalFuel: parseInt(item.totalFuelFilled || 0, 10),
+          transactions: parseInt(item.totalTransactions || 0, 10),
+          incidents: 0, // Future API
+          fdmsReading: 0, // Future API
+          sensorReading: parseInt(item.totalFuelFilled || 0, 10),
+          avgDifference: 0, // Future API
+          vehicles: []
+        }))
+        .sort((a, b) => (activeTab === 'filled'
+          ? b.totalFuel - a.totalFuel
+          : (b.sensorReading || 0) - (a.sensorReading || 0)));
+    } catch (error) {
+      console.error('Failed to fetch fuel stats by category:', error);
+      return [];
     }
   };
 
-  const toggleIncidentExpand = (id) => {
-    setExpandedIncident(expandedIncident === id ? null : id);
-  };
-
-  const handleSort = (field) => {
-    if (sortField === field) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
+  // Main data fetch function
+  const fetchAllData = async () => {
+    setIsLoading(true);
+    setDataError(null);
+    
+    try {
+      const dateRange = getDateRange();
+      
+      const [fdmsTotal, fuelIssued, categoryStats, vehicleData] = await Promise.all([
+        fetchFdmsStats(dateRange),
+        fetchFuelIssued(dateRange),
+        fetchFuelStatsByCategory(dateRange),
+        getFuelIssueVehicles(dateRange.fromDate, dateRange.toDate)
+      ]);
+      
+      const transformedVehicleData = transformVehicleData(vehicleData);
+      
+      const avgFuelPerTransaction = fuelIssued.totalTransactions
+        ? Math.round(fuelIssued.totalFuelFilled / fuelIssued.totalTransactions)
+        : 0;
+      const totalSensorFuel = fuelIssued.totalFuelFilled;
+      const totalDifference = Math.abs(fdmsTotal - totalSensorFuel);
+      
+      setData({
+        filled: {
+          totalFuelFilled: fuelIssued.totalFuelFilled,
+          totalTransactions: fuelIssued.totalTransactions,
+          activeVehicles: fuelIssued.activeVehicles,
+          avgFuelPerTransaction,
+          transactions: transformedVehicleData
+        },
+        incidents: {
+          totalIncidents: 0, // No incidents data available yet
+          resolved: 0,
+          pending: 0,
+          avgDiscrepancy: 0,
+          incidents: [] // Will be populated when FDMS data is available
+        },
+        comparison: {
+          totalFdmsFuel: fdmsTotal,
+          totalSensorFuel: totalSensorFuel,
+          totalDifference: totalDifference,
+          comparisonData: transformedVehicleData
+        },
+        analytics: {
+          fuelByVehicleType: categoryStats
+        }
+      });
+      
+      setLastUpdated(new Date());
+      
+    } catch (err) {
+      console.error('Error fetching data:', err);
+      setDataError('Failed to fetch data. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
-    setCurrentPage(1); // Reset to first page when sorting
   };
 
+  // Date range handlers
   const handleDateRangeChange = (field, value) => {
     setCustomDateRange(prev => ({
       ...prev,
@@ -231,7 +309,7 @@ const FuelIssue = () => {
     if (customDateRange.from && customDateRange.to) {
       setIsDateFilterApplied(true);
       setShowCustomCalendar(false);
-      setCurrentPage(1); // Reset to first page when filtering
+      setCurrentPage(1);
     }
   };
 
@@ -239,9 +317,10 @@ const FuelIssue = () => {
     setCustomDateRange({ from: '', to: '' });
     setIsDateFilterApplied(false);
     setSelectedPeriod('7days');
-    setCurrentPage(1); // Reset to first page when clearing filter
+    setCurrentPage(1);
   };
 
+  // Filter and sort functions
   const filterByDateRange = (items) => {
     if (selectedPeriod === 'custom' && isDateFilterApplied && customDateRange.from && customDateRange.to) {
       const fromDate = new Date(customDateRange.from);
@@ -249,8 +328,13 @@ const FuelIssue = () => {
       toDate.setHours(23, 59, 59, 999);
       
       return items.filter(item => {
-        const itemDate = new Date(item.timestamp);
-        return itemDate >= fromDate && itemDate <= toDate;
+        if (item.timestamp === 'NA') return true; // Include items with NA timestamp
+        try {
+          const itemDate = new Date(item.timestamp);
+          return itemDate >= fromDate && itemDate <= toDate;
+        } catch (error) {
+          return true; // Include items with invalid timestamps
+        }
       });
     } else if (selectedPeriod !== 'custom') {
       const now = new Date();
@@ -258,8 +342,13 @@ const FuelIssue = () => {
       const cutoffDate = new Date(now.getTime() - (daysBack * 24 * 60 * 60 * 1000));
       
       return items.filter(item => {
-        const itemDate = new Date(item.timestamp);
-        return itemDate >= cutoffDate;
+        if (item.timestamp === 'NA') return true; // Include items with NA timestamp
+        try {
+          const itemDate = new Date(item.timestamp);
+          return itemDate >= cutoffDate;
+        } catch (error) {
+          return true; // Include items with invalid timestamps
+        }
       });
     }
     
@@ -283,6 +372,9 @@ const FuelIssue = () => {
       if (selectedVehicleCategory !== 'all') {
         items = items.filter(item => item.vehicleCategory === selectedVehicleCategory);
       }
+      if (selectedOwnership !== 'all') {
+        items = items.filter(item => item.ownership === selectedOwnership);
+      }
       if (searchQuery) {
         items = items.filter(item => 
           item.serialNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -298,6 +390,9 @@ const FuelIssue = () => {
         let bVal = b[sortField];
         
         if (sortField === 'timestamp') {
+          if (aVal === 'NA' && bVal === 'NA') return 0;
+          if (aVal === 'NA') return sortDirection === 'asc' ? 1 : -1;
+          if (bVal === 'NA') return sortDirection === 'asc' ? -1 : 1;
           aVal = new Date(aVal);
           bVal = new Date(bVal);
         }
@@ -316,19 +411,17 @@ const FuelIssue = () => {
     return items;
   };
 
-  // Pagination logic
-  const allFilteredItems = filteredAndSortedItems();
-  const totalPages = Math.ceil(allFilteredItems.length / recordsPerPage);
-  const startIndex = (currentPage - 1) * recordsPerPage;
-  const endIndex = startIndex + recordsPerPage;
-  const currentItems = allFilteredItems.slice(startIndex, endIndex);
-
-  // Reset page when filters change
-  useEffect(() => {
+  // Handler functions
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
     setCurrentPage(1);
-  }, [selectedSeverity, selectedVehicleType, selectedVehicleCategory, searchQuery, showAllIncidents, recordsPerPage]);
+  };
 
-  // Updated handleCardClick function
   const handleCardClick = (cardType) => {
     setTimeout(() => {
       const chartElement = document.getElementById('analytics-chart');
@@ -359,6 +452,28 @@ const FuelIssue = () => {
       setSelectedVehicleType(category);
     }
     setShowAllIncidents(false);
+  };
+
+  const toggleIncidentExpand = (id) => {
+    setExpandedIncident(expandedIncident === id ? null : id);
+  };
+
+  const handleViewAll = () => {
+    setShowAllIncidents(true);
+    setSelectedSeverity('all');
+    setSelectedVehicleType('all');
+    setSelectedVehicleCategory('all');
+    setSelectedOwnership('all');
+    setSearchQuery('');
+  };
+
+  const openGoogleMaps = (coordinates) => {
+    if (coordinates === 'NA' || !coordinates) {
+      alert('Location data not available');
+      return;
+    }
+    const [lat, lng] = coordinates.split(', ');
+    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
   };
 
   const handleCommentChange = (incidentId, comment) => {
@@ -404,32 +519,7 @@ const FuelIssue = () => {
     alert('Incident resolved successfully.');
   };
 
-  const handleViewAll = () => {
-    setShowAllIncidents(true);
-    setSelectedSeverity('all');
-    setSelectedVehicleType('all');
-    setSelectedVehicleCategory('all');
-    setSearchQuery('');
-  };
-
-  const openGoogleMaps = (coordinates) => {
-    const [lat, lng] = coordinates.split(', ');
-    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
-  };
-
-  const formatTimestamp = (timestamp) => {
-    const date = new Date(timestamp);
-    return date.toLocaleString('en-IN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true
-    });
-  };
-
-  // Enhanced export function
+  // Export functionality
   const exportData = () => {
     const recordsToExport = Math.min(allFilteredItems.length, recordsPerPage);
     
@@ -444,6 +534,7 @@ const FuelIssue = () => {
           'Serial Number': item.serialNumber,
           'Vehicle Number': item.vehicleNumber,
           'Vehicle Category': item.vehicleCategory,
+          'Ownership': item.ownership,
           'Issued Qty (L)': item.issuedQty,
           'Location': item.location,
           'Timestamp': formatTimestamp(item.timestamp),
@@ -456,6 +547,7 @@ const FuelIssue = () => {
           'Serial Number': item.serialNumber,
           'Vehicle Number': item.vehicleNumber,
           'Vehicle Category': item.vehicleCategory,
+          'Ownership': item.ownership,
           'FDMS Reading (L)': item.fdmsReading,
           'Sensor Reading (L)': item.sensorReading,
           'Percentage Diff (%)': item.percentDiff
@@ -465,6 +557,7 @@ const FuelIssue = () => {
           'Serial Number': item.serialNumber,
           'Vehicle Number': item.vehicleNumber,
           'Vehicle Category': item.vehicleCategory,
+          'Ownership': item.ownership,
           'Sensor Reading (L)': item.sensorReading,
           'Location': item.location,
           'Timestamp': formatTimestamp(item.timestamp),
@@ -475,13 +568,14 @@ const FuelIssue = () => {
 
     let filterInfo = '';
     if (selectedVehicleCategory !== 'all') filterInfo += `_${selectedVehicleCategory}`;
+    if (selectedOwnership !== 'all') filterInfo += `_${selectedOwnership}`;
     if (selectedSeverity !== 'all') filterInfo += `_${selectedSeverity}`;
     if (searchQuery) filterInfo += '_filtered';
 
     const filename = `fuel_${activeTab}_report${filterInfo}_${recordsToExport}records_${new Date().toISOString().split('T')[0]}`;
 
     if (exportFormat === 'csv') {
-      const headers = Object.keys(exportData[0]);
+      const headers = Object.keys(exportData);
       const csvContent = [
         headers.join(','),
         ...exportData.map(row => headers.map(header => `"${row[header]}"`).join(','))
@@ -531,58 +625,63 @@ const FuelIssue = () => {
     document.body.removeChild(link);
   };
 
-  // Enhanced Custom Tooltip for Professional Display
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload;
-      return (
-        <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl border-l-4 border-l-blue-500">
-          <p className="font-semibold text-gray-900 mb-3 text-base">{`Vehicle Type: ${label}`}</p>
-          {activeTab === 'filled' ? (
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-gray-600">Total Fuel:</span>
-                <span className="font-semibold text-blue-600">{data.totalFuel.toLocaleString()}L</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-gray-600">Transactions:</span>
-                <span className="font-semibold text-green-600">{data.transactions}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-gray-600">FDMS Reading:</span>
-                <span className="font-semibold text-blue-600">{data.fdmsReading.toLocaleString()}L</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-gray-600">Sensor Reading:</span>
-                <span className="font-semibold text-green-600">{data.sensorReading.toLocaleString()}L</span>
-              </div>
-              <div className="border-t pt-2 mt-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-gray-600">Avg Difference:</span>
-                  <span className="font-bold text-red-600">{data.avgDifference}L</span>
-                </div>
-                {activeTab === 'incidents' && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-600">Total Incidents:</span>
-                    <span className="font-semibold text-orange-600">{data.incidents}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-          <div className="mt-3 pt-3 border-t border-gray-200">
-            <p className="text-xs text-blue-600 font-medium">📊 Click to filter table by this vehicle type</p>
+  // Pagination logic
+  const allFilteredItems = filteredAndSortedItems();
+  const totalPages = Math.ceil(allFilteredItems.length / recordsPerPage);
+  const startIndex = (currentPage - 1) * recordsPerPage;
+  const endIndex = startIndex + recordsPerPage;
+  const currentItems = allFilteredItems.slice(startIndex, endIndex);
+
+  // Effects
+  useEffect(() => {
+    fetchAllData();
+  }, [selectedPeriod, isDateFilterApplied, customDateRange]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchAllData();
+    }, 30000); // Refresh every 30 seconds
+    return () => clearInterval(interval);
+  }, [selectedPeriod, isDateFilterApplied, customDateRange]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedSeverity, selectedVehicleType, selectedVehicleCategory, selectedOwnership, searchQuery, showAllIncidents, recordsPerPage]);
+
+  // Render loading
+  if (isLoading && data.filled.totalFuelFilled === 0) {
+    return (
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div className="flex items-center justify-center h-64">
+          <div className="text-center">
+            <div className="animate-spin w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full mx-auto mb-4"></div>
+            <p className="text-gray-600">Loading fuel dispensing data...</p>
           </div>
         </div>
-      );
-    }
-    return null;
-  };
+      </div>
+    );
+  }
 
-  const vehicleCategories = ['Loader', 'Tipper', 'Crane', 'Bulldozer', 'Grader', 'Excavator'];
+  const getDateRangeDisplay = () => {
+  let fromStr = '', toStr = '';
+  if (selectedPeriod === 'custom' && isDateFilterApplied && customDateRange.from && customDateRange.to) {
+    fromStr = customDateRange.from;
+    toStr = customDateRange.to;
+  } else {
+    const toDate = new Date();
+    let fromDate = new Date();
+    switch (selectedPeriod) {
+      case '7days': fromDate.setDate(toDate.getDate() - 7); break;
+      case '30days': fromDate.setDate(toDate.getDate() - 30); break;
+      case '90days': fromDate.setDate(toDate.getDate() - 90); break;
+      default: fromDate.setDate(toDate.getDate() - 7);
+    }
+    fromStr = fromDate.toISOString().slice(0, 10);
+    toStr = toDate.toISOString().slice(0, 10);
+  }
+  return `${fromStr} to ${toStr}`;
+};
+
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -595,13 +694,22 @@ const FuelIssue = () => {
               Real-time monitoring of fuel transactions and sensor data validation
               <span className="ml-2 inline-flex items-center">
                 <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-1"></div>
-                Live
+                Live • Last updated: {lastUpdated.toLocaleTimeString()}
               </span>
             </p>
           </div>
         </div>
         
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={fetchAllData}
+            disabled={isLoading}
+            className="flex items-center space-x-2 px-3 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white rounded-lg text-sm font-medium transition-colors"
+          >
+            <Activity className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          
           <div className="flex items-center space-x-2">
             <select 
               value={selectedPeriod}
@@ -630,6 +738,42 @@ const FuelIssue = () => {
               </button>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Error message */}
+      {dataError && (
+        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+          <div className="flex items-center space-x-2">
+            <AlertTriangle className="w-5 h-5 text-red-500" />
+            <span className="text-red-700">{dataError}</span>
+            <button 
+              onClick={fetchAllData}
+              className="ml-auto px-3 py-1 bg-red-500 hover:bg-red-600 text-white text-sm rounded transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Date Range Display */}
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center space-x-2">
+          <Calendar className="w-5 h-5 text-blue-500" />
+          <span className="text-sm text-gray-700">
+            <span className="font-medium">Date Range:</span>
+            &nbsp;
+            <span className="font-semibold text-blue-700">{getDateRangeDisplay()}</span>
+          </span>
+          {selectedPeriod === 'custom' && isDateFilterApplied && (
+            <span className="ml-2 px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-medium">Custom Range</span>
+          )}
+        </div>
+        <div className="text-xs text-gray-500">
+          {selectedPeriod === 'custom' ? 'Custom Period' : 
+          selectedPeriod === '7days' ? 'Last 7 Days' :
+          selectedPeriod === '30days' ? 'Last 30 Days' : 'Last 90 Days'}
         </div>
       </div>
 
@@ -682,7 +826,7 @@ const FuelIssue = () => {
         </div>
       )}
 
-      {/* Tabs - Now 3 tabs: Fuel Filled, Comparison, Incidents */}
+      {/* Tabs */}
       <div className="flex border-b border-gray-200 mb-6">
         <button
           className={`px-6 py-3 text-sm font-semibold ${activeTab === 'filled' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'} transition-all duration-200`}
@@ -728,7 +872,7 @@ const FuelIssue = () => {
         </button>
       </div>
 
-      {/* Summary Cards - 3 cards per tab */}
+      {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
         {activeTab === 'filled' ? (
           <>
@@ -771,7 +915,7 @@ const FuelIssue = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-orange-600 mb-2">Active Vehicles</p>
-                  <p className="text-3xl font-bold text-orange-900">{[...new Set(data.filled.transactions.map(t => t.vehicleNumber))].length}</p>
+                  <p className="text-3xl font-bold text-orange-900">{data.filled.activeVehicles}</p>
                   <p className="text-xs text-orange-600 mt-2">Unique vehicles served</p>
                 </div>
                 <div className="w-14 h-14 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -821,7 +965,11 @@ const FuelIssue = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-red-600 mb-2">Avg Difference %</p>
-                  <p className="text-3xl font-bold text-red-900">{((data.comparison.totalDifference / data.comparison.totalFdmsFuel) * 100).toFixed(1)}%</p>
+                  <p className="text-3xl font-bold text-red-900">
+                    {data.comparison.totalFdmsFuel !== 0
+                      ? ((data.comparison.totalDifference / data.comparison.totalFdmsFuel) * 100).toFixed(1)
+                      : 'N/A'}%
+                  </p>
                   <p className="text-xs text-red-600 mt-2">Overall variance percentage</p>
                 </div>
                 <div className="w-14 h-14 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -880,7 +1028,8 @@ const FuelIssue = () => {
         )}
       </div>
 
-      {/* Enhanced Analytics Section - Professional Bar Chart with Fixed Height */}
+
+      {/* Analytics Chart */}
       <div id="analytics-chart" className="mb-8">
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6">
@@ -888,11 +1037,12 @@ const FuelIssue = () => {
               <h3 className="text-lg font-semibold text-gray-900 mb-2">
                 {activeTab === 'filled' ? 'Fuel Distribution Analysis by Vehicle Type' : 
                  activeTab === 'comparison' ? 'FDMS vs Sensor Reading Comparison by Vehicle Type' :
-                 'FDMS vs Sensor Reading Discrepancies by Vehicle Type'}
+                 'Incidents Data Not Available'}
               </h3>
               <p className="text-sm text-gray-600">
                 {activeTab === 'filled' ? 'Total fuel dispensed across different vehicle categories' : 
-                 'Comparative analysis of tag-based and sensor readings showing discrepancies'}
+                 activeTab === 'comparison' ? 'Comparative analysis of tag-based and sensor readings (FDMS data pending)' :
+                 'Incident tracking requires FDMS integration for discrepancy analysis'}
               </p>
             </div>
             {(selectedVehicleType !== 'all' || selectedVehicleCategory !== 'all') && (
@@ -908,113 +1058,127 @@ const FuelIssue = () => {
             )}
           </div>
           
-          {/* Fixed height container for the chart */}
-          <div style={{ width: '100%', height: '450px' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart 
-                data={data.analytics.fuelByVehicleType} 
-                margin={{ top: 60, right: 30, left: 60, bottom: 100 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis 
-                  dataKey="type" 
-                  tick={{ fontSize: 12, fill: '#6b7280' }}
-                  angle={-45}
-                  textAnchor="end"
-                  height={90}
-                  interval={0}
-                  label={{ 
-                    value: 'Vehicle Category', 
-                    position: 'insideBottom', 
-                    offset: -15, 
-                    style: { 
-                      textAnchor: 'middle', 
-                      fill: '#374151', 
-                      fontSize: '14px', 
-                      fontWeight: 'bold' 
-                    } 
-                  }}
-                />
-                <YAxis 
-                  tick={{ fontSize: 12, fill: '#6b7280' }} 
-                  label={{ 
-                    value: activeTab === 'filled' ? 'Fuel (Liters)' : 'Fuel Reading (Liters)', 
-                    angle: -90, 
-                    position: 'insideLeft', 
-                    style: { 
-                      textAnchor: 'middle', 
-                      fill: '#374151', 
-                      fontSize: '14px', 
-                      fontWeight: 'bold' 
-                    } 
-                  }}
-                />
-                <Tooltip content={<CustomTooltip />} />
-                {activeTab !== 'filled' && (
-                  <Legend 
-                    verticalAlign="top" 
-                    height={36}
-                    iconType="rect"
-                    wrapperStyle={{ 
-                      paddingBottom: '20px',
-                      fontSize: '14px',
-                      fontWeight: '500'
-                    }}
-                  />
-                )}
-                
-                {activeTab === 'filled' ? (
-                  <Bar 
-                    dataKey="totalFuel" 
-                    fill="#3b82f6" 
-                    radius={[4, 4, 0, 0]}
-                    cursor="pointer"
-                    onClick={handleBarClick}
-                    name="Total Fuel (L)"
-                    isAnimationActive={false}
-                  />
-                ) : (
-                  <>
-                    <Bar 
-                      dataKey="fdmsReading" 
-                      fill="#3b82f6" 
-                      radius={[2, 2, 0, 0]}
-                      cursor="pointer"
-                      onClick={handleBarClick}
-                      name="FDMS Reading (L)"
-                      isAnimationActive={false}
-                    />
-                    <Bar 
-                      dataKey="sensorReading" 
-                      fill="#10b981" 
-                      radius={[2, 2, 0, 0]}
-                      cursor="pointer"
-                      onClick={handleBarClick}
-                      name="Sensor Reading (L)"
-                      isAnimationActive={false}
-                    />
-                  </>
-                )}
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          
-          <div className="mt-4 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-blue-200">
-            <div className="flex items-start space-x-3">
-              <div className="w-6 h-6 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span className="text-white text-xs font-bold">ℹ</span>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-blue-900 mb-1">Analytics Insights</p>
-                <p className="text-sm text-blue-800">
-                  {activeTab === 'filled' ? 
-                    'This chart shows total fuel dispensed by vehicle category in descending order. Click on any bar to filter the data table below by that specific vehicle type.' : 
-                    'Blue bars represent FDMS (tag-based) readings, green bars show sensor readings in descending order. Hover over bars to see detailed comparison data including average differences. Click to filter the table below.'
-                  }
+          {activeTab === 'incidents' ? (
+            <div className="h-64 flex items-center justify-center bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">
+              <div className="text-center">
+                <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">Incidents Data Not Available</h3>
+                <p className="text-sm text-gray-500 max-w-md">
+                  Incident tracking and analysis will be available once FDMS (tag-based) fuel data is integrated. 
+                  This will enable comparison between tag readings and sensor readings to identify discrepancies.
                 </p>
               </div>
             </div>
-          </div>
+          ) : (
+            <>
+              <div style={{ width: '100%', height: '450px' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart 
+                    data={data.analytics.fuelByVehicleType} 
+                    margin={{ top: 60, right: 30, left: 60, bottom: 100 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis 
+                      dataKey="type" 
+                      tick={{ fontSize: 12, fill: '#6b7280' }}
+                      angle={-45}
+                      textAnchor="end"
+                      height={90}
+                      interval={0}
+                      label={{ 
+                        value: 'Vehicle Category', 
+                        position: 'insideBottom', 
+                        offset: -15, 
+                        style: { 
+                          textAnchor: 'middle', 
+                          fill: '#374151', 
+                          fontSize: '14px', 
+                          fontWeight: 'bold' 
+                        } 
+                      }}
+                    />
+                    <YAxis 
+                      tick={{ fontSize: 12, fill: '#6b7280' }} 
+                      label={{ 
+                        value: activeTab === 'filled' ? 'Fuel (Liters)' : 'Fuel Reading (Liters)', 
+                        angle: -90, 
+                        position: 'insideLeft', 
+                        style: { 
+                          textAnchor: 'middle', 
+                          fill: '#374151', 
+                          fontSize: '14px', 
+                          fontWeight: 'bold' 
+                        } 
+                      }}
+                    />
+                    <Tooltip content={<CustomTooltip />} />
+                    {activeTab !== 'filled' && (
+                      <Legend 
+                        verticalAlign="top" 
+                        height={36}
+                        iconType="rect"
+                        wrapperStyle={{ 
+                          paddingBottom: '20px',
+                          fontSize: '14px',
+                          fontWeight: '500'
+                        }}
+                      />
+                    )}
+                    
+                    {activeTab === 'filled' ? (
+                      <Bar 
+                        dataKey="totalFuel" 
+                        fill="#3b82f6" 
+                        radius={[4, 4, 0, 0]}
+                        cursor="pointer"
+                        onClick={handleBarClick}
+                        name="Total Fuel (L)"
+                        isAnimationActive={false}
+                      />
+                    ) : (
+                      <>
+                        <Bar 
+                          dataKey="fdmsReading" 
+                          fill="#3b82f6" 
+                          radius={[2, 2, 0, 0]}
+                          cursor="pointer"
+                          onClick={handleBarClick}
+                          name="FDMS Reading (L) - Not Available"
+                          isAnimationActive={false}
+                        />
+                        <Bar 
+                          dataKey="sensorReading" 
+                          fill="#10b981" 
+                          radius={[2, 2, 0, 0]}
+                          cursor="pointer"
+                          onClick={handleBarClick}
+                          name="Sensor Reading (L)"
+                          isAnimationActive={false}
+                        />
+                      </>
+                    )}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              
+              <div className="mt-4 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg border border-blue-200">
+                <div className="flex items-start space-x-3">
+                  <div className="w-6 h-6 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-white text-xs font-bold">ℹ</span>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-blue-900 mb-1">Analytics Insights</p>
+                    <p className="text-sm text-blue-800">
+                      {activeTab === 'filled' ? 
+                        'This chart shows total fuel dispensed by vehicle category in descending order. Click on any bar to filter the data table below by that specific vehicle type.' : 
+                        'Blue bars represent FDMS (tag-based) readings (currently not available), green bars show sensor readings in descending order. Hover over bars to see detailed comparison data. Click to filter the table below.'
+                      }
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -1046,6 +1210,19 @@ const FuelIssue = () => {
               ))}
             </select>
           </div>
+
+          <div className="flex items-center space-x-2">
+            <span className="text-sm font-medium text-gray-700">Ownership:</span>
+            <select 
+              value={selectedOwnership}
+              onChange={(e) => setSelectedOwnership(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              <option value="all">All</option>
+              <option value="Own">Own</option>
+              <option value="Hired">Hired</option>
+            </select>
+          </div>
           
           {activeTab === 'incidents' && (
             <div className="flex items-center space-x-2">
@@ -1069,13 +1246,17 @@ const FuelIssue = () => {
             </div>
           )}
           
-          {(selectedVehicleType !== 'all' || selectedVehicleCategory !== 'all') && (
+          {(selectedVehicleType !== 'all' || selectedVehicleCategory !== 'all' || selectedOwnership !== 'all') && (
             <div className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
-              Filtered by: {selectedVehicleType !== 'all' ? selectedVehicleType : selectedVehicleCategory}
+              Filtered by: {[
+                selectedVehicleType !== 'all' ? selectedVehicleType : null,
+                selectedVehicleCategory !== 'all' ? selectedVehicleCategory : null,
+                selectedOwnership !== 'all' ? selectedOwnership : null
+              ].filter(Boolean).join(', ')}
             </div>
           )}
         </div>
-
+        
         <div className="flex items-center space-x-3">
           <button 
             onClick={handleViewAll}
@@ -1201,9 +1382,22 @@ const FuelIssue = () => {
       <div id="data-table" className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
         {currentItems.length === 0 ? (
           <div className="p-12 text-center">
-            <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
-            <p className="text-sm text-gray-500">No {activeTab} match your current filter criteria. Try adjusting your filters or clearing them to see more results.</p>
+            {activeTab === 'incidents' ? (
+              <>
+                <AlertTriangle className="w-12 h-12 text-yellow-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">Incidents Data Not Available</h3>
+                <p className="text-sm text-gray-500 mb-4">
+                  Incident tracking requires FDMS (tag-based) fuel data integration. 
+                  Once available, discrepancies between FDMS and sensor readings will be displayed here.
+                </p>
+              </>
+            ) : (
+              <>
+                <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
+                <p className="text-sm text-gray-500">No {activeTab} match your current filter criteria. Try adjusting your filters or clearing them to see more results.</p>
+              </>
+            )}
             <button 
               onClick={handleViewAll}
               className="mt-4 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
@@ -1243,6 +1437,15 @@ const FuelIssue = () => {
                       <ArrowUpDown className="w-3 h-3" />
                     </button>
                   </th>
+                  <th className="px-6 py-4 text-left">
+                    <button 
+                      onClick={() => handleSort('ownership')}
+                      className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                    >
+                      <span>Ownership</span>
+                      <ArrowUpDown className="w-3 h-3" />
+                    </button>
+                  </th>
                   {activeTab === 'filled' ? (
                     <>
                       <th className="px-6 py-4 text-left">
@@ -1276,13 +1479,7 @@ const FuelIssue = () => {
                   ) : activeTab === 'comparison' ? (
                     <>
                       <th className="px-6 py-4 text-left">
-                        <button 
-                          onClick={() => handleSort('fdmsReading')}
-                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                        >
-                          <span>FDMS Reading (L)</span>
-                          <ArrowUpDown className="w-3 h-3" />
-                        </button>
+                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">FDMS Reading (L)</span>
                       </th>
                       <th className="px-6 py-4 text-left">
                         <button 
@@ -1294,13 +1491,7 @@ const FuelIssue = () => {
                         </button>
                       </th>
                       <th className="px-6 py-4 text-left">
-                        <button 
-                          onClick={() => handleSort('percentDiff')}
-                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
-                        >
-                          <span>Difference (%)</span>
-                          <ArrowUpDown className="w-3 h-3" />
-                        </button>
+                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Difference (%)</span>
                       </th>
                     </>
                   ) : (
@@ -1365,6 +1556,15 @@ const FuelIssue = () => {
                       <td className="px-6 py-5 whitespace-nowrap">
                         <p className="text-sm font-semibold text-gray-900">{item.vehicleCategory}</p>
                       </td>
+                      <td className="px-6 py-5 whitespace-nowrap">
+                        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
+                          item.ownership === 'Hired' 
+                            ? 'bg-orange-100 text-orange-800' 
+                            : 'bg-blue-100 text-blue-800'
+                        }`}>
+                          {item.ownership}
+                        </span>
+                      </td>
                       {activeTab === 'filled' ? (
                         <>
                           <td className="px-6 py-5 whitespace-nowrap">
@@ -1373,14 +1573,18 @@ const FuelIssue = () => {
                             </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
-                            <button 
-                              onClick={() => openGoogleMaps(item.location)}
-                              className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 text-sm font-medium group"
-                            >
-                              <MapPin className="w-4 h-4 group-hover:animate-bounce" />
-                              <span>{item.location}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
+                            {item.location !== 'NA' ? (
+                              <button 
+                                onClick={() => openGoogleMaps(item.location)}
+                                className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 text-sm font-medium group"
+                              >
+                                <MapPin className="w-4 h-4 group-hover:animate-bounce" />
+                                <span>{item.location}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                            ) : (
+                              <span className="text-sm text-gray-500">NA</span>
+                            )}
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
                             <div className="flex items-center space-x-2 text-sm text-gray-900">
@@ -1392,8 +1596,8 @@ const FuelIssue = () => {
                       ) : activeTab === 'comparison' ? (
                         <>
                           <td className="px-6 py-5 whitespace-nowrap">
-                            <div className="bg-blue-50 rounded-lg p-3 border border-blue-100">
-                              <p className="text-sm font-bold text-blue-700">{item.fdmsReading}L</p>
+                            <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
+                              <p className="text-sm font-bold text-gray-500">NA</p>
                             </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
@@ -1402,16 +1606,8 @@ const FuelIssue = () => {
                             </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
-                            <div className={`rounded-lg p-3 border ${
-                              item.percentDiff > 15 ? 'bg-red-50 border-red-100' : 
-                              item.percentDiff > 10 ? 'bg-yellow-50 border-yellow-100' : 
-                              'bg-green-50 border-green-100'
-                            }`}>
-                              <p className={`text-sm font-bold ${
-                                item.percentDiff > 15 ? 'text-red-700' : 
-                                item.percentDiff > 10 ? 'text-yellow-700' : 
-                                'text-green-700'
-                              }`}>{item.percentDiff}%</p>
+                            <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
+                              <p className="text-sm font-bold text-gray-500">NA</p>
                             </div>
                           </td>
                         </>
@@ -1423,14 +1619,18 @@ const FuelIssue = () => {
                             </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
-                            <button 
-                              onClick={() => openGoogleMaps(item.location)}
-                              className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 text-sm font-medium group"
-                            >
-                              <MapPin className="w-4 h-4 group-hover:animate-bounce" />
-                              <span>{item.location}</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
+                            {item.location !== 'NA' ? (
+                              <button 
+                                onClick={() => openGoogleMaps(item.location)}
+                                className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 text-sm font-medium group"
+                              >
+                                <MapPin className="w-4 h-4 group-hover:animate-bounce" />
+                                <span>{item.location}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                            ) : (
+                              <span className="text-sm text-gray-500">NA</span>
+                            )}
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
                             <div className="flex items-center space-x-2 text-sm text-gray-900">
@@ -1442,31 +1642,18 @@ const FuelIssue = () => {
                       )}
                       {activeTab !== 'comparison' && (
                         <td className="px-6 py-5 whitespace-nowrap text-right">
-                          {activeTab === 'incidents' && item.status === 'pending_review' ? (
-                            <button
-                              onClick={() => toggleIncidentExpand(item.id)}
-                              className="px-3 py-1 bg-orange-500 hover:bg-orange-600 text-white text-xs font-medium rounded-lg transition-colors"
-                            >
-                              Resolve
-                            </button>
-                          ) : activeTab === 'incidents' && item.status === 'resolved' ? (
-                            <span className="px-3 py-1 bg-green-100 text-green-800 text-xs font-medium rounded-lg">
-                              Resolved
-                            </span>
-                          ) : (
-                            <button 
-                              onClick={() => toggleIncidentExpand(item.id)}
-                              className="text-gray-500 hover:text-gray-700 transition-colors"
-                            >
-                              {expandedIncident === item.id ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-                            </button>
-                          )}
+                          <button 
+                            onClick={() => toggleIncidentExpand(item.id)}
+                            className="text-gray-500 hover:text-gray-700 transition-colors"
+                          >
+                            {expandedIncident === item.id ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                          </button>
                         </td>
                       )}
                     </tr>
                     {expandedIncident === item.id && activeTab !== 'comparison' && (
                       <tr className="bg-gray-50">
-                        <td colSpan={activeTab === 'filled' ? "7" : "7"} className="px-6 py-6">
+                        <td colSpan={activeTab === 'filled' ? "8" : "8"} className="px-6 py-6">
                           <div className="space-y-6">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                               <div>
@@ -1494,67 +1681,37 @@ const FuelIssue = () => {
                                           {item.status}
                                         </span>
                                       </div>
-                                    </>
-                                  ) : (
-                                    <>
                                       <div className="flex">
-                                        <span className="text-sm font-medium text-gray-600 w-32">Alert Type:</span>
-                                        <span className="text-sm text-gray-800">{item.alertType}</span>
-                                      </div>
-                                      <div className="flex">
-                                        <span className="text-sm font-medium text-gray-600 w-32">FDMS Reading:</span>
-                                        <span className="text-sm text-gray-800">{item.fdmsReading}L</span>
-                                      </div>
-                                      <div className="flex">
-                                        <span className="text-sm font-medium text-gray-600 w-32">Difference:</span>
-                                        <span className="text-sm text-gray-800">{item.difference}L ({item.percentDiff}%)</span>
-                                      </div>
-                                      <div className="flex">
-                                        <span className="text-sm font-medium text-gray-600 w-32">Severity:</span>
-                                        <span className={`text-sm font-semibold capitalize ${getSeverityColor(item.severity).split(' ')[0]}`}>
-                                          {item.severity}
+                                        <span className="text-sm font-medium text-gray-600 w-32">Ownership:</span>
+                                        <span className={`text-sm font-semibold ${
+                                          item.ownership === 'Hired' ? 'text-orange-600' : 'text-blue-600'
+                                        }`}>
+                                          {item.ownership}
                                         </span>
                                       </div>
                                     </>
+                                  ) : (
+                                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                                      <p className="text-sm text-yellow-800">
+                                        Incident details will be available when FDMS data integration is complete.
+                                      </p>
+                                    </div>
                                   )}
                                 </div>
                               </div>
                               <div>
-                                {activeTab === 'incidents' && (
-                                  <>
-                                    <h4 className="text-sm font-bold text-gray-800 mb-4">Status & Actions</h4>
+                                {activeTab === 'filled' && (
+                                  <div>
+                                    <h4 className="text-sm font-bold text-gray-800 mb-4">Additional Information</h4>
                                     <div className="space-y-3">
-                                      {item.status === 'resolved' ? (
-                                        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                                          <div className="flex items-start">
-                                            <span className="text-sm font-medium text-green-600 w-24">Resolution:</span>
-                                            <span className="text-sm text-green-800 font-medium">{item.comments}</span>
-                                          </div>
-                                        </div>
-                                      ) : (
-                                        <div className="space-y-4">
-                                          <div>
-                                            <label className="text-sm font-medium text-gray-600 block mb-2">Resolution Comments:</label>
-                                            <textarea
-                                              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-                                              rows="3"
-                                              placeholder="Enter resolution details (e.g., sensor calibration issue, road conditions, etc.)"
-                                              value={commentTexts[item.id] || ''}
-                                              onChange={(e) => handleCommentChange(item.id, e.target.value)}
-                                            />
-                                            <p className="text-xs text-gray-500 mt-1">Explain the cause of discrepancy and action taken.</p>
-                                          </div>
-                                          <button
-                                            onClick={() => handleIncidentResolve(item.id)}
-                                            className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-all duration-200 flex items-center space-x-2 shadow-md hover:shadow-lg"
-                                          >
-                                            <Check className="w-4 h-4" />
-                                            <span>Resolve Incident</span>
-                                          </button>
-                                        </div>
-                                      )}
+                                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                        <p className="text-sm text-blue-800">
+                                          Real-time fuel dispensing data from sensor readings. 
+                                          FDMS integration pending for comprehensive analysis.
+                                        </p>
+                                      </div>
                                     </div>
-                                  </>
+                                  </div>
                                 )}
                               </div>
                             </div>

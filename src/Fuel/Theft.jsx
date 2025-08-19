@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, AlertTriangle, MapPin, Clock, TrendingUp, Download, Eye, Filter, ChevronDown, ChevronUp, Check, X, FileText, Search, ExternalLink, ArrowUpDown, Calendar, DollarSign } from 'lucide-react';
+import { Shield, AlertTriangle, MapPin, Clock, TrendingUp, Download, Eye, Filter, ChevronDown, ChevronUp, Check, X, FileText, Search, ExternalLink, ArrowUpDown, Calendar, DollarSign, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { getFuelTheft, getFuelTheftByVehicleType, exportFuelTheftData } from '../Api/FuelApi';
 
 
 
 const Theft = () => {
-  const [activeTab, setActiveTab] = useState('incidents'); // Start with incidents tab
+  const [activeTab, setActiveTab] = useState('incidents');
   const [selectedPeriod, setSelectedPeriod] = useState('7days');
   const [selectedSeverity, setSelectedSeverity] = useState('all');
   const [expandedIncident, setExpandedIncident] = useState(null);
@@ -24,45 +24,26 @@ const Theft = () => {
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
   const [ownedOrHired, setOwnedOrHired] = useState('Both');
 
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [recordsPerPage, setRecordsPerPage] = useState(10);
+
   // Fuel cost input state
-  const [fuelCostPerLiter, setFuelCostPerLiter] = useState(90); // Default ₹90 per liter
+  const [fuelCostPerLiter, setFuelCostPerLiter] = useState(90);
 
   // Backend data states
-  const [backendTheftData, setBackendTheftData] = useState([]); // Raw backend data
-  const [alertsData, setAlertsData] = useState([]); // Theft alerts (pending review)
-  const [confirmedData, setConfirmedData] = useState([]); // Confirmed thefts
+  const [backendTheftData, setBackendTheftData] = useState([]);
+  const [alertsData, setAlertsData] = useState([]);
+  const [confirmedData, setConfirmedData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  
+  // Date range display
+  const [currentDateRange, setCurrentDateRange] = useState({ from: '', to: '' });
   
   // Comment and action states
   const [commentTexts, setCommentTexts] = useState({});
   const [actionTexts, setActionTexts] = useState({});
-
-  // Debug authentication on component mount
-  useEffect(() => {
-    const checkAuth = () => {
-      const token = localStorage.getItem('accessToken');
-      const userName = localStorage.getItem('userName');
-      
-      console.log('🔍 Auth Debug:');
-      console.log('Token exists:', !!token);
-      console.log('Username:', userName);
-      
-      if (token) {
-        try {
-          const payload = JSON.parse(atob(token.split('.')[1]));
-          console.log('Token payload:', payload);
-          console.log('Token expires:', new Date(payload.exp * 1000));
-          console.log('Current time:', new Date());
-          console.log('Token valid:', payload.exp > Date.now() / 1000);
-        } catch (e) {
-          console.error('Invalid token format');
-        }
-      }
-    };
-    
-    checkAuth();
-  }, []);
 
   // Calculate date range based on selected period
   const getDateRange = () => {
@@ -76,9 +57,16 @@ const Theft = () => {
       const daysBack = selectedPeriod === '7days' ? 7 : selectedPeriod === '30days' ? 30 : 90;
       const fromDate = new Date(now.getTime() - (daysBack * 24 * 60 * 60 * 1000));
       
+      const formatDate = (date) => {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+      
       return {
-        fromDate: fromDate.toISOString().split('T')[0],
-        toDate: now.toISOString().split('T')[0]
+        fromDate: formatDate(fromDate),
+        toDate: formatDate(now)
       };
     }
   };
@@ -91,15 +79,28 @@ const Theft = () => {
     try {
       const { fromDate, toDate } = getDateRange();
       
-      // Only fetch backend data - chart will be generated from confirmed thefts only
-      const theftResponse = await getFuelTheft(fromDate, toDate, ownedOrHired);
+      // Update current date range for display
+      setCurrentDateRange({ from: fromDate, to: toDate });
+      
+      console.log('Fetching theft data for:', { 
+        fromDate, 
+        toDate,
+        ownedOrHired
+      });
 
-      // Store raw backend data
-      setBackendTheftData(theftResponse || []);
+      const theftResponse = await getFuelTheft(fromDate, toDate, ownedOrHired);
+      
+      console.log('Theft response:', theftResponse);
+      
+      // Clear existing data and set new data to prevent duplicates
+      setBackendTheftData(Array.isArray(theftResponse) ? theftResponse : []);
+      setAlertsData([]); // Clear alerts to prevent duplicates
       
     } catch (error) {
-      setError(error.message || 'Failed to fetch fuel theft data');
-      console.error('Error fetching theft data:', error);
+      console.error('Detailed error fetching theft data:', error);
+      setError(error.message || 'Failed to fetch fuel theft data. Please check the dates and try again.');
+      setBackendTheftData([]);
+      setAlertsData([]);
     } finally {
       setLoading(false);
     }
@@ -110,51 +111,34 @@ const Theft = () => {
     fetchTheftData();
   }, [selectedPeriod, isDateFilterApplied, ownedOrHired]);
 
-  // Real-time data refresh every 30 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!loading) {
-        fetchTheftData();
-      }
-    }, 30000);
-
-    return () => clearInterval(interval);
-  }, [loading, selectedPeriod, isDateFilterApplied, ownedOrHired]);
-
-  // Initialize alerts data from backend (all backend data goes to alerts first)
+  // Initialize alerts data from backend - FIXED to prevent duplicates
   useEffect(() => {
     if (backendTheftData.length > 0) {
       const newAlerts = backendTheftData.map((item, index) => ({
-        id: item.sno || index + 1,
+        id: `alert-${item.sno || index + 1}-${Date.now()}`, // Unique ID with timestamp
         serialNumber: `AL${String(item.sno || index + 1).padStart(3, '0')}`,
         vehicleNumber: item.vehicleName || 'N/A',
         vehicleCategory: item.vehicleCategory || 'N/A',
         vehicleType: item.vehicleType || 'N/A',
         fuelTheft: parseInt(item.fuelStolen) || 0,
         fuelType: item.fuelType || 'N/A',
-        theftDate: item.theftDate || 'N/A',
-        status: 'pending_review', // All start as pending review
+        theftDate: item.theftDate === 'NA' ? 'NA' : item.theftDate, // Keep NA as is
+        status: 'pending_review',
         severity: 'medium',
-        timestamp: item.theftDate && item.theftDate !== 'NA' ? new Date(item.theftDate).toISOString() : new Date().toISOString(),
-        location: 'N/A',
-        estimatedValue: (parseInt(item.fuelStolen) || 0) * fuelCostPerLiter, // Use dynamic fuel cost
+        timestamp: item.theftDate === 'NA' ? 'NA' : item.theftDate, // Keep NA as is
+        location: item.location === null ? 'N/A' : item.location,
+        estimatedValue: (parseInt(item.fuelStolen) || 0) * fuelCostPerLiter,
         alertTriggered: 'Fuel theft detected by system',
         evidence: ['fuel_sensor_data'],
         comments: '',
         isProcessed: false,
         reviewedBy: '',
         reviewDate: '',
-        originalBackendData: item // Store original data for reference
+        originalBackendData: item
       }));
       
-      // Only add new alerts that don't already exist
-      setAlertsData(prev => {
-        const existingIds = prev.map(alert => alert.originalBackendData?.sno || alert.id);
-        const filteredNewAlerts = newAlerts.filter(alert => 
-          !existingIds.includes(alert.originalBackendData?.sno || alert.id)
-        );
-        return [...prev, ...filteredNewAlerts];
-      });
+      // Replace alerts data completely instead of merging
+      setAlertsData(newAlerts);
     }
   }, [backendTheftData, fuelCostPerLiter]);
 
@@ -171,10 +155,26 @@ const Theft = () => {
     })));
   }, [fuelCostPerLiter]);
 
-  // Generate chart data ONLY from confirmed thefts (not raw backend data)
+  // Reset page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    selectedSeverity,
+    selectedVehicleType,
+    selectedVehicleCategory,
+    searchQuery,
+    showAllIncidents,
+    recordsPerPage,
+    activeTab,
+    selectedPeriod,
+    isDateFilterApplied,
+    ownedOrHired,
+  ]);
+
+  // Generate chart data ONLY from confirmed thefts
   const generateChartData = () => {
     if (confirmedData.length === 0) {
-      return []; // No chart data if no confirmed thefts
+      return [];
     }
 
     const vehicleTypeGroups = {};
@@ -233,27 +233,22 @@ const Theft = () => {
       return;
     }
     
-    // Create confirmed theft record with updated estimated value
     const confirmedTheft = {
       ...alert,
-      id: Date.now(), // New ID for confirmed theft
+      id: `theft-${Date.now()}`, // New unique ID for confirmed theft
       serialNumber: `TH${String(confirmedData.length + 1).padStart(3, '0')}`,
       status: 'action_pending',
       comments: comment,
       isProcessed: true,
       reviewedBy: localStorage.getItem('userName') || 'Admin',
       reviewDate: new Date().toISOString(),
-      estimatedValue: alert.fuelTheft * fuelCostPerLiter, // Recalculate with current fuel cost
+      estimatedValue: alert.fuelTheft * fuelCostPerLiter,
       actionTaken: ''
     };
     
-    // Add to confirmed thefts
     setConfirmedData(prev => [...prev, confirmedTheft]);
-    
-    // Remove from alerts
     setAlertsData(prev => prev.filter(a => a.id !== alertId));
     
-    // Clear comment
     setCommentTexts(prev => ({
       ...prev,
       [alertId]: ''
@@ -278,7 +273,6 @@ const Theft = () => {
       return;
     }
     
-    // Update alert status to closed
     setAlertsData(prev => prev.map(a => 
       a.id === alertId 
         ? { 
@@ -292,7 +286,6 @@ const Theft = () => {
         : a
     ));
     
-    // Clear comment
     setCommentTexts(prev => ({
       ...prev,
       [alertId]: ''
@@ -302,7 +295,7 @@ const Theft = () => {
     alert(`Alert ${alert.serialNumber} has been marked as false alert.`);
   };
 
-  // Handle resolving confirmed theft (final action)
+  // Handle resolving confirmed theft
   const handleResolveTheft = (theftId) => {
     const actionTaken = actionTexts[theftId] || '';
     
@@ -344,47 +337,17 @@ const Theft = () => {
     const totalLossValue = confirmedData.reduce((sum, theft) => sum + theft.estimatedValue, 0);
 
     return {
-      // Alerts tab stats
       totalAlerts,
       pendingReview,
       falseAlerts,
       confirmedFromAlerts: totalConfirmed,
-      
-      // Confirmed theft tab stats
       totalConfirmed,
       resolved,
       actionPending,
       totalLossLiters,
       totalLossValue,
-      
-      // Combined data for filtering
       allIncidents: [...alertsData, ...confirmedData]
     };
-  };
-
-  // Filter incidents by date range
-  const filterByDateRange = (incidents) => {
-    if (selectedPeriod === 'custom' && isDateFilterApplied && customDateRange.from && customDateRange.to) {
-      const fromDate = new Date(customDateRange.from);
-      const toDate = new Date(customDateRange.to);
-      toDate.setHours(23, 59, 59, 999);
-      
-      return incidents.filter(incident => {
-        const incidentDate = new Date(incident.timestamp);
-        return incidentDate >= fromDate && incidentDate <= toDate;
-      });
-    } else if (selectedPeriod !== 'custom') {
-      const now = new Date();
-      const daysBack = selectedPeriod === '7days' ? 7 : selectedPeriod === '30days' ? 30 : 90;
-      const cutoffDate = new Date(now.getTime() - (daysBack * 24 * 60 * 60 * 1000));
-      
-      return incidents.filter(incident => {
-        const incidentDate = new Date(incident.timestamp);
-        return incidentDate >= cutoffDate;
-      });
-    }
-    
-    return incidents;
   };
 
   // Get current incidents based on active tab and filters
@@ -393,9 +356,7 @@ const Theft = () => {
     
     let incidents = activeTab === 'incidents' ? alertsData : confirmedData;
     
-    incidents = filterByDateRange(incidents);
-    
-    // Apply filters
+    // Apply UI filters only (not date range - that's handled by API)
     if (!showAllIncidents) {
       if (selectedSeverity !== 'all') {
         incidents = incidents.filter(incident => incident.severity === selectedSeverity);
@@ -444,6 +405,13 @@ const Theft = () => {
     return incidents;
   };
 
+  // Pagination logic
+  const allFilteredIncidents = getCurrentIncidents();
+  const totalPages = Math.ceil(allFilteredIncidents.length / recordsPerPage);
+  const startIndex = (currentPage - 1) * recordsPerPage;
+  const endIndex = startIndex + recordsPerPage;
+  const pageIncidents = allFilteredIncidents.slice(startIndex, endIndex);
+
   // Handle export functionality
   const handleExport = async () => {
     try {
@@ -456,7 +424,6 @@ const Theft = () => {
         selectedVehicleCategory === 'all' ? 'Both' : selectedVehicleCategory
       );
       
-      // Create download link
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -578,16 +545,18 @@ const Theft = () => {
     setShowAllIncidents(false);
   };
 
-  const formatTimestamp = (timestamp) => {
-    const date = new Date(timestamp);
-    return date.toLocaleString('en-IN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true
-    });
+  const formatDate = (dateStr) => {
+    if (!dateStr || dateStr === 'NA') return 'NA';
+    try {
+      const date = new Date(dateStr);
+      return date.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
+    } catch (error) {
+      return dateStr;
+    }
   };
 
   const CustomTooltip = ({ active, payload, label }) => {
@@ -609,9 +578,8 @@ const Theft = () => {
   };
 
   const summaryStats = calculateSummaryStats();
-  const currentIncidents = getCurrentIncidents();
   const vehicleCategories = [...new Set(backendTheftData.map(item => item.vehicleCategory).filter(Boolean))];
-  const chartData = generateChartData(); // Generate chart data only from confirmed thefts
+  const chartData = generateChartData();
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -622,10 +590,6 @@ const Theft = () => {
             <h2 className="text-xl font-semibold text-gray-900">Vehicle Fuel Theft Monitoring</h2>
             <div className="text-sm text-gray-500 flex items-center">
               <span>Real-time monitoring system for fleet vehicles</span>
-              <span className="ml-2 inline-flex items-center">
-                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-1 inline-block"></span>
-                <span>Live</span>
-              </span>
             </div>
           </div>
         </div>
@@ -685,6 +649,22 @@ const Theft = () => {
           </div>
         </div>
       </div>
+
+      {/* Date Range Display */}
+      {currentDateRange.from && currentDateRange.to && (
+        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <div className="flex items-center space-x-2">
+            <Calendar className="w-4 h-4 text-blue-600" />
+            <span className="text-sm font-medium text-blue-700">Data Range:</span>
+            <span className="text-sm font-bold text-blue-900">
+              {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
+            </span>
+            <span className="text-xs text-blue-600">
+              ({selectedPeriod === 'custom' ? 'Custom Range' : selectedPeriod.replace('days', ' days')})
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Custom Date Range Picker */}
       {showCustomCalendar && selectedPeriod === 'custom' && (
@@ -913,7 +893,7 @@ const Theft = () => {
             )}
           </div>
 
-          {/* Analytics Chart - Only show for Confirmed Theft tab and only if there are confirmed thefts */}
+          {/* Analytics Chart */}
           {activeTab === 'theft' && (
             <div id="analytics-chart" className="mb-8">
               <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
@@ -1054,24 +1034,94 @@ const Theft = () => {
               
               <button 
                 onClick={handleExport}
-                disabled={loading || currentIncidents.length === 0}
+                disabled={loading || allFilteredIncidents.length === 0}
                 className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
               >
                 <Download className="w-4 h-4" />
-                <span>Export ({Math.min(currentIncidents.length, 100)})</span>
+                <span>Export ({Math.min(allFilteredIncidents.length, 100)})</span>
               </button>
             </div>
           </div>
 
+          {/* Pagination Controls */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 space-y-4 sm:space-y-0">
+            <div className="flex items-center space-x-2">
+              <span className="text-sm text-gray-700">Records per page:</span>
+              <select
+                value={recordsPerPage}
+                onChange={(e) => setRecordsPerPage(Number(e.target.value))}
+                className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+            
+            {totalPages > 1 && (
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Previous</span>
+                </button>
+                
+                <div className="flex items-center space-x-1">
+                  {[...Array(totalPages)].map((_, index) => {
+                    const page = index + 1;
+                    if (
+                      page === 1 ||
+                      page === totalPages ||
+                      (page >= currentPage - 1 && page <= currentPage + 1)
+                    ) {
+                      return (
+                        <button
+                          key={page}
+                          onClick={() => setCurrentPage(page)}
+                          className={`px-3 py-1 text-sm rounded ${
+                            currentPage === page
+                              ? 'bg-red-500 text-white'
+                              : 'border border-gray-300 hover:bg-gray-50'
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      );
+                    } else if (
+                      page === currentPage - 2 ||
+                      page === currentPage + 2
+                    ) {
+                      return <span key={page} className="px-2 text-sm text-gray-500">...</span>;
+                    }
+                    return null;
+                  })}
+                </div>
+                
+                <button
+                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                  disabled={currentPage === totalPages}
+                  className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Incidents Table */}
           <div id="incidents-table" className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-            {currentIncidents.length === 0 ? (
+            {pageIncidents.length === 0 ? (
               <div className="p-12 text-center">
                 <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
                 <p className="text-sm text-gray-500">
                   {activeTab === 'incidents' 
-                    ? 'No theft alerts found. All backend fuel loss data will appear here first for review.'
+                    ? 'No theft alerts found for the selected date range. Try adjusting your date filters.'
                     : 'No confirmed theft cases found. Cases will appear here after being reviewed and confirmed from alerts.'
                   }
                 </p>
@@ -1127,13 +1177,16 @@ const Theft = () => {
                         <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Detection Date</span>
                       </th>
                       <th className="px-6 py-4 text-left">
+                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Location</span>
+                      </th>
+                      <th className="px-6 py-4 text-left">
                         <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Status</span>
                       </th>
                       <th className="px-6 py-4 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-100">
-                    {currentIncidents.map((incident, index) => (
+                    {pageIncidents.map((incident, index) => (
                       <React.Fragment key={`${incident.id}-${activeTab}`}>
                         <tr className="hover:bg-gradient-to-r hover:from-gray-50 hover:to-gray-25 transition-all duration-200">
                           <td className="px-6 py-5 whitespace-nowrap">
@@ -1169,6 +1222,12 @@ const Theft = () => {
                             <p className="text-sm font-semibold text-gray-900">{incident.theftDate}</p>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
+                            <div className="flex items-center space-x-1">
+                              <MapPin className="w-4 h-4 text-gray-400" />
+                              <p className="text-sm font-semibold text-gray-900">{incident.location}</p>
+                            </div>
+                          </td>
+                          <td className="px-6 py-5 whitespace-nowrap">
                             <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold capitalize shadow-sm ${getStatusColor(incident.status)}`}>
                               {incident.status.replace('_', ' ')}
                             </span>
@@ -1184,7 +1243,7 @@ const Theft = () => {
                         </tr>
                         {expandedIncident === incident.id && (
                           <tr className="bg-gray-50">
-                            <td colSpan="9" className="px-6 py-6">
+                            <td colSpan="10" className="px-6 py-6">
                               <div className="space-y-4">
                                 <h4 className="text-sm font-bold text-gray-800 mb-4">
                                   {activeTab === 'incidents' ? 'Alert Review & Action' : 'Theft Case Management'}
@@ -1201,6 +1260,10 @@ const Theft = () => {
                                       <span className="text-sm text-gray-800">{incident.evidence.join(', ')}</span>
                                     </div>
                                     <div className="flex">
+                                      <span className="text-sm font-medium text-gray-600 w-32">Location:</span>
+                                      <span className="text-sm text-gray-800">{incident.location}</span>
+                                    </div>
+                                    <div className="flex">
                                       <span className="text-sm font-medium text-gray-600 w-32">Estimated Value:</span>
                                       <span className="text-sm text-gray-800">₹{incident.estimatedValue.toLocaleString()} (@ ₹{fuelCostPerLiter}/L)</span>
                                     </div>
@@ -1214,7 +1277,6 @@ const Theft = () => {
                                   
                                   <div className="space-y-2">
                                     {activeTab === 'incidents' ? (
-                                      // Theft Alerts Tab - Review Actions
                                       <div className="space-y-4">
                                         <div>
                                           <label className="text-sm font-medium text-gray-600 block mb-2">
@@ -1264,7 +1326,6 @@ const Theft = () => {
                                         )}
                                       </div>
                                     ) : (
-                                      // Confirmed Theft Tab - Resolution Actions
                                       <div className="space-y-4">
                                         <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                                           <div className="flex">
@@ -1320,21 +1381,30 @@ const Theft = () => {
             )}
           </div>
 
+          {/* Pagination Info */}
+          {totalPages > 1 && (
+            <div className="mt-4 flex items-center justify-between">
+              <p className="text-sm text-gray-700">
+                Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
+                <span className="font-medium">{Math.min(endIndex, allFilteredIncidents.length)}</span> of{' '}
+                <span className="font-medium">{allFilteredIncidents.length}</span> results
+              </p>
+              <p className="text-sm text-gray-500">
+                Page {currentPage} of {totalPages}
+              </p>
+            </div>
+          )}
+
           {/* Footer */}
           <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">
             <p className="text-xs text-gray-500">
-              Showing <span className="font-semibold">{currentIncidents.length}</span> of <span className="font-semibold">{activeTab === 'incidents' ? alertsData.length : confirmedData.length}</span> {activeTab === 'incidents' ? 'theft alerts' : 'confirmed theft cases'}
+              Showing <span className="font-semibold">{pageIncidents.length}</span> of <span className="font-semibold">{activeTab === 'incidents' ? alertsData.length : confirmedData.length}</span> {activeTab === 'incidents' ? 'theft alerts' : 'confirmed theft cases'}
               {showAllIncidents && <span className="ml-2 text-blue-600 font-medium">(All items displayed)</span>}
               • Last updated: {new Date().toLocaleString()}
               • Fuel cost: ₹{fuelCostPerLiter}/L
             </p>
             <div className="flex items-center space-x-4 text-xs text-gray-500">
-              <div className="flex items-center space-x-1">
-                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse inline-block"></span>
-                <span>Real-time monitoring active</span>
-              </div>
-              <span>•</span>
-              <span>Manual Review Workflow</span>
+              <span>Production Ready Dashboard v2.0</span>
             </div>
           </div>
         </>
