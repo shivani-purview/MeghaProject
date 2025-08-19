@@ -1,7 +1,12 @@
 // src/services/apiService.js
-//const API_BASE_URL = 'http://3.109.216.230:8080/api';
-const API_BASE_URL = 'https://api-analytics.castlematic.com/api';
-const CLIENT_ID = 'MEIL-5345';
+
+// In dev: set VITE_API_BASE_URL=/api (works with Vite proxy)
+// In prod: set VITE_API_BASE_URL=https://api-analytics.castlematic.com/api
+const API_BASE_URL =
+  import.meta.env?.VITE_API_BASE_URL ||
+  (import.meta.env?.MODE === 'development' ? '/api' : 'https://api-analytics.castlematic.com/api');
+
+const CLIENT_ID = import.meta.env?.VITE_CLIENT_ID || 'MEIL-5345';
 
 class ApiService {
   constructor() {
@@ -12,24 +17,60 @@ class ApiService {
     };
   }
 
+  getToken() {
+    return localStorage.getItem('accessToken');
+  }
+
+  clearAuthData() {
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('userName');
+    localStorage.removeItem('userId');
+    localStorage.removeItem('clientId');
+  }
+
+  isTokenExpired() {
+    const token = this.getToken();
+    if (!token) return true;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      return (payload.exp || 0) * 1000 <= Date.now();
+    } catch {
+      return true;
+    }
+  }
+
+  getTokenExpiryTime() {
+    const token = this.getToken();
+    if (!token) return 0;
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      const msLeft = (payload.exp || 0) * 1000 - Date.now();
+      return Math.max(0, Math.floor(msLeft / 60000));
+    } catch {
+      return 0;
+    }
+  }
+
   async request(endpoint, options = {}) {
     const url = `${API_BASE_URL}${endpoint}`;
-    const token = localStorage.getItem('accessToken');
+    const token = this.getToken();
 
-    const config = {
-      mode: 'cors',
-      ...options,
-      headers: {
-        ...this.baseHeaders,
-        ...(token && endpoint !== '/authorize/v1/login' && { Authorization: `Bearer ${token}` }),
-        ...options.headers,
-      },
+    const headers = {
+      ...this.baseHeaders,
+      ...(token && !endpoint.startsWith('/authorize/')
+        ? { Authorization: `Bearer ${token}` }
+        : {}),
+      ...options.headers,
     };
 
     try {
-      const response = await fetch(url, config);
+      const response = await fetch(url, {
+        mode: 'cors',
+        ...options,
+        headers,
+      });
 
-      // Redirect to login for unauthorized
+      // Kick to login on auth failure
       if (response.status === 401 || response.status === 403) {
         this.clearAuthData();
         window.location.href = '/login';
@@ -37,16 +78,18 @@ class ApiService {
       }
 
       const contentType = response.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      const payload = isJson ? await response.json().catch(() => null) : await response.text().catch(() => '');
+
       if (!response.ok) {
-        const payload = contentType.includes('application/json')
-          ? await response.json().catch(() => ({}))
-          : await response.text().catch(() => '');
-        const message = typeof payload === 'string' ? payload : payload.message;
-        throw new Error(message || `HTTP ${response.status}`);
+        const message =
+          (payload && (payload.message || payload.error || payload.detail)) ||
+          (typeof payload === 'string' && payload) ||
+          `HTTP ${response.status}`;
+        throw new Error(message);
       }
 
-      if (contentType.includes('application/json')) return await response.json();
-      return await response.blob(); // file responses
+      return payload;
     } catch (err) {
       console.error('API error:', err);
       throw err;
@@ -59,44 +102,19 @@ class ApiService {
       body: JSON.stringify({ userId, userPassword }),
     });
 
-    const { accessToken, userName, userId: id, clientId } = res || {};
-    if (accessToken) {
-      localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('userName', userName || '');
-      localStorage.setItem('userId', id || '');
-      localStorage.setItem('clientId', clientId || '');
-    }
+    // Accept both shapes: {access_token} or {accessToken}
+    const token =
+      res?.accessToken ||
+      res?.access_token ||
+      res?.token ||
+      null;
+
+    if (token) localStorage.setItem('accessToken', token);
+    if (res?.userName) localStorage.setItem('userName', res.userName);
+    if (res?.userId) localStorage.setItem('userId', res.userId);
+    if (res?.clientId) localStorage.setItem('clientId', res.clientId);
+
     return res;
-  }
-
-  isTokenExpired() {
-    const token = localStorage.getItem('accessToken');
-    if (!token) return true;
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      return (payload.exp || 0) < Date.now() / 1000;
-    } catch {
-      return true;
-    }
-  }
-
-  getTokenExpiryTime() {
-    const token = localStorage.getItem('accessToken');
-    if (!token) return 0;
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      const timeLeft = (payload.exp || 0) - Date.now() / 1000;
-      return Math.max(0, Math.floor(timeLeft / 60));
-    } catch {
-      return 0;
-    }
-  }
-
-  clearAuthData() {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('userName');
-    localStorage.removeItem('userId');
-    localStorage.removeItem('clientId');
   }
 
   get(endpoint) {
