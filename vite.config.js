@@ -8,7 +8,7 @@ export default defineConfig({
     // host: true,
     proxy: {
       '/api': {
-        target: 'https://api-analytics.castlematic.com/',
+        target: 'https://api.analytics.castlematic.com/',
         changeOrigin: true,
         secure: false,
       }
