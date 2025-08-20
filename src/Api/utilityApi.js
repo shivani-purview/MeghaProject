@@ -131,3 +131,12 @@ export async function fetchUtilvsAvail({ fromDate, toDate, ownedOrHired = 'Both'
     equipmentDetailsData: { hired: hiredDetails, own: ownDetails },
   };
 }
+
+export function fetchdailylogs({ fromDate, toDate, ownedOrHired = 'Both' } = {}) {
+  // This sends a POST request to '/v1/daily-log' with the filter parameters
+  return apiService.post('/v1/daily-log', {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+    ownedOrHired,
+  });
+}

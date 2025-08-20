@@ -9,8 +9,8 @@ import {
     ChevronLeft,
     ChevronRight,
 } from "lucide-react"
+import { fetchdailylogs } from '../Api/UtilityApi';
 
-import { fetchdailylogs } from '../Api/utilApi';
 
 const DailyLogs = () => {
     const [fromDate, setFromDate] = useState("2025-08-06");
