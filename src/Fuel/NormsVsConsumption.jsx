@@ -79,6 +79,14 @@ const NormsVsConsumption = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [recordsPerPage, setRecordsPerPage] = useState(10);
 
+  // Date range display
+  const [currentDateRange, setCurrentDateRange] = useState({ from: '', to: '' });
+
+  // Export states (following Theft page pattern)
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
+  const [isExporting, setIsExporting] = useState(false);
+
   // Utility function to calculate date ranges
   const getDateRange = (period) => {
     const today = new Date();
@@ -108,6 +116,20 @@ const NormsVsConsumption = () => {
     return date.toISOString().split('T')[0];
   };
 
+  const formatDate = (dateStr) => {
+    if (!dateStr || dateStr === 'NA') return 'NA';
+    try {
+      const date = new Date(dateStr);
+      return date.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
+    } catch (error) {
+      return dateStr;
+    }
+  };
+
   const getEffectiveDateRange = () => {
     if (dateRange === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
       return {
@@ -116,6 +138,185 @@ const NormsVsConsumption = () => {
       };
     }
     return getDateRange(dateRange);
+  };
+
+  // Export helper functions (following Theft page pattern)
+  const downloadFile = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportToCSV = (data, filename) => {
+    const headers = [
+      'Vehicle Name', 'Category', 'Norms Value', 'Consumed Value',
+      'Variance', 'Performance Status'
+    ];
+
+    const csvData = data.map(item => [
+      item.vehicleName, item.vehicleCategory, item.normsValue, item.consumedValue,
+      item.varianceValue,
+      parseFloat(item.varianceValue) < -0.5 ? 'Under-performing' :
+      parseFloat(item.varianceValue) > 0.5 ? 'Over-performing' : 'Well-performing'
+    ]);
+
+    const csvContent = [headers, ...csvData]
+      .map(row => row.map(field => `"${field}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToHTML = (data, filename) => {
+    const tableRows = data.map(item => `
+      <tr>
+        <td>${item.vehicleName}</td>
+        <td>${item.vehicleCategory}</td>
+        <td>${item.normsValue}</td>
+        <td>${item.consumedValue}</td>
+        <td class="${parseFloat(item.varianceValue) < 0 ? 'negative' : 'positive'}">${item.varianceValue}</td>
+        <td class="${parseFloat(item.varianceValue) < -0.5 ? 'negative' : parseFloat(item.varianceValue) > 0.5 ? 'positive' : 'neutral'}">
+          ${parseFloat(item.varianceValue) < -0.5 ? 'Under-performing' :
+            parseFloat(item.varianceValue) > 0.5 ? 'Over-performing' : 'Well-performing'}
+        </td>
+      </tr>`).join('');
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Norms vs Consumption Report</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; }
+          h1 { color: #2563eb; text-align: center; }
+          .header-info { background: #f3f4f6; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #2563eb; color: white; }
+          tr:nth-child(even) { background-color: #f9f9f9; }
+          .positive { color: #059669; font-weight: bold; }
+          .negative { color: #dc2626; font-weight: bold; }
+          .neutral { color: #6b7280; font-weight: bold; }
+          .summary { background: #ecfdf5; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+        </style>
+      </head>
+      <body>
+        <h1>Norms vs Consumption Report</h1>
+        <div class="header-info">
+          <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Date Range:</strong> ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}</p>
+          <p><strong>Total Records:</strong> ${data.length}</p>
+          <p><strong>KMPL Records:</strong> ${varianceData.kmpl?.length || 0}</p>
+          <p><strong>LPH Records:</strong> ${varianceData.lph?.length || 0}</p>
+        </div>
+        <div class="summary">
+          <h3>Summary Statistics:</h3>
+          <p><strong>Under Performing:</strong> ${data.filter(item => parseFloat(item.varianceValue) < -0.5).length}</p>
+          <p><strong>Well Performing:</strong> ${data.filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length}</p>
+          <p><strong>Over Performing:</strong> ${data.filter(item => parseFloat(item.varianceValue) > 0.5).length}</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Vehicle Name</th><th>Category</th><th>Norms Value</th><th>Consumed Value</th>
+              <th>Variance</th><th>Performance Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRows}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToXLS = async (data, filename) => {
+    try {
+      const XLSX = await import('xlsx');
+      
+      const worksheet_data = [
+        ['Norms vs Consumption Report'],
+        [`Report Generated: ${new Date().toLocaleString()}`],
+        [`Date Range: ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}`],
+        [`Total Records: ${data.length}`],
+        [`KMPL Records: ${varianceData.kmpl?.length || 0}`],
+        [`LPH Records: ${varianceData.lph?.length || 0}`],
+        [],
+        ['Summary Statistics:'],
+        [`Under Performing: ${data.filter(item => parseFloat(item.varianceValue) < -0.5).length}`],
+        [`Well Performing: ${data.filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length}`],
+        [`Over Performing: ${data.filter(item => parseFloat(item.varianceValue) > 0.5).length}`],
+        [],
+        ['Vehicle Name', 'Category', 'Norms Value', 'Consumed Value', 'Variance', 'Performance Status'],
+        ...data.map(item => [
+          item.vehicleName, item.vehicleCategory, item.normsValue, item.consumedValue,
+          item.varianceValue,
+          parseFloat(item.varianceValue) < -0.5 ? 'Under-performing' :
+          parseFloat(item.varianceValue) > 0.5 ? 'Over-performing' : 'Well-performing'
+        ])
+      ];
+
+      const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Norms vs Consumption');
+      XLSX.writeFile(workbook, filename);
+      
+    } catch (error) {
+      console.error('XLS export error:', error);
+      alert('XLS export failed. Please install: npm install xlsx');
+    }
+  };
+
+  const handleExport = async () => {
+    if (getFilteredData().length === 0) {
+      alert('No data available to export.');
+      return;
+    }
+
+    setIsExporting(true);
+    
+    try {
+      const exportData = getFilteredData();
+      const timestamp = new Date().toISOString().split('T')[0];
+      
+      let filename;
+      
+      switch (selectedExportFormat) {
+        case 'csv':
+          filename = `norms-vs-consumption-${timestamp}.csv`;
+          exportToCSV(exportData, filename);
+          break;
+        case 'html':
+          filename = `norms-vs-consumption-${timestamp}.html`;
+          exportToHTML(exportData, filename);
+          break;
+        case 'xls':
+          filename = `norms-vs-consumption-${timestamp}.xlsx`;
+          await exportToXLS(exportData, filename);
+          break;
+        default:
+          throw new Error('Invalid export format selected');
+      }
+      
+      alert(`Export completed successfully! File: ${filename}`);
+      setShowExportModal(false);
+      
+    } catch (error) {
+      console.error('Export error:', error);
+      alert('Export failed: ' + error.message);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   // Enhanced chart data processing
@@ -251,7 +452,6 @@ const NormsVsConsumption = () => {
   };
 
   // Calculate performance metrics for dynamic cards
-  // Calculate performance metrics for dynamic cards
   const getPerformanceMetrics = () => {
     let dataToAnalyze = [];
     
@@ -284,13 +484,15 @@ const NormsVsConsumption = () => {
     };
   };
 
-
   const fetchVarianceData = async () => {
     try {
       setLoading(true);
       setError(null);
       
       const { fromDate, toDate } = getEffectiveDateRange();
+      
+      // Update current date range for display
+      setCurrentDateRange({ from: fromDate, to: toDate });
       
       if (!fromDate || !toDate) {
         setError('Please select valid from and to dates');
@@ -471,103 +673,6 @@ const NormsVsConsumption = () => {
     setSelectAllRows(!selectAllRows);
   };
 
-  // Export functionality
-  const exportToHTML = () => {
-    const dataToExport = selectedRowsForExport.size > 0 
-      ? getFilteredData().filter(item => selectedRowsForExport.has(item.vehicleName))
-      : getFilteredData();
-
-    const { fromDate, toDate } = getEffectiveDateRange();
-    
-    const htmlContent = `
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Norms vs Consumption Report</title>
-        <style>
-            body { font-family: Arial, sans-serif; margin: 20px; }
-            .header { text-align: center; margin-bottom: 30px; }
-            .date-range { text-align: center; color: #666; margin-bottom: 20px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-            th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
-            th { background-color: #f5f5f5; font-weight: bold; }
-            tr:nth-child(even) { background-color: #f9f9f9; }
-            .positive { color: #059669; font-weight: bold; }
-            .negative { color: #dc2626; font-weight: bold; }
-            .summary { margin-bottom: 30px; }
-            .summary-card { display: inline-block; margin: 10px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; }
-        </style>
-    </head>
-    <body>
-        <div class="header">
-            <h1>Norms vs Consumption Report</h1>
-            <div class="date-range">Report Period: ${fromDate} to ${toDate}</div>
-            <div style="color: #666; font-size: 14px;">Generated on: ${new Date().toLocaleString('en-IN')}</div>
-        </div>
-        
-        <div class="summary">
-            <h2>Summary</h2>
-            <div class="summary-card">
-                <strong>Total Records:</strong> ${dataToExport.length}
-            </div>
-            <div class="summary-card">
-                <strong>KMPL Records:</strong> ${varianceData.kmpl?.length || 0}
-            </div>
-            <div class="summary-card">
-                <strong>LPH Records:</strong> ${varianceData.lph?.length || 0}
-            </div>
-        </div>
-
-        <table>
-            <thead>
-                <tr>
-                    <th>Vehicle Name</th>
-                    <th>Category</th>
-                    <th>Norms Value</th>
-                    <th>Consumed Value</th>
-                    <th>Variance</th>
-                    <th>Performance Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${dataToExport.map(item => `
-                    <tr>
-                        <td>${item.vehicleName}</td>
-                        <td>${item.vehicleCategory}</td>
-                        <td>${item.normsValue}</td>
-                        <td>${item.consumedValue}</td>
-                        <td class="${parseFloat(item.varianceValue) < 0 ? 'negative' : 'positive'}">
-                            ${item.varianceValue}
-                        </td>
-                        <td class="${parseFloat(item.varianceValue) < 0 ? 'negative' : 'positive'}">
-                            ${parseFloat(item.varianceValue) < 0 ? 'Under-performing' : 
-                              parseFloat(item.varianceValue) > 0 ? 'Over-performing' : 'Meeting expectations'}
-                        </td>
-                    </tr>
-                `).join('')}
-            </tbody>
-        </table>
-        
-        <div style="margin-top: 30px; text-align: center; color: #666; font-size: 12px;">
-            This report was generated automatically from the Norms vs Consumption Dashboard.
-        </div>
-    </body>
-    </html>
-    `;
-
-    const blob = new Blob([htmlContent], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `norms-vs-consumption-report-${new Date().toISOString().split('T')[0]}.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
   const handleSort = (field) => {
     if (sortField === field) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
@@ -597,6 +702,77 @@ const NormsVsConsumption = () => {
     setDateRange('past7days');
     setShowCustomCalendar(false);
   };
+
+  // Export Modal Component (following Theft page pattern)
+  const ExportModal = () => (
+    <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
+      <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+        
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Select Export Format:
+            </label>
+            <div className="space-y-2">
+              {[
+                { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                { value: 'html', label: 'HTML Report', icon: '🌐' }
+              ].map(format => (
+                <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                  <input
+                    type="radio"
+                    value={format.value}
+                    checked={selectedExportFormat === format.value}
+                    onChange={(e) => setSelectedExportFormat(e.target.value)}
+                    className="text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm">{format.icon} {format.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <p className="text-sm text-blue-700">
+              <strong>Records to export:</strong> {getFilteredData().length} variance records
+            </p>
+            <p className="text-xs text-blue-600 mt-1">
+              Date Range: {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
+            </p>
+          </div>
+        </div>
+        
+        <div className="flex space-x-3 mt-6">
+          <button
+            onClick={handleExport}
+            disabled={isExporting}
+            className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+          >
+            {isExporting ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                <span>Exporting...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                <span>Export</span>
+              </>
+            )}
+          </button>
+          <button
+            onClick={() => setShowExportModal(false)}
+            disabled={isExporting}
+            className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   const kmplChartData = processKMPLData();
   const lphChartData = processLPHData();
@@ -718,6 +894,22 @@ const NormsVsConsumption = () => {
         </div>
       </div>
 
+      {/* Date Range Display (following Theft page pattern) */}
+      {currentDateRange.from && currentDateRange.to && (
+        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <div className="flex items-center space-x-2">
+            <Calendar className="w-4 h-4 text-blue-600" />
+            <span className="text-sm font-medium text-blue-700">Date Range:</span>
+            <span className="text-sm font-bold text-blue-900">
+              {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
+            </span>
+            <span className="text-xs text-blue-600">
+              ({dateRange === 'custom' ? 'Custom Range' : dateRange.replace('past', '').replace('days', ' days')})
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Custom Date Range Picker */}
       {showCustomCalendar && dateRange === 'custom' && (
         <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
@@ -759,28 +951,13 @@ const NormsVsConsumption = () => {
             </div>
             {isDateFilterApplied && (
               <div className="flex items-center text-sm text-green-600 font-medium">
-                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                <Check className="w-4 h-4 mr-1" />
                 Filter Applied
               </div>
             )}
           </div>
         </div>
       )}
-
-      {/* Current Date Range Display */}
-      <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-blue-700 font-medium">
-            📅 Current Range: {(() => {
-              const { fromDate, toDate } = getEffectiveDateRange();
-              return `${fromDate} to ${toDate}`;
-            })()}
-          </span>
-          <span className="text-blue-600">
-            Total Records: {(varianceData.kmpl?.length || 0) + (varianceData.lph?.length || 0)}
-          </span>
-        </div>
-      </div>
 
       {/* Loading and Error States */}
       {loading && (
@@ -858,9 +1035,7 @@ const NormsVsConsumption = () => {
               </div>
             )}
 
-
             {/* LPH Records Card */}
-           
             {(chartType === 'both' || chartType === 'lph') && (
               <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                 <div className="flex items-center justify-between mb-4">
@@ -909,7 +1084,6 @@ const NormsVsConsumption = () => {
                 </div>
               </div>
             )}
-
 
             {/* Current View Card */}
             <div className="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl p-6 border border-orange-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
@@ -1161,11 +1335,12 @@ const NormsVsConsumption = () => {
             
             <div className="flex items-center space-x-4">
               <button
-                onClick={exportToHTML}
-                className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white text-sm font-medium rounded-lg transition-colors"
+                onClick={() => setShowExportModal(true)}
+                disabled={loading || filteredData.length === 0}
+                className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
               >
                 <Download className="w-4 h-4" />
-                <span>Export {selectedRowsForExport.size > 0 ? `(${selectedRowsForExport.size})` : 'All'}</span>
+                <span>Export ({Math.min(filteredData.length, 1000)})</span>
               </button>
               
               <div className="text-sm text-gray-600">
@@ -1290,9 +1465,9 @@ const NormsVsConsumption = () => {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                              parseFloat(item.varianceValue) < 0 
+                              parseFloat(item.varianceValue) < -0.5 
                                 ? 'bg-red-100 text-red-800' 
-                                : parseFloat(item.varianceValue) > 0 
+                                : parseFloat(item.varianceValue) > 0.5 
                                   ? 'bg-green-100 text-green-800'
                                   : 'bg-gray-100 text-gray-800'
                             }`}>
@@ -1325,17 +1500,17 @@ const NormsVsConsumption = () => {
                                   <div>
                                     <span className="font-medium text-gray-600">Efficiency Status:</span>
                                     <p className={`font-semibold ${
-                                      parseFloat(item.varianceValue) < 0 
+                                      parseFloat(item.varianceValue) < -0.5 
                                         ? 'text-red-600' 
-                                        : parseFloat(item.varianceValue) > 0 
+                                        : parseFloat(item.varianceValue) > 0.5 
                                           ? 'text-green-600'
                                           : 'text-gray-600'
                                     }`}>
-                                      {parseFloat(item.varianceValue) < 0 
+                                      {parseFloat(item.varianceValue) < -0.5 
                                         ? 'Under-performing' 
-                                        : parseFloat(item.varianceValue) > 0 
+                                        : parseFloat(item.varianceValue) > 0.5 
                                           ? 'Over-performing'
-                                          : 'Meeting expectations'}
+                                          : 'Well-performing'}
                                     </p>
                                   </div>
                                 </div>
@@ -1408,6 +1583,9 @@ const NormsVsConsumption = () => {
               </div>
             </div>
           )}
+
+          {/* Export Modal */}
+          {showExportModal && <ExportModal />}
 
           {/* Footer */}
           <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">

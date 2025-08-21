@@ -3,8 +3,6 @@ import { Shield, AlertTriangle, MapPin, Clock, TrendingUp, Download, Eye, Filter
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { getFuelTheft, getFuelTheftByVehicleType, exportFuelTheftData } from '../Api/FuelApi';
 
-
-
 const Theft = () => {
   const [activeTab, setActiveTab] = useState('incidents');
   const [selectedPeriod, setSelectedPeriod] = useState('7days');
@@ -37,6 +35,11 @@ const Theft = () => {
   const [confirmedData, setConfirmedData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const getGoogleMapsUrl = (location) => {
+    if (!location || location === 'N/A' || location === null) return null;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+  };
   
   // Date range display
   const [currentDateRange, setCurrentDateRange] = useState({ from: '', to: '' });
@@ -44,6 +47,12 @@ const Theft = () => {
   // Comment and action states
   const [commentTexts, setCommentTexts] = useState({});
   const [actionTexts, setActionTexts] = useState({});
+
+  // Export states
+    const [showExportModal, setShowExportModal] = useState(false);
+    const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
+    const [isExporting, setIsExporting] = useState(false);
+
 
   // Calculate date range based on selected period
   const getDateRange = () => {
@@ -113,34 +122,37 @@ const Theft = () => {
 
   // Initialize alerts data from backend - FIXED to prevent duplicates
   useEffect(() => {
-    if (backendTheftData.length > 0) {
-      const newAlerts = backendTheftData.map((item, index) => ({
-        id: `alert-${item.sno || index + 1}-${Date.now()}`, // Unique ID with timestamp
-        serialNumber: `AL${String(item.sno || index + 1).padStart(3, '0')}`,
-        vehicleNumber: item.vehicleName || 'N/A',
-        vehicleCategory: item.vehicleCategory || 'N/A',
-        vehicleType: item.vehicleType || 'N/A',
-        fuelTheft: parseInt(item.fuelStolen) || 0,
-        fuelType: item.fuelType || 'N/A',
-        theftDate: item.theftDate === 'NA' ? 'NA' : item.theftDate, // Keep NA as is
-        status: 'pending_review',
-        severity: 'medium',
-        timestamp: item.theftDate === 'NA' ? 'NA' : item.theftDate, // Keep NA as is
-        location: item.location === null ? 'N/A' : item.location,
-        estimatedValue: (parseInt(item.fuelStolen) || 0) * fuelCostPerLiter,
-        alertTriggered: 'Fuel theft detected by system',
-        evidence: ['fuel_sensor_data'],
-        comments: '',
-        isProcessed: false,
-        reviewedBy: '',
-        reviewDate: '',
-        originalBackendData: item
-      }));
-      
-      // Replace alerts data completely instead of merging
-      setAlertsData(newAlerts);
-    }
-  }, [backendTheftData, fuelCostPerLiter]);
+  if (backendTheftData.length > 0) {
+    const newAlerts = backendTheftData.map((item, index) => ({
+      id: `alert-${item.sno || index + 1}-${Date.now()}`,
+      serialNumber: `AL${String(item.sno || index + 1).padStart(3, '0')}`,
+      vehicleNumber: item.vehicleName || 'N/A',
+      vehicleCategory: item.vehicleCategory || 'N/A',
+      vehicleType: item.vehicleType || 'N/A',
+      fuelTheft: parseInt(item.fuelStolen) || 0,
+      fuelType: item.fuelType || 'N/A',
+      // ✅ Fixed: Use fuelTheftDate instead of theftDate
+      theftDate: item.fuelTheftDate || item.theftDate || 'NA',
+      status: 'pending_review',
+      severity: 'medium',
+      // ✅ Fixed: Use fuelTheftDate for timestamp too
+      timestamp: item.fuelTheftDate || item.theftDate || 'NA',
+      // ✅ Fixed: Use fuelTheftLocation instead of location
+      location: item.fuelTheftLocation === null ? 'N/A' : (item.fuelTheftLocation || 'N/A'),
+      estimatedValue: (parseInt(item.fuelStolen) || 0) * fuelCostPerLiter,
+      alertTriggered: 'Fuel theft detected by system',
+      evidence: ['fuel_sensor_data'],
+      comments: '',
+      isProcessed: false,
+      reviewedBy: '',
+      reviewDate: '',
+      originalBackendData: item
+    }));
+    
+    setAlertsData(newAlerts);
+  }
+}, [backendTheftData, fuelCostPerLiter]);
+
 
   // Update estimated values when fuel cost changes
   useEffect(() => {
@@ -413,34 +425,192 @@ const Theft = () => {
   const pageIncidents = allFilteredIncidents.slice(startIndex, endIndex);
 
   // Handle export functionality
-  const handleExport = async () => {
-    try {
-      setLoading(true);
-      const { fromDate, toDate } = getDateRange();
-      
-      const blob = await exportFuelTheftData(
-        fromDate, 
-        toDate, 
-        selectedVehicleCategory === 'all' ? 'Both' : selectedVehicleCategory
-      );
-      
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `fuel_theft_export_${new Date().toISOString().split('T')[0]}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      
-      alert('Export completed successfully!');
-      
-    } catch (error) {
-      alert('Export failed: ' + error.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Export helper functions
+    const downloadFile = (blob, filename) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      };
+
+      const exportToCSV = (data, filename) => {
+        const headers = [
+          'Serial No', 'Vehicle Name', 'Vehicle Category', 'Vehicle Type',
+          'Fuel Lost (L)', 'Fuel Type', 'Detection Date', 'Location', 'Status',
+          'Estimated Value (₹)', 'Comments', 'Action Taken', 'Reviewed By', 'Review Date'
+        ];
+
+        const csvData = data.map(item => [
+          item.serialNumber, item.vehicleNumber, item.vehicleCategory, item.vehicleType,
+          item.fuelTheft, item.fuelType, item.theftDate, item.location,
+          item.status.replace('_', ' '), item.estimatedValue, item.comments || 'N/A',
+          item.actionTaken || 'N/A', item.reviewedBy || 'N/A',
+          item.reviewDate ? new Date(item.reviewDate).toLocaleDateString() : 'N/A'
+        ]);
+
+        const csvContent = [headers, ...csvData]
+          .map(row => row.map(field => `"${field}"`).join(','))
+          .join('\n');
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        downloadFile(blob, filename);
+      };
+
+      const exportToHTML = (data, filename) => {
+        const tableRows = data.map(item => `
+          <tr>
+            <td>${item.serialNumber}</td>
+            <td>${item.vehicleNumber}</td>
+            <td>${item.vehicleCategory}</td>
+            <td>${item.vehicleType}</td>
+            <td>${item.fuelTheft}L</td>
+            <td>${item.fuelType}</td>
+            <td>${item.theftDate}</td>
+            <td>${item.location}</td>
+            <td>${item.status.replace('_', ' ')}</td>
+            <td>₹${item.estimatedValue.toLocaleString()}</td>
+            <td>${item.comments || 'N/A'}</td>
+            <td>${item.actionTaken || 'N/A'}</td>
+            <td>${item.reviewedBy || 'N/A'}</td>
+            <td>${item.reviewDate ? new Date(item.reviewDate).toLocaleDateString() : 'N/A'}</td>
+          </tr>`).join('');
+
+        const htmlContent = `
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>Fuel Theft Report</title>
+            <style>
+              body { font-family: Arial, sans-serif; margin: 20px; }
+              h1 { color: #dc2626; text-align: center; }
+              .header-info { background: #f3f4f6; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+              table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+              th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+              th { background-color: #dc2626; color: white; }
+              tr:nth-child(even) { background-color: #f9f9f9; }
+              .summary { background: #ecfdf5; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+            </style>
+          </head>
+          <body>
+            <h1>Vehicle Fuel Theft Report</h1>
+            <div class="header-info">
+              <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+              <p><strong>Date Range:</strong> ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}</p>
+              <p><strong>Total Records:</strong> ${data.length}</p>
+              <p><strong>Fuel Cost Rate:</strong> ₹${fuelCostPerLiter}/L</p>
+              <p><strong>Category Filter:</strong> ${ownedOrHired}</p>
+            </div>
+            <div class="summary">
+              <h3>Summary Statistics:</h3>
+              <p><strong>Total Fuel Lost:</strong> ${data.reduce((sum, item) => sum + item.fuelTheft, 0).toLocaleString()}L</p>
+              <p><strong>Total Estimated Value:</strong> ₹${data.reduce((sum, item) => sum + item.estimatedValue, 0).toLocaleString()}</p>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Serial No</th><th>Vehicle Name</th><th>Vehicle Category</th><th>Vehicle Type</th>
+                  <th>Fuel Lost (L)</th><th>Fuel Type</th><th>Detection Date</th><th>Location</th>
+                  <th>Status</th><th>Estimated Value</th><th>Comments</th><th>Action Taken</th>
+                  <th>Reviewed By</th><th>Review Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tableRows}
+              </tbody>
+            </table>
+          </body>
+          </html>
+        `;
+
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+        downloadFile(blob, filename);
+      };
+
+      const exportToXLS = async (data, filename) => {
+        try {
+          const XLSX = await import('xlsx');
+          
+          const worksheet_data = [
+            ['Vehicle Fuel Theft Report'],
+            [`Report Generated: ${new Date().toLocaleString()}`],
+            [`Date Range: ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}`],
+            [`Total Records: ${data.length}`],
+            [`Fuel Cost Rate: ₹${fuelCostPerLiter}/L`],
+            [],
+            ['Summary Statistics:'],
+            [`Total Fuel Lost: ${data.reduce((sum, item) => sum + item.fuelTheft, 0).toLocaleString()}L`],
+            [`Total Estimated Value: ₹${data.reduce((sum, item) => sum + item.estimatedValue, 0).toLocaleString()}`],
+            [],
+            ['Serial No', 'Vehicle Name', 'Vehicle Category', 'Vehicle Type', 'Fuel Lost (L)', 
+            'Fuel Type', 'Detection Date', 'Location', 'Status', 'Estimated Value (₹)', 
+            'Comments', 'Action Taken', 'Reviewed By', 'Review Date'],
+            ...data.map(item => [
+              item.serialNumber, item.vehicleNumber, item.vehicleCategory, item.vehicleType,
+              item.fuelTheft, item.fuelType, item.theftDate, item.location, 
+              item.status.replace('_', ' '), item.estimatedValue, item.comments || 'N/A',
+              item.actionTaken || 'N/A', item.reviewedBy || 'N/A',
+              item.reviewDate ? new Date(item.reviewDate).toLocaleDateString() : 'N/A'
+            ])
+          ];
+
+          const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
+          const workbook = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(workbook, worksheet, 'Fuel Theft Report');
+          XLSX.writeFile(workbook, filename);
+          
+        } catch (error) {
+          console.error('XLS export error:', error);
+          alert('XLS export failed. Please install: npm install xlsx');
+        }
+      };
+
+      const handleExport = async () => {
+        if (allFilteredIncidents.length === 0) {
+          alert('No data available to export.');
+          return;
+        }
+
+        setIsExporting(true);
+        
+        try {
+          const exportData = allFilteredIncidents;
+          const timestamp = new Date().toISOString().split('T')[0];
+          const tabName = activeTab === 'incidents' ? 'alerts' : 'confirmed-thefts';
+          
+          let filename;
+          
+          switch (selectedExportFormat) {
+            case 'csv':
+              filename = `fuel-theft-${tabName}-${timestamp}.csv`;
+              exportToCSV(exportData, filename);
+              break;
+            case 'html':
+              filename = `fuel-theft-${tabName}-${timestamp}.html`;
+              exportToHTML(exportData, filename);
+              break;
+            case 'xls':
+              filename = `fuel-theft-${tabName}-${timestamp}.xlsx`;
+              await exportToXLS(exportData, filename);
+              break;
+            default:
+              throw new Error('Invalid export format selected');
+          }
+          
+          alert(`Export completed successfully! File: ${filename}`);
+          setShowExportModal(false);
+          
+        } catch (error) {
+          console.error('Export error:', error);
+          alert('Export failed: ' + error.message);
+        } finally {
+          setIsExporting(false);
+        }
+      };
+
 
   // Helper functions
   const getSeverityColor = (severity) => {
@@ -535,6 +705,78 @@ const Theft = () => {
     }, 100);
   };
 
+  // Export Modal Component
+    const ExportModal = () => (
+      <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
+        <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+          
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Select Export Format:
+              </label>
+              <div className="space-y-2">
+                {[
+                  { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                  { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                  { value: 'html', label: 'HTML Report', icon: '🌐' }
+                ].map(format => (
+                  <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                    <input
+                      type="radio"
+                      value={format.value}
+                      checked={selectedExportFormat === format.value}
+                      onChange={(e) => setSelectedExportFormat(e.target.value)}
+                      className="text-red-600 focus:ring-red-500"
+                    />
+                    <span className="text-sm">{format.icon} {format.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <p className="text-sm text-blue-700">
+                <strong>Records to export:</strong> {allFilteredIncidents.length} {activeTab === 'incidents' ? 'alerts' : 'confirmed thefts'}
+              </p>
+              <p className="text-xs text-blue-600 mt-1">
+                Date Range: {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
+              </p>
+            </div>
+          </div>
+          
+          <div className="flex space-x-3 mt-6">
+            <button
+              onClick={handleExport}
+              disabled={isExporting}
+              className="flex-1 px-4 py-2 bg-red-500 hover:bg-red-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+            >
+              {isExporting ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                  <span>Exporting...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  <span>Export</span>
+                </>
+              )}
+            </button>
+            <button
+              onClick={() => setShowExportModal(false)}
+              disabled={isExporting}
+              className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+
+
   const handleVehicleCategoryChange = (category) => {
     setSelectedVehicleCategory(category);
     if (category === 'all') {
@@ -545,19 +787,45 @@ const Theft = () => {
     setShowAllIncidents(false);
   };
 
-  const formatDate = (dateStr) => {
-    if (!dateStr || dateStr === 'NA') return 'NA';
-    try {
-      const date = new Date(dateStr);
-      return date.toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
-      });
-    } catch (error) {
-      return dateStr;
-    }
-  };
+    // Add this utility function at the top of your component
+      // Enhanced UTC to IST conversion function
+      const convertUTCToIST = (utcDateStr) => {
+        if (!utcDateStr || utcDateStr === 'NA') return 'NA';
+        return new Date(utcDateStr + 'Z').toLocaleString('en-IN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'Asia/Kolkata'
+        });
+      };
+
+
+      const formatDate = (dateStr) => {
+        if (!dateStr || dateStr === 'NA') return 'NA';
+        
+        try {
+          // Handle datetime format with time (UTC conversion needed)
+          if (dateStr.includes(' ')) {
+            return convertUTCToIST(dateStr);
+          }
+          // Handle date-only formats
+          const date = new Date(dateStr);
+          return date.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+          });
+        } catch (error) {
+          console.error('Date formatting error:', error);
+          return dateStr;
+        }
+      };
+
+
+
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -655,7 +923,7 @@ const Theft = () => {
         <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
           <div className="flex items-center space-x-2">
             <Calendar className="w-4 h-4 text-blue-600" />
-            <span className="text-sm font-medium text-blue-700">Data Range:</span>
+            <span className="text-sm font-medium text-blue-700">Date Range:</span>
             <span className="text-sm font-bold text-blue-900">
               {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
             </span>
@@ -1033,13 +1301,14 @@ const Theft = () => {
               </button>
               
               <button 
-                onClick={handleExport}
+                onClick={() => setShowExportModal(true)}  // ✅ NEW - opens modal
                 disabled={loading || allFilteredIncidents.length === 0}
                 className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
               >
                 <Download className="w-4 h-4" />
-                <span>Export ({Math.min(allFilteredIncidents.length, 100)})</span>
+                <span>Export ({Math.min(allFilteredIncidents.length, 1000)})</span>
               </button>
+
             </div>
           </div>
 
@@ -1156,11 +1425,24 @@ const Theft = () => {
                         </button>
                       </th>
                       <th className="px-6 py-4 text-left">
-                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Vehicle Category</span>
+                        <button 
+                          onClick={() => handleSort('vehicleNumber')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Vehicle Category</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
                       </th>
                       <th className="px-6 py-4 text-left">
-                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Vehicle Type</span>
+                        <button 
+                          onClick={() => handleSort('vehicleNumber')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Vehicle Type</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
                       </th>
+                    
                       <th className="px-6 py-4 text-left">
                         <button 
                           onClick={() => handleSort('fuelTheft')}
@@ -1171,16 +1453,40 @@ const Theft = () => {
                         </button>
                       </th>
                       <th className="px-6 py-4 text-left">
-                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Fuel Type</span>
+                        <button 
+                          onClick={() => handleSort('fuelTheft')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Fuel Type</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
                       </th>
                       <th className="px-6 py-4 text-left">
-                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Detection Date</span>
+                        <button 
+                          onClick={() => handleSort('fuelTheft')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Detection Date</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
                       </th>
                       <th className="px-6 py-4 text-left">
-                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Location</span>
+                        <button 
+                          onClick={() => handleSort('fuelTheft')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Location</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
                       </th>
                       <th className="px-6 py-4 text-left">
-                        <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Status</span>
+                        <button 
+                          onClick={() => handleSort('fuelTheft')}
+                          className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
+                        >
+                          <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Location</span>
+                          <ArrowUpDown className="w-3 h-3" />
+                        </button>
                       </th>
                       <th className="px-6 py-4 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Actions</th>
                     </tr>
@@ -1219,12 +1525,28 @@ const Theft = () => {
                             <p className="text-sm font-semibold text-gray-900">{incident.fuelType}</p>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
-                            <p className="text-sm font-semibold text-gray-900">{incident.theftDate}</p>
+                            <p className="text-sm font-semibold text-gray-900">{convertUTCToIST(incident.theftDate)}</p>
                           </td>
+
                           <td className="px-6 py-5 whitespace-nowrap">
                             <div className="flex items-center space-x-1">
                               <MapPin className="w-4 h-4 text-gray-400" />
-                              <p className="text-sm font-semibold text-gray-900">{incident.location}</p>
+                              {getGoogleMapsUrl(incident.location) ? (
+                                <div className="flex items-center space-x-1">
+                                  <a
+                                    href={getGoogleMapsUrl(incident.location)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer max-w-xs truncate"
+                                    title="Click to view on Google Maps"
+                                  >
+                                    {incident.location}
+                                  </a>
+                                  <ExternalLink className="w-3 h-3 text-blue-500" />
+                                </div>
+                              ) : (
+                                <p className="text-sm font-semibold text-gray-900">{incident.location}</p>
+                              )}
                             </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
@@ -1379,6 +1701,7 @@ const Theft = () => {
                 </table>
               </div>
             )}
+            {showExportModal && <ExportModal />}
           </div>
 
           {/* Pagination Info */}

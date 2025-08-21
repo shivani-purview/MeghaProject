@@ -16,15 +16,23 @@ const vehicleCategories = [
 
 // Helper functions
 const formatTimestamp = (timestamp) => {
-  if (!timestamp || timestamp === 'NA') return 'NA';
+  if (!timestamp || timestamp === 'NA' || timestamp === null) return 'NA';
   try {
+    // Handle datetime format from API: "2025-08-18 08:47:22"
+    if (timestamp.includes(' ')) {
+      const date = new Date(timestamp);
+      return date.toLocaleString('en-IN', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: true
+      });
+    }
     const date = new Date(timestamp);
     return date.toLocaleString('en-IN', {
       day: '2-digit', month: '2-digit', year: 'numeric',
       hour: '2-digit', minute: '2-digit', hour12: true
     });
   } catch (error) {
-    return 'NA';
+    return timestamp === null ? 'NA' : timestamp;
   }
 };
 
@@ -33,6 +41,20 @@ const formatDateForAPI = (dateObj) => {
   const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
   const yyyy = dateObj.getFullYear();
   return `${dd}/${mm}/${yyyy}`;
+};
+
+const formatDate = (dateStr) => {
+  if (!dateStr || dateStr === 'NA') return 'NA';
+  try {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+  } catch (error) {
+    return dateStr;
+  }
 };
 
 const getSeverityColor = (severity) => {
@@ -59,6 +81,12 @@ const getSeverityIcon = (severity) => {
     case 'medium': return <AlertTriangle className="w-4 h-4 text-yellow-500" />;
     default: return <Shield className="w-4 h-4 text-green-500" />;
   }
+};
+
+// Google Maps URL helper
+const getGoogleMapsUrl = (location) => {
+  if (!location || location === 'N/A' || location === null) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
 };
 
 // Custom Tooltip Component
@@ -96,7 +124,7 @@ const FuelIssue = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVehicleType, setSelectedVehicleType] = useState('all');
   const [selectedVehicleCategory, setSelectedVehicleCategory] = useState('all');
-  const [selectedOwnership, setSelectedOwnership] = useState('all'); // New filter for Hired/Own
+  const [selectedOwnership, setSelectedOwnership] = useState('all');
   const [sortField, setSortField] = useState('');
   const [sortDirection, setSortDirection] = useState('asc');
   const [commentTexts, setCommentTexts] = useState({});
@@ -104,15 +132,21 @@ const FuelIssue = () => {
   const [showCustomCalendar, setShowCustomCalendar] = useState(false);
   const [customDateRange, setCustomDateRange] = useState({ from: '', to: '' });
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
-  const [exportFormat, setExportFormat] = useState('csv');
-  const [showExportOptions, setShowExportOptions] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [recordsPerPage, setRecordsPerPage] = useState(10);
   const [isLoading, setIsLoading] = useState(true);
   const [dataError, setDataError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
-  // Backend data structure
+  // Export states
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
+  const [isExporting, setIsExporting] = useState(false);
+
+  // Date range display
+  const [currentDateRange, setCurrentDateRange] = useState({ from: '', to: '' });
+
+  // Backend data structure - UPDATED for new API format
   const [data, setData] = useState({
     filled: {
       totalFuelFilled: 0,
@@ -157,11 +191,13 @@ const FuelIssue = () => {
     }
     return {
       fromDate: formatDateForAPI(fromDate),
-      toDate: formatDateForAPI(toDate)
+      toDate: formatDateForAPI(toDate),
+      displayFrom: fromDate.toISOString().slice(0, 10),
+      displayTo: toDate.toISOString().slice(0, 10)
     };
   };
 
-  // Transform API data to component format
+  // Transform API data to component format - UPDATED
   const transformVehicleData = (apiData) => {
     return apiData.map((item, index) => ({
       id: item.sno || index + 1,
@@ -171,10 +207,11 @@ const FuelIssue = () => {
       issuedQty: parseFloat(item.fuelIssued) || 0,
       fdmsReading: 'NA', // Not available yet
       sensorReading: parseFloat(item.fuelIssued) || 0,
-      difference: 0, // Will be calculated when FDMS data is available
+      difference: 0,
       percentDiff: 0,
-      timestamp: item.timeStamp || 'NA',
-      location: item.location || 'NA',
+      // FIXED: Use correct API field names
+      timestamp: item.fuelFillingTime || 'NA',
+      location: item.fuelFillingLocation === null ? 'N/A' : (item.fuelFillingLocation || 'N/A'),
       status: 'completed',
       severity: 'low',
       comments: '',
@@ -183,10 +220,10 @@ const FuelIssue = () => {
       transactionId: `TXN${Date.now()}${item.sno}`,
       tagId: `TAG${String(Math.floor(Math.random() * 1000) + 1).padStart(4, '0')}`,
       operatorId: `OP${String(Math.floor(Math.random() * 50) + 1).padStart(3, '0')}`,
-      ownership: item.vehicleName?.startsWith('Hire') ? 'Hired' : 'Own'
+      ownership: item.vehicleName?.startsWith('Hire') ? 'Hired' : 'Own',
+      originalBackendData: item
     }));
   };
-  
 
   // API Fetch Functions
   const fetchFdmsStats = async (dateRange) => {
@@ -222,10 +259,10 @@ const FuelIssue = () => {
           type: item.vehicleCategory,
           totalFuel: parseInt(item.totalFuelFilled || 0, 10),
           transactions: parseInt(item.totalTransactions || 0, 10),
-          incidents: 0, // Future API
-          fdmsReading: 0, // Future API
+          incidents: 0,
+          fdmsReading: 0,
           sensorReading: parseInt(item.totalFuelFilled || 0, 10),
-          avgDifference: 0, // Future API
+          avgDifference: 0,
           vehicles: []
         }))
         .sort((a, b) => (activeTab === 'filled'
@@ -237,7 +274,19 @@ const FuelIssue = () => {
     }
   };
 
-  // Main data fetch function
+  // UPDATED: Use correct API method
+  const fetchFuelIssueVehicles = async (dateRange) => {
+    try {
+      const response = await getFuelIssueVehicles(dateRange.fromDate, dateRange.toDate);
+      console.log('🚗 Fuel Issue Vehicles data retrieved:', response);
+      return response || [];
+    } catch (error) {
+      console.error('🚗 Failed to get fuel issue vehicles data:', error);
+      throw error;
+    }
+  };
+
+  // Main data fetch function - UPDATED
   const fetchAllData = async () => {
     setIsLoading(true);
     setDataError(null);
@@ -245,11 +294,14 @@ const FuelIssue = () => {
     try {
       const dateRange = getDateRange();
       
+      // Update current date range for display
+      setCurrentDateRange({ from: dateRange.displayFrom, to: dateRange.displayTo });
+      
       const [fdmsTotal, fuelIssued, categoryStats, vehicleData] = await Promise.all([
         fetchFdmsStats(dateRange),
         fetchFuelIssued(dateRange),
         fetchFuelStatsByCategory(dateRange),
-        getFuelIssueVehicles(dateRange.fromDate, dateRange.toDate)
+        fetchFuelIssueVehicles(dateRange)
       ]);
       
       const transformedVehicleData = transformVehicleData(vehicleData);
@@ -269,11 +321,11 @@ const FuelIssue = () => {
           transactions: transformedVehicleData
         },
         incidents: {
-          totalIncidents: 0, // No incidents data available yet
+          totalIncidents: 0,
           resolved: 0,
           pending: 0,
           avgDiscrepancy: 0,
-          incidents: [] // Will be populated when FDMS data is available
+          incidents: []
         },
         comparison: {
           totalFdmsFuel: fdmsTotal,
@@ -328,12 +380,12 @@ const FuelIssue = () => {
       toDate.setHours(23, 59, 59, 999);
       
       return items.filter(item => {
-        if (item.timestamp === 'NA') return true; // Include items with NA timestamp
+        if (item.timestamp === 'NA' || item.timestamp === null) return true;
         try {
           const itemDate = new Date(item.timestamp);
           return itemDate >= fromDate && itemDate <= toDate;
         } catch (error) {
-          return true; // Include items with invalid timestamps
+          return true;
         }
       });
     } else if (selectedPeriod !== 'custom') {
@@ -342,12 +394,12 @@ const FuelIssue = () => {
       const cutoffDate = new Date(now.getTime() - (daysBack * 24 * 60 * 60 * 1000));
       
       return items.filter(item => {
-        if (item.timestamp === 'NA') return true; // Include items with NA timestamp
+        if (item.timestamp === 'NA' || item.timestamp === null) return true;
         try {
           const itemDate = new Date(item.timestamp);
           return itemDate >= cutoffDate;
         } catch (error) {
-          return true; // Include items with invalid timestamps
+          return true;
         }
       });
     }
@@ -452,6 +504,7 @@ const FuelIssue = () => {
       setSelectedVehicleType(category);
     }
     setShowAllIncidents(false);
+    setCurrentPage(1);
   };
 
   const toggleIncidentExpand = (id) => {
@@ -465,15 +518,6 @@ const FuelIssue = () => {
     setSelectedVehicleCategory('all');
     setSelectedOwnership('all');
     setSearchQuery('');
-  };
-
-  const openGoogleMaps = (coordinates) => {
-    if (coordinates === 'NA' || !coordinates) {
-      alert('Location data not available');
-      return;
-    }
-    const [lat, lng] = coordinates.split(', ');
-    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
   };
 
   const handleCommentChange = (incidentId, comment) => {
@@ -519,111 +563,250 @@ const FuelIssue = () => {
     alert('Incident resolved successfully.');
   };
 
-  // Export functionality
-  const exportData = () => {
-    const recordsToExport = Math.min(allFilteredItems.length, recordsPerPage);
-    
-    if (allFilteredItems.length === 0) {
-      alert('No data to export with current filters applied.');
-      return;
-    }
-
-    const exportData = allFilteredItems.slice(0, recordsToExport).map(item => {
-      if (activeTab === 'filled') {
-        return {
-          'Serial Number': item.serialNumber,
-          'Vehicle Number': item.vehicleNumber,
-          'Vehicle Category': item.vehicleCategory,
-          'Ownership': item.ownership,
-          'Issued Qty (L)': item.issuedQty,
-          'Location': item.location,
-          'Timestamp': formatTimestamp(item.timestamp),
-          'Transaction ID': item.transactionId,
-          'Tag ID': item.tagId,
-          'Operator ID': item.operatorId
-        };
-      } else if (activeTab === 'comparison') {
-        return {
-          'Serial Number': item.serialNumber,
-          'Vehicle Number': item.vehicleNumber,
-          'Vehicle Category': item.vehicleCategory,
-          'Ownership': item.ownership,
-          'FDMS Reading (L)': item.fdmsReading,
-          'Sensor Reading (L)': item.sensorReading,
-          'Percentage Diff (%)': item.percentDiff
-        };
-      } else {
-        return {
-          'Serial Number': item.serialNumber,
-          'Vehicle Number': item.vehicleNumber,
-          'Vehicle Category': item.vehicleCategory,
-          'Ownership': item.ownership,
-          'Sensor Reading (L)': item.sensorReading,
-          'Location': item.location,
-          'Timestamp': formatTimestamp(item.timestamp),
-          'Status': item.status.replace('_', ' ')
-        };
-      }
-    });
-
-    let filterInfo = '';
-    if (selectedVehicleCategory !== 'all') filterInfo += `_${selectedVehicleCategory}`;
-    if (selectedOwnership !== 'all') filterInfo += `_${selectedOwnership}`;
-    if (selectedSeverity !== 'all') filterInfo += `_${selectedSeverity}`;
-    if (searchQuery) filterInfo += '_filtered';
-
-    const filename = `fuel_${activeTab}_report${filterInfo}_${recordsToExport}records_${new Date().toISOString().split('T')[0]}`;
-
-    if (exportFormat === 'csv') {
-      const headers = Object.keys(exportData);
-      const csvContent = [
-        headers.join(','),
-        ...exportData.map(row => headers.map(header => `"${row[header]}"`).join(','))
-      ].join('\n');
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      downloadFile(blob, `${filename}.csv`);
-    } 
-    else if (exportFormat === 'json') {
-      const jsonContent = JSON.stringify(exportData, null, 2);
-      const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });
-      downloadFile(blob, `${filename}.json`);
-    }
-    else if (exportFormat === 'excel') {
-      const headers = Object.keys(exportData[0]);
-      let excelContent = '<table border="1"><tr>';
-      headers.forEach(header => {
-        excelContent += `<th>${header}</th>`;
-      });
-      excelContent += '</tr>';
-      
-      exportData.forEach(row => {
-        excelContent += '<tr>';
-        headers.forEach(header => {
-          excelContent += `<td>${row[header]}</td>`;
-        });
-        excelContent += '</tr>';
-      });
-      excelContent += '</table>';
-
-      const blob = new Blob([excelContent], { type: 'application/vnd.ms-excel' });
-      downloadFile(blob, `${filename}.xls`);
-    }
-    
-    alert(`Successfully exported ${recordsToExport} records in ${exportFormat.toUpperCase()} format.`);
-    setShowExportOptions(false);
-  };
-
+  // Export helper functions - UPDATED to match theft page
   const downloadFile = (blob, filename) => {
-    const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', filename);
-    link.style.visibility = 'hidden';
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
+
+  const exportToCSV = (data, filename) => {
+    const headers = [
+      'Serial No', 'Vehicle Name', 'Vehicle Category', 'Ownership',
+      'Issued Qty (L)', 'Location', 'Timestamp', 'Transaction ID', 'Tag ID', 'Operator ID', 'Status'
+    ];
+
+    const csvData = data.map(item => [
+      item.serialNumber, item.vehicleNumber, item.vehicleCategory, item.ownership,
+      item.issuedQty, item.location, formatTimestamp(item.timestamp),
+      item.transactionId, item.tagId, item.operatorId, item.status
+    ]);
+
+    const csvContent = [headers, ...csvData]
+      .map(row => row.map(field => `"${field}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToHTML = (data, filename) => {
+    const tableRows = data.map(item => `
+      <tr>
+        <td>${item.serialNumber}</td>
+        <td>${item.vehicleNumber}</td>
+        <td>${item.vehicleCategory}</td>
+        <td>${item.ownership}</td>
+        <td>${item.issuedQty}L</td>
+        <td>${item.location}</td>
+        <td>${formatTimestamp(item.timestamp)}</td>
+        <td>${item.transactionId}</td>
+        <td>${item.tagId}</td>
+        <td>${item.operatorId}</td>
+        <td>${item.status}</td>
+      </tr>`).join('');
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Fuel Issue Report</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; }
+          h1 { color: #3b82f6; text-align: center; }
+          .header-info { background: #f3f4f6; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #3b82f6; color: white; }
+          tr:nth-child(even) { background-color: #f9f9f9; }
+          .summary { background: #ecfdf5; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+        </style>
+      </head>
+      <body>
+        <h1>Fuel Issue Report</h1>
+        <div class="header-info">
+          <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Date Range:</strong> ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}</p>
+          <p><strong>Total Records:</strong> ${data.length}</p>
+        </div>
+        <div class="summary">
+          <h3>Summary Statistics:</h3>
+          <p><strong>Total Fuel Issued:</strong> ${data.reduce((sum, item) => sum + item.issuedQty, 0).toLocaleString()}L</p>
+          <p><strong>Total Transactions:</strong> ${data.length}</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Serial No</th><th>Vehicle Name</th><th>Vehicle Category</th><th>Ownership</th>
+              <th>Issued Qty (L)</th><th>Location</th><th>Timestamp</th><th>Transaction ID</th>
+              <th>Tag ID</th><th>Operator ID</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRows}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToXLS = async (data, filename) => {
+    try {
+      const XLSX = await import('xlsx');
+      
+      const worksheet_data = [
+        ['Fuel Issue Report'],
+        [`Report Generated: ${new Date().toLocaleString()}`],
+        [`Date Range: ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}`],
+        [`Total Records: ${data.length}`],
+        [],
+        ['Summary Statistics:'],
+        [`Total Fuel Issued: ${data.reduce((sum, item) => sum + item.issuedQty, 0).toLocaleString()}L`],
+        [`Total Transactions: ${data.length}`],
+        [],
+        ['Serial No', 'Vehicle Name', 'Vehicle Category', 'Ownership', 'Issued Qty (L)', 
+        'Location', 'Timestamp', 'Transaction ID', 'Tag ID', 'Operator ID', 'Status'],
+        ...data.map(item => [
+          item.serialNumber, item.vehicleNumber, item.vehicleCategory, item.ownership,
+          item.issuedQty, item.location, formatTimestamp(item.timestamp),
+          item.transactionId, item.tagId, item.operatorId, item.status
+        ])
+      ];
+
+      const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Fuel Issue Report');
+      XLSX.writeFile(workbook, filename);
+      
+    } catch (error) {
+      console.error('XLS export error:', error);
+      alert('XLS export failed. Please install: npm install xlsx');
+    }
+  };
+
+  const handleExport = async () => {
+    if (allFilteredItems.length === 0) {
+      alert('No data available to export.');
+      return;
+    }
+
+    setIsExporting(true);
+    
+    try {
+      const exportData = allFilteredItems;
+      const timestamp = new Date().toISOString().split('T')[0];
+      const tabName = activeTab === 'filled' ? 'fuel-filled' : 
+                     activeTab === 'comparison' ? 'comparison' : 'incidents';
+      
+      let filename;
+      
+      switch (selectedExportFormat) {
+        case 'csv':
+          filename = `${tabName}-report-${timestamp}.csv`;
+          exportToCSV(exportData, filename);
+          break;
+        case 'html':
+          filename = `${tabName}-report-${timestamp}.html`;
+          exportToHTML(exportData, filename);
+          break;
+        case 'xls':
+          filename = `${tabName}-report-${timestamp}.xlsx`;
+          await exportToXLS(exportData, filename);
+          break;
+        default:
+          throw new Error('Invalid export format selected');
+      }
+      
+      alert(`Export completed successfully! File: ${filename}`);
+      setShowExportModal(false);
+      
+    } catch (error) {
+      console.error('Export error:', error);
+      alert('Export failed: ' + error.message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Export Modal Component - UPDATED to match theft page
+  const ExportModal = () => (
+    <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
+      <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+        
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Select Export Format:
+            </label>
+            <div className="space-y-2">
+              {[
+                { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                { value: 'html', label: 'HTML Report', icon: '🌐' }
+              ].map(format => (
+                <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                  <input
+                    type="radio"
+                    value={format.value}
+                    checked={selectedExportFormat === format.value}
+                    onChange={(e) => setSelectedExportFormat(e.target.value)}
+                    className="text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm">{format.icon} {format.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <p className="text-sm text-blue-700">
+              <strong>Records to export:</strong> {allFilteredItems.length} {activeTab === 'filled' ? 'fuel transactions' : activeTab === 'comparison' ? 'comparisons' : 'incidents'}
+            </p>
+            <p className="text-xs text-blue-600 mt-1">
+              Date Range: {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
+            </p>
+          </div>
+        </div>
+        
+        <div className="flex space-x-3 mt-6">
+          <button
+            onClick={handleExport}
+            disabled={isExporting}
+            className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+          >
+            {isExporting ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                <span>Exporting...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                <span>Export</span>
+              </>
+            )}
+          </button>
+          <button
+            onClick={() => setShowExportModal(false)}
+            disabled={isExporting}
+            className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   // Pagination logic
   const allFilteredItems = filteredAndSortedItems();
@@ -662,41 +845,20 @@ const FuelIssue = () => {
     );
   }
 
-  const getDateRangeDisplay = () => {
-  let fromStr = '', toStr = '';
-  if (selectedPeriod === 'custom' && isDateFilterApplied && customDateRange.from && customDateRange.to) {
-    fromStr = customDateRange.from;
-    toStr = customDateRange.to;
-  } else {
-    const toDate = new Date();
-    let fromDate = new Date();
-    switch (selectedPeriod) {
-      case '7days': fromDate.setDate(toDate.getDate() - 7); break;
-      case '30days': fromDate.setDate(toDate.getDate() - 30); break;
-      case '90days': fromDate.setDate(toDate.getDate() - 90); break;
-      default: fromDate.setDate(toDate.getDate() - 7);
-    }
-    fromStr = fromDate.toISOString().slice(0, 10);
-    toStr = toDate.toISOString().slice(0, 10);
-  }
-  return `${fromStr} to ${toStr}`;
-};
-
-
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6 space-y-4 lg:space-y-0">
         <div className="flex items-center space-x-3">
           <div>
-            <h2 className="text-xl font-semibold text-gray-900">Fuel Dispensing Management System</h2>
-            <p className="text-sm text-gray-500">
-              Real-time monitoring of fuel transactions and sensor data validation
+            <h2 className="text-xl font-semibold text-gray-900">Fuel Issue</h2>
+            <div className="text-sm text-gray-500 flex items-center">
+              <span>Real-time monitoring of fuel transactions and sensor data validation</span>
               <span className="ml-2 inline-flex items-center">
                 <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-1"></div>
                 Live • Last updated: {lastUpdated.toLocaleTimeString()}
               </span>
-            </p>
+            </div>
           </div>
         </div>
         
@@ -757,25 +919,21 @@ const FuelIssue = () => {
         </div>
       )}
 
-      {/* Date Range Display */}
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center space-x-2">
-          <Calendar className="w-5 h-5 text-blue-500" />
-          <span className="text-sm text-gray-700">
-            <span className="font-medium">Date Range:</span>
-            &nbsp;
-            <span className="font-semibold text-blue-700">{getDateRangeDisplay()}</span>
-          </span>
-          {selectedPeriod === 'custom' && isDateFilterApplied && (
-            <span className="ml-2 px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-medium">Custom Range</span>
-          )}
+      {/* Date Range Display - UPDATED to match theft page */}
+      {currentDateRange.from && currentDateRange.to && (
+        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <div className="flex items-center space-x-2">
+            <Calendar className="w-4 h-4 text-blue-600" />
+            <span className="text-sm font-medium text-blue-700">Date Range:</span>
+            <span className="text-sm font-bold text-blue-900">
+              {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
+            </span>
+            <span className="text-xs text-blue-600">
+              ({selectedPeriod === 'custom' ? 'Custom Range' : selectedPeriod.replace('days', ' days')})
+            </span>
+          </div>
         </div>
-        <div className="text-xs text-gray-500">
-          {selectedPeriod === 'custom' ? 'Custom Period' : 
-          selectedPeriod === '7days' ? 'Last 7 Days' :
-          selectedPeriod === '30days' ? 'Last 30 Days' : 'Last 90 Days'}
-        </div>
-      </div>
+      )}
 
       {/* Custom Date Range Picker */}
       {showCustomCalendar && selectedPeriod === 'custom' && (
@@ -1004,7 +1162,7 @@ const FuelIssue = () => {
                 <div>
                   <p className="text-sm font-medium text-blue-600 mb-2">Resolved</p>
                   <p className="text-3xl font-bold text-blue-900">{data.incidents.resolved}</p>
-                  <p className="text-xs text-blue-600 mt-2">{Math.round((data.incidents.resolved / data.incidents.totalIncidents) * 100)}% resolution rate</p>
+                  <p className="text-xs text-blue-600 mt-2">{Math.round((data.incidents.resolved / Math.max(data.incidents.totalIncidents, 1)) * 100)}% resolution rate</p>
                 </div>
                 <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
                   <Check className="w-7 h-7 text-white" />
@@ -1027,7 +1185,6 @@ const FuelIssue = () => {
           </>
         )}
       </div>
-
 
       {/* Analytics Chart */}
       <div id="analytics-chart" className="mb-8">
@@ -1266,45 +1423,14 @@ const FuelIssue = () => {
             <span>View All ({allFilteredItems.length})</span>
           </button>
           
-          {/* Export Button with Format Options */}
-          <div className="relative">
-            <button 
-              onClick={() => setShowExportOptions(!showExportOptions)}
-              disabled={allFilteredItems.length === 0}
-              className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
-            >
-              <Download className="w-4 h-4" />
-              <span>Export ({Math.min(allFilteredItems.length, recordsPerPage)})</span>
-              <ChevronDown className="w-4 h-4" />
-            </button>
-            
-            {showExportOptions && (
-              <div className="absolute right-0 mt-2 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
-                <div className="p-2">
-                  <p className="text-sm font-medium text-gray-700 mb-2">Select Format:</p>
-                  <div className="space-y-1">
-                    {[
-                      { value: 'csv', label: 'CSV File (.csv)', icon: '📄' },
-                      { value: 'excel', label: 'Excel File (.xls)', icon: '📊' },
-                      { value: 'json', label: 'JSON File (.json)', icon: '🔧' }
-                    ].map(format => (
-                      <button
-                        key={format.value}
-                        onClick={() => {
-                          setExportFormat(format.value);
-                          exportData();
-                        }}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-gray-100 rounded flex items-center space-x-2"
-                      >
-                        <span>{format.icon}</span>
-                        <span>{format.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          <button 
+            onClick={() => setShowExportModal(true)}
+            disabled={isLoading || allFilteredItems.length === 0}
+            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export ({Math.min(allFilteredItems.length, 1000)})</span>
+          </button>
         </div>
       </div>
 
@@ -1559,7 +1685,7 @@ const FuelIssue = () => {
                       <td className="px-6 py-5 whitespace-nowrap">
                         <span className={`px-2 py-1 text-xs font-medium rounded-full ${
                           item.ownership === 'Hired' 
-                            ? 'bg-orange-100 text-orange-800' 
+                            ? 'bg-orange-100 text-orange-800'
                             : 'bg-blue-100 text-blue-800'
                         }`}>
                           {item.ownership}
@@ -1573,18 +1699,25 @@ const FuelIssue = () => {
                             </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
-                            {item.location !== 'NA' ? (
-                              <button 
-                                onClick={() => openGoogleMaps(item.location)}
-                                className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 text-sm font-medium group"
-                              >
-                                <MapPin className="w-4 h-4 group-hover:animate-bounce" />
-                                <span>{item.location}</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </button>
-                            ) : (
-                              <span className="text-sm text-gray-500">NA</span>
-                            )}
+                            <div className="flex items-center space-x-1">
+                              <MapPin className="w-4 h-4 text-gray-400" />
+                              {getGoogleMapsUrl(item.location) ? (
+                                <div className="flex items-center space-x-1">
+                                  <a
+                                    href={getGoogleMapsUrl(item.location)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer max-w-xs truncate"
+                                    title="Click to view on Google Maps"
+                                  >
+                                    {item.location}
+                                  </a>
+                                  <ExternalLink className="w-3 h-3 text-blue-500" />
+                                </div>
+                              ) : (
+                                <p className="text-sm font-semibold text-gray-900">{item.location}</p>
+                              )}
+                            </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
                             <div className="flex items-center space-x-2 text-sm text-gray-900">
@@ -1619,18 +1752,25 @@ const FuelIssue = () => {
                             </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
-                            {item.location !== 'NA' ? (
-                              <button 
-                                onClick={() => openGoogleMaps(item.location)}
-                                className="flex items-center space-x-2 text-blue-600 hover:text-blue-800 text-sm font-medium group"
-                              >
-                                <MapPin className="w-4 h-4 group-hover:animate-bounce" />
-                                <span>{item.location}</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </button>
-                            ) : (
-                              <span className="text-sm text-gray-500">NA</span>
-                            )}
+                            <div className="flex items-center space-x-1">
+                              <MapPin className="w-4 h-4 text-gray-400" />
+                              {getGoogleMapsUrl(item.location) ? (
+                                <div className="flex items-center space-x-1">
+                                  <a
+                                    href={getGoogleMapsUrl(item.location)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer max-w-xs truncate"
+                                    title="Click to view on Google Maps"
+                                  >
+                                    {item.location}
+                                  </a>
+                                  <ExternalLink className="w-3 h-3 text-blue-500" />
+                                </div>
+                              ) : (
+                                <p className="text-sm font-semibold text-gray-900">{item.location}</p>
+                              )}
+                            </div>
                           </td>
                           <td className="px-6 py-5 whitespace-nowrap">
                             <div className="flex items-center space-x-2 text-sm text-gray-900">
@@ -1758,17 +1898,12 @@ const FuelIssue = () => {
             <span>Real-time monitoring active</span>
           </div>
           <span>•</span>
-          <span>Fuel Dispensing Management System</span>
+          <span>Fuel Issue</span>
         </div>
       </div>
 
-      {/* Click outside to close export options */}
-      {showExportOptions && (
-        <div 
-          className="fixed inset-0 z-0" 
-          onClick={() => setShowExportOptions(false)}
-        ></div>
-      )}
+      {/* Export Modal */}
+      {showExportModal && <ExportModal />}
     </div>
   );
 };
