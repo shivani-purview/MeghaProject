@@ -22,6 +22,7 @@ import UtilHireVsOwn from '../Utility/UtilHireVsOwn';
 import Surplus from '../Utility/Surplus';
 import Reports from '../Utility/Reports';
 import { useAuth } from '../Contexts/AuthContext';
+import FDMSNew from '../Fuel/FDMSNew';
 
 const DashboardCastleMatic = () => {
   const { logout } = useAuth();
@@ -45,7 +46,7 @@ const DashboardCastleMatic = () => {
             <Route path="fuel/fuel-level" element={<FuelLevelInTank />} />
             <Route path="fuel/hire-vs-own" element={<HireVsOwned />} />
             <Route path="fuel/fuel-debit" element={<FuelDebit />} />
-            <Route path="fuel/fdms" element={<FDMS />} />
+            <Route path="fuel/fdms" element={<FDMSNew />} />
 
             <Route path="utilization/vs-availability" element={<UtilVsAvail />} />
             <Route path="utilization/daily-log" element={<DailyLogs />} />
