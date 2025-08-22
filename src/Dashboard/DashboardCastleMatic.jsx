@@ -53,7 +53,7 @@ const DashboardCastleMatic = () => {
             <Route path="utilization/idle-reason" element={<IdleReason />} />
             <Route path="utilization/hire-vs-own" element={<UtilHireVsOwn />} />
             <Route path="utilization/surplus" element={<Surplus />} />
-            <Route path="utilization/reports" element={<Reports />} />
+            {/* <Route path="utilization/reports" element={<Reports />} /> */}
 
             <Route path="help-desk" element={<HelpDesk />} />
             <Route path="settings" element={<Settings />} />

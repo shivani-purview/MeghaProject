@@ -140,3 +140,13 @@ export async function fetchdailylogs({ fromDate, toDate, ownedOrHired = 'Both' }
     ownedOrHired,
   });
 }
+
+export async function getIdlingHours(fromDate, toDate, ownedOrHired = 'Both') {
+
+  return apiService.post('/v1/idling-hours', {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+    ownedOrHired,
+  });
+
+}

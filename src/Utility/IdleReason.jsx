@@ -1,7 +1,9 @@
-import { useState, useMemo, useCallback } from "react"
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
+import { useState, useMemo, useCallback, useEffect } from "react"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts"
+import { getIdlingHours } from '../Api/UtilityApi'
+import ApiService from '../Services/ApiService'
 
-// Simple SVG Icons
+// Enhanced SVG Icons including the ArrowUpDown fix
 const Car = ({ size = 24, className = "" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}>
     <path d="M3 11l1.5-4.5h15L21 11v5c0 .55-.45 1-1 1h-1c-.55 0-1-.45-1-1v-1H6v1c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-5zM6.5 16c.83 0 1.5-.67 1.5-1.5S7.33 13 6.5 13 5 13.67 5 14.5 5.67 16 6.5 16zm11 0c.83 0 1.5-.67 1.5-1.5S18.33 13 17.5 13 16 13.67 16 14.5 16.67 16 17.5 16z" />
@@ -41,7 +43,7 @@ const AlertTriangle = ({ size = 24, className = "" }) => (
     stroke="currentColor"
     strokeWidth="2"
     strokeLinecap="round"
-  strokeLinejoin="round"
+    strokeLinejoin="round"
     className={className}
   >
     <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
@@ -50,497 +52,1182 @@ const AlertTriangle = ({ size = 24, className = "" }) => (
   </svg>
 )
 
+const ChevronDown = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+)
+
+const ChevronUp = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="m18 15-6-6-6 6" />
+  </svg>
+)
+
+const Download = ({ size = 24, className = "" }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" x2="12" y1="15" y2="3" />
+  </svg>
+);
+
+const ArrowUpDown = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="m21 16-4 4-4-4" />
+    <path d="M17 20V4" />
+    <path d="m3 8 4-4 4 4" />
+    <path d="M7 4v16" />
+  </svg>
+)
+
+const Search = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="11" cy="11" r="8"/>
+    <path d="m21 21-4.35-4.35"/>
+  </svg>
+)
+
+const Filter = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+  </svg>
+)
+
+const Eye = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+    <circle cx="12" cy="12" r="3"/>
+  </svg>
+)
+
+const Check = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
+)
+
+const X = ({ size = 24, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <line x1="18" y1="6" x2="6" y2="18"/>
+    <line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+)
+
+// Helper to get yesterday's date
+const getYesterdayDate = () => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  return formatDate(yesterday);
+};
+
 // Helper to format date consistently
-const formatDate = (dateString) => {
-  if (!dateString) return "N/A"
-  try {
-    // Ensure dateString is correctly parsed as UTC to avoid timezone issues for comparison
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) {
-      throw new Error("Invalid Date String");
-    }
-    return date.toISOString().split("T")[0]; // Returns YYYY-MM-DD
-  } catch (e) {
-    console.error("Error formatting date:", e, "Input:", dateString);
+const formatDate = (dateInput) => {
+  if (!dateInput) return "N/A";
+  let date;
+  if (dateInput instanceof Date && !isNaN(dateInput)) {
+    date = dateInput;
+  } else {
+    date = new Date(dateInput);
+  }
+
+  if (isNaN(date.getTime())) {
+    console.error("Invalid Date String provided to formatDate:", dateInput);
     return "Invalid Date";
   }
-}
 
-// Mock Data Generation
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+};
+
+// Helper to convert idlingHours "HH:MM" format to decimal hours
+const parseIdlingHours = (idlingHours) => {
+  if (!idlingHours || idlingHours === "N/A") return 0;
+  
+  try {
+    const [hours, minutes] = idlingHours.split(':').map(Number);
+    return hours + (minutes / 60);
+  } catch (error) {
+    console.error("Error parsing idling hours:", idlingHours, error);
+    return 0;
+  }
+};
+
+// Generate mock data
 const generateMockData = () => {
   const assetTypes = ["Excavator", "Bulldozer", "Dump Truck", "Crane", "Loader", "Tipper"]
   const ownHireStatus = ["Owned", "Hired"]
-  const idleReasons = ["No Work Front", "Operator Not Available", "Breakdown", "Maintenance"]
-  const surplusReasons = ["Project Completion", "Contract Ended", "Equipment Upgrade", "Market Demand Low"]
+  const idleReasons = ["No Work Front", "Operator Not Available", "Breakdown", "Maintenance", "Other"]
+  const projects = ["Amas Dharbhanga", "Mumbai Coastal Road", "Delhi Metro Phase IV", "Bengaluru Airport Expansion", "Pune Ring Road", "Hyderabad ORR"]
 
   const data = []
-  const now = new Date()
 
-  for (let i = 0; i < 50; i++) {
-    const statusRand = Math.random()
-    let status,
-      reason,
-      agingDays = 0,
-      lastUsed = null,
-      idleSince = null
-
-    if (statusRand < 0.05) {
-      status = "Under Repair"
-      reason = "Scheduled Maintenance"
-    } else if (statusRand < 0.35) {
-      status = "Idle"
-      reason = idleReasons[Math.floor(Math.random() * idleReasons.length)]
-      agingDays = Math.floor(Math.random() * 15) + 1 // 1 to 15 days idle
-      idleSince = formatDate(new Date(now.getTime() - agingDays * 24 * 60 * 60 * 1000))
-    } else if (statusRand < 0.5) {
-      status = "Surplus"
-      reason = surplusReasons[Math.floor(Math.random() * surplusReasons.length)]
-      agingDays = Math.floor(Math.random() * 90) + 1 // 1 to 90 days surplus
-      // For surplus, lastUsed should be a past date, simulating when it became surplus
-      const randomPastDate = new Date(
-        now.getFullYear(),
-        now.getMonth() - Math.floor(Math.random() * 8), // Up to 8 months in the past
-        Math.floor(Math.random() * 28) + 1,
-      );
-      lastUsed = formatDate(randomPastDate);
-    } else {
-      status = "Operational"
-      reason = null
-    }
-
-    const vehicleId = `V${(i + 1000).toString()}`
+  for (let i = 0; i < 20; i++) {
     const equipmentNumber = `MH${Math.floor(1000 + Math.random() * 9000)}`
+    const vehicleId = `V${(i + 1000).toString()}`
+    const vehicleName = `Vehicle ${equipmentNumber}`
+    
+    const hours = Math.floor(Math.random() * 15) + 1;
+    const minutes = Math.floor(Math.random() * 60);
+    const idlingHours = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
 
     data.push({
       id: vehicleId,
       equipmentNumber,
+      vehicleName,
       type: assetTypes[Math.floor(Math.random() * assetTypes.length)],
       ownHire: ownHireStatus[Math.floor(Math.random() * ownHireStatus.length)],
-      status,
-      reason,
-      agingDays,
-      lastUsed, // Relevant for Surplus vehicles
-      idleSince, // Relevant for Idle vehicles
+      status: "Idle",
+      reason: "",
+      agingHours: parseIdlingHours(idlingHours),
+      idleSince: new Date().toISOString(),
+      project: projects[Math.floor(Math.random() * projects.length)],
+      idlingHoursDisplay: idlingHours
     })
   }
   return data
 }
 
-const VehicleDashboard = () => {
-  // State for main dashboard navigation and filters
-  const [selectedButton, setSelectedButton] = useState(null) // Controls which main view is active (e.g., "idle", "surplus")
-  const [filterOwnership, setFilterOwnership] = useState("All") // "All", "Owned", "Hired"
-  const [mainSearchTerm, setMainSearchTerm] = useState("") // Global search input
-  const [filterDate, setFilterDate] = useState("") // YYYY-MM-DD format for date filtering (e.g., "Idle Since" or "Last Used")
-  const [filterDateType, setFilterDateType] = useState("idleSince") // 'idleSince' or 'lastUsed' - determines which date field to filter on
+// UPDATED: Color palette for charts with additional colors for drill-down
+const COLORS = {
+  operational: '#10b981',
+  idle: '#f59e0b',
+  owned: '#3b82f6',
+  hired: '#8b5cf6',
+  critical: '#ef4444',
+  warning: '#f97316',
+  primary: '#6366f1',
+  secondary: '#64748b',
+  over6: '#ef4444',    // Red for over 6 hours
+  under6: '#10b981',   // Green for under 6 hours
+  category: '#9333ea', // Purple for categories
+  equipment: '#f59e0b' // Orange for equipment
+};
 
-  // State for drill-down functionality (nested graphs)
-  const [idleDrillLevel, setIdleDrillLevel] = useState(1) // 1: Reasons, 2: Asset Types, 3: Individual Assets
-  const [selectedDrillReason, setSelectedDrillReason] = useState(null) // Stores the reason selected for L2 drill-down
-  const [selectedDrillAssetType, setSelectedDrillAssetType] = useState(null) // Stores the asset type selected for L3 drill-down
-  const [topNFilter, setTopNFilter] = useState(10) // For limiting results in L3 individual asset view
+const IdleReason = () => {
+  const [filterOwnership, setFilterOwnership] = useState("All")
+  const [equipmentTypeFilter, setEquipmentTypeFilter] = useState("All")
+  const [mainSearchTerm, setMainSearchTerm] = useState("")
+  
+  // Set default date to yesterday
+  const [selectedDate, setSelectedDate] = useState(getYesterdayDate())
+  
+  const [filterTopLow, setFilterTopLow] = useState("All")
 
-  // State for alerts and assignments
-  const [alertAssignments, setAlertAssignments] = useState({}) // Stores assignments for overall alerts
-  const [editingAssignment, setEditingAssignment] = useState(null) // Which alert is currently being edited
-  const [dayAssignments, setDayAssignments] = useState({}) // Stores day-by-day work assignments for consecutive idle alerts
-  const [editingDayAssignment, setEditingDayAssignment] = useState(null) // Which day assignment is being edited
-  const [showConsecutiveAlertsBox, setShowConsecutiveAlertsBox] = useState(false) // Toggle visibility of the consecutive alerts section
+  // UPDATED: Chart drill down states with new 4-level structure
+  const [chartMode, setChartMode] = useState('overview') // 'overview', 'idle', 'nowork', 'nooperator', 'breakdown', 'surplus'
+  const [chartLevel, setChartLevel] = useState(1) // 1-4 levels as requested
+  const [chartFilters, setChartFilters] = useState({})
+  const [chartBreadcrumb, setChartBreadcrumb] = useState(['Fleet Overview'])
 
-  // State for manual reason/date editing for individual vehicles
-  const [editingIdleReasonId, setEditingIdleReasonId] = useState(null)
-  const [currentIdleReason, setCurrentIdleReason] = useState({ reason: "", date: "" })
-  const [editingSurplusReasonId, setEditingSurplusReasonId] = useState(null)
-  const [currentSurplusReason, setCurrentSurplusReason] = useState({ reason: "", date: "" })
+  // Table sorting states
+  const [sortField, setSortField] = useState('vehicleName')
+  const [sortDirection, setSortDirection] = useState('asc')
+
+  // State for API data
+  const [idlingData, setIdlingData] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  // State for dropdown-based reason assignments
+  const [alertReasonAssignments, setAlertReasonAssignments] = useState({});
+  const [expandedAlertRows, setExpandedAlertRows] = useState({});
+
   const idleReasonOptions = ["No Work Front", "Operator Not Available", "Breakdown", "Maintenance", "Other"];
   const surplusReasonOptions = ["Project Completion", "Contract Ended", "Equipment Upgrade", "Market Demand Low", "Other"];
 
-  // Initialize and manage the raw (unfiltered) vehicle data
-  const [localRawData, setLocalRawData] = useState(generateMockData())
+  const DAILY_IDLE_THRESHOLD_HOURS = 6;
 
-  // Memoized: Base filtered data based on main filters (ownership, search, status button, date filter)
-  // This is the foundation for all other calculations and displays.
-  const baseFilteredData = useMemo(() => {
-    let filtered = localRawData; // Start with the raw data
+  // Pagination states
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
 
-    // Apply Ownership Filter
-    if (filterOwnership !== "All") {
-      filtered = filtered.filter((v) => v.ownHire === filterOwnership);
-    }
+  // Export states
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
+  const [customExportCount, setCustomExportCount] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
-    // Apply Status Button Filter
-    if (selectedButton) {
-      if (selectedButton === "idle") {
-        filtered = filtered.filter((v) => v.status === "Idle");
-        // Apply date filter for idle since
-        if (filterDate && filterDateType === "idleSince") {
-          const filterDateTime = new Date(filterDate);
-          filtered = filtered.filter((v) => {
-            if (v.idleSince && v.idleSince !== "N/A") {
-              const idleSinceTime = new Date(v.idleSince);
-              // Compare dates (ignoring time for 'on or before' logic)
-              return idleSinceTime.setHours(0, 0, 0, 0) <= filterDateTime.setHours(0, 0, 0, 0);
-            }
-            return false;
-          });
-        }
-      } else if (selectedButton === "surplus") {
-        filtered = filtered.filter((v) => v.status === "Surplus");
-        // Apply date filter for last used
-        if (filterDate && filterDateType === "lastUsed") {
-          const filterDateTime = new Date(filterDate);
-          filtered = filtered.filter((v) => {
-            if (v.lastUsed && v.lastUsed !== "N/A") {
-              const lastUsedTime = new Date(v.lastUsed);
-              // Compare dates (ignoring time for 'on or before' logic)
-              return lastUsedTime.setHours(0, 0, 0, 0) <= filterDateTime.setHours(0, 0, 0, 0);
-            }
-            return false;
-          });
-        }
-      } else if (selectedButton === "operational") {
-        filtered = filtered.filter((v) => v.status === "Operational");
-      } else if (selectedButton === "nowork") {
-        filtered = filtered.filter((v) => v.status === "Idle" && v.reason === "No Work Front");
-      } else if (selectedButton === "nooperator") {
-        filtered = filtered.filter((v) => v.status === "Idle" && v.reason === "Operator Not Available");
-      } else if (selectedButton === "breakdown") {
-        filtered = filtered.filter((v) => v.status === "Idle" && v.reason === "Breakdown");
+  // Fetch data function
+  const fetchIdlingData = useCallback(async (date) => {
+    setLoading(true);
+    setError(null);
+    
+    try {
+      const token = localStorage.getItem('accessToken');
+      if (!token) {
+        throw new Error('No authentication token found. Please login.');
       }
+
+      if (ApiService.isTokenExpired()) {
+        throw new Error('Authentication token expired. Please login again.');
+      }
+
+      console.log('🔄 Fetching idling data for date:', date);
+      const response = await getIdlingHours(date, date);
+      console.log('📊 Idling data retrieved:', response);
+      
+      const transformedData = response.map((item, index) => ({
+        id: `V${index + 1000}`,
+        equipmentNumber: item.vehicleName,
+        vehicleName: item.vehicleName,
+        type: item.vehicleCategory || "Unknown",
+        ownHire: item.ownedOrHired,
+        status: "Idle",
+        reason: "",
+        agingHours: parseIdlingHours(item.idlingHours),
+        idleSince: new Date().toISOString(),
+        project: item.project,
+        idlingHoursDisplay: item.idlingHours
+      }));
+
+      setIdlingData(transformedData);
+    } catch (error) {
+      console.error('❌ Failed to fetch idling data:', error);
+      
+      if (error.message.includes('No vehicle data found') || 
+          error.message.includes('HTTP 500')) {
+        setError(`No vehicle data available for ${date}. Please select a different date.`);
+        setIdlingData([]);
+      } else if (error.message.includes('401') || error.message.includes('403')) {
+        ApiService.clearAuthData();
+        window.location.href = '/login';
+        return;
+      } else {
+        setError(`API Error: ${error.message}`);
+        console.log('🔄 Using fallback mock data');
+        const mockData = generateMockData();
+        setIdlingData(mockData);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Load data on component mount and when date changes
+  useEffect(() => {
+    fetchIdlingData(selectedDate);
+  }, [selectedDate, fetchIdlingData]);
+
+  // Sort handler
+  const handleSort = useCallback((field) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+    setCurrentPage(1);
+  }, [sortField, sortDirection]);
+
+  // Enhanced data with reason assignments
+  const enhancedIdlingData = useMemo(() => {
+    return idlingData.map(vehicle => {
+      const assignment = alertReasonAssignments[vehicle.id];
+      if (assignment) {
+        return {
+          ...vehicle,
+          reason: assignment.reason,
+          idleSince: assignment.date + 'T' + String(assignment.hours).padStart(2, '0') + ':00:00.000Z'
+        };
+      }
+      return vehicle;
+    });
+  }, [idlingData, alertReasonAssignments]);
+
+  // Dynamically get unique equipment types
+  const uniqueEquipmentTypes = useMemo(() => {
+    const types = new Set(enhancedIdlingData.map(v => v.type));
+    return ["All", ...Array.from(types).sort()];
+  }, [enhancedIdlingData]);
+
+  // UPDATED: Apply chart filters for new drill-down structure
+  const chartFilteredData = useMemo(() => {
+    let filtered = [...enhancedIdlingData];
+
+    Object.entries(chartFilters).forEach(([key, value]) => {
+      switch (key) {
+        case 'idleThreshold':
+          if (value === 'over6') {
+            filtered = filtered.filter(v => v.agingHours >= 6);
+          } else if (value === 'under6') {
+            filtered = filtered.filter(v => v.agingHours < 6);
+          }
+          break;
+        case 'ownership':
+          filtered = filtered.filter(v => v.ownHire === value);
+          break;
+        case 'category':
+          filtered = filtered.filter(v => v.type === value);
+          break;
+        case 'equipment':
+          filtered = filtered.filter(v => v.id === value);
+          break;
+        case 'reason':
+          filtered = filtered.filter(v => v.reason === value);
+          break;
+      }
+    });
+
+    return filtered;
+  }, [enhancedIdlingData, chartFilters]);
+
+  // Filtered data for table (includes chart filters + regular filters)
+  const filteredTableData = useMemo(() => {
+    let vehicles = [...chartFilteredData];
+
+    // Apply regular filters
+    if (filterOwnership !== "All") {
+      vehicles = vehicles.filter(v => v.ownHire === filterOwnership);
     }
 
-    // Apply Main Search Term Filter
+    if (equipmentTypeFilter !== "All") {
+      vehicles = vehicles.filter(v => v.type === equipmentTypeFilter);
+    }
+
     if (mainSearchTerm) {
       const searchLower = mainSearchTerm.toLowerCase();
-      filtered = filtered.filter((item) =>
-        Object.values(item).some((value) => String(value).toLowerCase().includes(searchLower)),
+      vehicles = vehicles.filter(item =>
+        (item.vehicleName && item.vehicleName.toLowerCase().includes(searchLower)) ||
+        (item.equipmentNumber && item.equipmentNumber.toLowerCase().includes(searchLower)) ||
+        (item.type && item.type.toLowerCase().includes(searchLower)) ||
+        (item.reason && item.reason.toLowerCase().includes(searchLower)) ||
+        (item.project && item.project.toLowerCase().includes(searchLower))
       );
     }
-    return filtered;
-  }, [localRawData, filterOwnership, selectedButton, mainSearchTerm, filterDate, filterDateType]);
 
-  // Memoized: Data for the current drill-down level for charts and details table
-  // This data is a subset of baseFilteredData based on drill-down selections.
-  const currentDrillDownData = useMemo(() => {
-    let drilledData = baseFilteredData;
-
-    // Apply Reason Filter for L2/L3
-    if (selectedDrillReason) {
-      drilledData = drilledData.filter((v) => v.reason === selectedDrillReason);
+    // Apply Top/Low filters
+    if (filterTopLow === "Top 5") {
+      vehicles = [...vehicles].sort((a, b) => b.agingHours - a.agingHours).slice(0, 5);
+    } else if (filterTopLow === "Low 5") {
+      vehicles = [...vehicles].sort((a, b) => a.agingHours - b.agingHours).slice(0, 5);
     }
-    // Apply Asset Type Filter for L3
-    if (selectedDrillAssetType) {
-      drilledData = drilledData.filter((v) => v.type === selectedDrillAssetType);
-    }
-    return drilledData;
-  }, [baseFilteredData, selectedDrillReason, selectedDrillAssetType]); // Depends on baseFilteredData AND drill selections
 
-  // Memoized: Stats for the main dashboard buttons (always based on raw data for overall counts)
+    // Apply sorting
+    if (sortField) {
+      vehicles.sort((a, b) => {
+        let aVal = a[sortField];
+        let bVal = b[sortField];
+        
+        // Handle different data types
+        if (typeof aVal === 'string') aVal = aVal.toLowerCase();
+        if (typeof bVal === 'string') bVal = bVal.toLowerCase();
+        
+        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+      });
+    }
+
+    return vehicles;
+  }, [chartFilteredData, filterOwnership, equipmentTypeFilter, mainSearchTerm, filterTopLow, sortField, sortDirection]);
+
+  // UPDATED: Calculate comprehensive statistics using enhanced data (DYNAMIC TOTALS)
   const stats = useMemo(() => {
-    const idle = localRawData.filter((v) => v.status === "Idle")
-    const surplus = localRawData.filter((v) => v.status === "Surplus")
-    const operational = localRawData.filter((v) => v.status === "Operational")
-    const noWork = idle.filter((v) => v.reason === "No Work Front")
-    const noOperator = idle.filter((v) => v.reason === "Operator Not Available")
-    const breakdown = idle.filter((v) => v.reason === "Breakdown")
+    const totalVehicles = enhancedIdlingData.length; // CHANGED: Use actual data length
+    const idle = enhancedIdlingData.filter(v => v.status === "Idle");
+    const noWork = enhancedIdlingData.filter(v => v.reason === "No Work Front");
+    const noOperator = enhancedIdlingData.filter(v => v.reason === "Operator Not Available");
+    const breakdown = enhancedIdlingData.filter(v => v.reason === "Breakdown");
+    const surplus = enhancedIdlingData.filter(v => v.reason === "Other");
 
     return {
-      total: localRawData.length,
+      total: totalVehicles,
       idle: {
         total: idle.length,
-        owned: idle.filter((v) => v.ownHire === "Owned").length,
-        hired: idle.filter((v) => v.ownHire === "Hired").length,
+        owned: idle.filter(v => v.ownHire === "Owned").length,
+        hired: idle.filter(v => v.ownHire === "Hired").length,
       },
       surplus: {
         total: surplus.length,
-        owned: surplus.filter((v) => v.ownHire === "Owned").length,
-        hired: surplus.filter((v) => v.ownHire === "Hired").length,
+        owned: surplus.filter(v => v.ownHire === "Owned").length,
+        hired: surplus.filter(v => v.ownHire === "Hired").length,
       },
       operational: {
-        total: operational.length,
-        owned: operational.filter((v) => v.ownHire === "Owned").length,
-        hired: operational.filter((v) => v.ownHire === "Hired").length,
+        total: totalVehicles, // CHANGED: Use actual total
+        owned: Math.round(totalVehicles * 0.5), // Approximate split
+        hired: totalVehicles - Math.round(totalVehicles * 0.5),
+        active: totalVehicles - idle.length // CHANGED: Calculate based on actual total
       },
       noWork: {
         total: noWork.length,
-        owned: noWork.filter((v) => v.ownHire === "Owned").length,
-        hired: noWork.filter((v) => v.ownHire === "Hired").length,
+        owned: noWork.filter(v => v.ownHire === "Owned").length,
+        hired: noWork.filter(v => v.ownHire === "Hired").length,
       },
       noOperator: {
         total: noOperator.length,
-        owned: noOperator.filter((v) => v.ownHire === "Owned").length,
-        hired: noOperator.filter((v) => v.ownHire === "Hired").length,
+        owned: noOperator.filter(v => v.ownHire === "Owned").length,
+        hired: noOperator.filter(v => v.ownHire === "Hired").length,
       },
       breakdown: {
         total: breakdown.length,
-        owned: breakdown.filter((v) => v.ownHire === "Owned").length,
-        hired: breakdown.filter((v) => v.ownHire === "Hired").length,
+        owned: breakdown.filter(v => v.ownHire === "Owned").length,
+        hired: breakdown.filter(v => v.ownHire === "Hired").length,
       },
-    }
-  }, [localRawData]); // Depends only on raw data, so the main card counts update with any data change
-
-  // Memoized: Idle specific stats for the summary boxes (always based on raw data for overall idle summary)
-  const idleStats = useMemo(() => {
-    const idleVehicles = localRawData.filter((v) => v.status === "Idle");
-    const idleOver6Hours = idleVehicles.filter((v) => {
-      // Assuming agingDays are in days. To convert to hours for comparison:
-      // If idleSince is defined, calculate actual hours. Otherwise, use agingDays * 24 as a proxy.
-      if (v.idleSince && v.idleSince !== "N/A") {
-        const idleStartDate = new Date(v.idleSince);
-        const now = new Date();
-        const diffHours = (now.getTime() - idleStartDate.getTime()) / (1000 * 60 * 60);
-        return diffHours > 6;
-      }
-      return v.agingDays * 24 > 6; // Fallback if idleSince isn't reliably available for calculation
-    });
-
-    const totalVehicles = localRawData.length;
-    const idleCount = idleVehicles.length;
-    const idleOver6HoursCount = idleOver6Hours.length;
-    const idleOver6HoursPercentage = totalVehicles > 0 ? (idleOver6HoursCount / totalVehicles) * 100 : 0;
-
-    return {
-      totalIdle: idleCount,
-      idleOver6Hours: idleOver6HoursCount,
-      idleOver6HoursPercentage: idleOver6HoursPercentage.toFixed(1),
-      idleUnder6Hours: idleCount - idleOver6HoursCount,
     };
-  }, [localRawData]);
+  }, [enhancedIdlingData]);
 
-  // Memoized: Consecutive idle alerts logic (uses raw data to find all alerts, then applies filter/assignments)
-  const consecutiveIdleAlerts = useMemo(() => {
-    return localRawData
-      .filter((v) => v.status === "Idle" && v.agingDays >= 2) // Filter for 2 or more consecutive idle days
-      .map((v) => {
-        const days = [];
-        const startDate = v.idleSince ? new Date(v.idleSince) : new Date(); // Use idleSince for start date
-
-        for (let i = 0; i < v.agingDays; i++) {
-          const currentDate = new Date(startDate);
-          currentDate.setDate(startDate.getDate() + i);
-          const dateKey = formatDate(currentDate);
-
-          days.push({
-            date: dateKey,
-            dayNumber: i + 1,
-            assignedWork: dayAssignments[`${v.id}-${dateKey}`] || null, // Check day-specific assignments
-          });
-        }
-
+  // UPDATED: Chart data generator for new 4-level drill-down with descending sort
+  const getChartData = useCallback(() => {
+    if (chartLevel === 1) {
+      // Level 1: PIE CHART - Vehicles >=6 hrs vs <6 hrs (Dynamic Total) OR specific reason breakdown
+      if (chartMode === 'overview') {
+        const over6 = enhancedIdlingData.filter(v => v.agingHours >= 6).length;
+        const under6 = stats.total - over6;
+        
+        const data = [
+          { name: 'Idle ≥ 6 Hours', value: over6, color: COLORS.over6, key: 'over6' },
+          { name: 'Idle < 6 Hours', value: under6, color: COLORS.under6, key: 'under6' }
+        ].sort((a, b) => b.value - a.value); // ADDED: Sort descending
+        
         return {
-          id: `alert-${v.id}`,
-          vehicleId: v.id,
-          equipmentNumber: v.equipmentNumber,
-          type: v.type,
-          reason: v.reason,
-          consecutiveDays: v.agingDays,
-          startDate: v.idleSince,
-          // Calculate expected resolution date as (start date + 3 days)
-          expectedResolutionDate: v.idleSince ? formatDate(
-            new Date(new Date(v.idleSince).getTime() + 3 * 24 * 60 * 60 * 1000),
-          ) : "N/A",
-          assignedTo: alertAssignments[`alert-${v.id}`] || null, // Check overall alert assignments
-          days: days, // Added day-by-day breakdown
+          type: 'pie',
+          title: `Fleet Idle Duration Overview (Total: ${stats.total} Vehicles)`,
+          data
         };
-      });
-  }, [localRawData, alertAssignments, dayAssignments]); // Depends on raw data and assignment states
-
-  // Handler for main dashboard button clicks
-  const handleButtonClick = useCallback(
-    (buttonName) => {
-      setSelectedButton(buttonName)
-      setIdleDrillLevel(1) // Reset drill level on main button click
-      setSelectedDrillReason(null) // Clear drill selections
-      setSelectedDrillAssetType(null) // Clear drill selections
-      setShowConsecutiveAlertsBox(false) // Hide consecutive alerts when a main button is clicked
-      setFilterDate("") // Clear date filter
-      // Set the date filter type based on the selected button
-      if (buttonName === "idle") {
-        setFilterDateType("idleSince")
-      } else if (buttonName === "surplus") {
-        setFilterDateType("lastUsed")
       } else {
-        setFilterDateType("none") // For other buttons, no specific date filter applies initially
+        // FIXED: Show specific reason breakdown for card clicks
+        const reasonMap = {
+          'idle': null,
+          'nowork': 'No Work Front',
+          'nooperator': 'Operator Not Available',
+          'breakdown': 'Breakdown',
+          'surplus': 'Other'
+        };
+        
+        let targetVehicles = enhancedIdlingData;
+        if (reasonMap[chartMode]) {
+          targetVehicles = enhancedIdlingData.filter(v => v.reason === reasonMap[chartMode]);
+        } else if (chartMode === 'idle') {
+          targetVehicles = enhancedIdlingData.filter(v => v.status === 'Idle');
+        }
+        
+        const owned = targetVehicles.filter(v => v.ownHire === "Owned").length;
+        const hired = targetVehicles.filter(v => v.ownHire === "Hired").length;
+        
+        const data = [
+          { name: 'Owned', value: owned, color: COLORS.owned, key: 'owned' },
+          { name: 'Hired', value: hired, color: COLORS.hired, key: 'hired' }
+        ].sort((a, b) => b.value - a.value); // ADDED: Sort descending
+        
+        const modeTitle = {
+          'idle': 'Idle Vehicles',
+          'nowork': 'No Work Front Vehicles',
+          'nooperator': 'No Operator Vehicles',
+          'breakdown': 'Breakdown Vehicles',
+          'surplus': 'Surplus Vehicles'
+        };
+        
+        return {
+          type: 'bar',
+          title: `${modeTitle[chartMode]} by Ownership`,
+          data
+        };
       }
-    },
-    [],
-  )
-
-  // Handler for drill-down actions on charts
-  const handleDrillDown = useCallback((level, selection = null) => {
-    setIdleDrillLevel(level)
-    if (level === 2 && selection) {
-      setSelectedDrillReason(selection)
-      setSelectedDrillAssetType(null) // Reset L3 selection when going to L2
-    } else if (level === 3 && selection) {
-      setSelectedDrillAssetType(selection)
-    } else if (level === 1) {
-      // Reset all drill selections when going back to L1
-      setSelectedDrillReason(null)
-      setSelectedDrillAssetType(null)
-    }
-  }, [])
-
-  // Function to prepare data for the charts based on the current drill level
-  const getCurrentChartData = useCallback(() => {
-    let dataToChart = currentDrillDownData // Start with the data filtered by main filters and current drill level
-
-    if (idleDrillLevel === 1) {
-      // Level 1: Primary reasons (e.g., No Work Front, Operator Not Available, Breakdown, Project Completion, etc.)
-      const aggregated = dataToChart.reduce((acc, v) => {
-        const key = v.reason || "Unknown/Other" // Group by reason, handle null reasons
-        if (!acc[key]) {
-          acc[key] = { total: 0, owned: 0, hired: 0 }
+    } else if (chartLevel === 2) {
+      // Level 2: BAR CHART - Hired vs Owned for selected threshold OR duration breakdown
+      if (chartMode === 'overview') {
+        const thresholdFilter = chartFilters.idleThreshold;
+        const targetVehicles = enhancedIdlingData.filter(v => 
+          thresholdFilter === 'over6' ? v.agingHours >= 6 : v.agingHours < 6
+        );
+        
+        const owned = targetVehicles.filter(v => v.ownHire === "Owned").length;
+        const hired = targetVehicles.filter(v => v.ownHire === "Hired").length;
+        
+        const data = [
+          { name: 'Owned', value: owned, color: COLORS.owned, key: 'owned' },
+          { name: 'Hired', value: hired, color: COLORS.hired, key: 'hired' }
+        ].sort((a, b) => b.value - a.value); // ADDED: Sort descending
+        
+        return {
+          type: 'bar',
+          title: `${thresholdFilter === 'over6' ? 'Vehicles ≥ 6 Hours' : 'Vehicles < 6 Hours'} by Ownership`,
+          data
+        };
+      } else {
+        // Show idle duration breakdown for specific card mode
+        const reasonMap = {
+          'idle': null,
+          'nowork': 'No Work Front',
+          'nooperator': 'Operator Not Available',
+          'breakdown': 'Breakdown',
+          'surplus': 'Other'
+        };
+        
+        const ownershipFilter = chartFilters.ownership;
+        
+        let targetVehicles = enhancedIdlingData;
+        if (reasonMap[chartMode]) {
+          targetVehicles = targetVehicles.filter(v => v.reason === reasonMap[chartMode]);
+        } else if (chartMode === 'idle') {
+          targetVehicles = targetVehicles.filter(v => v.status === 'Idle');
         }
-        acc[key].total++
-        acc[key][v.ownHire.toLowerCase()]++
-        return acc
-      }, {})
-      return Object.entries(aggregated).map(([name, data]) => ({
-        name,
-        value: data.total, // Total count for the bar height
-        owned: data.owned,
-        hired: data.hired,
-      }))
-    } else if (idleDrillLevel === 2) {
-      // Level 2: Asset type breakdown for the selected reason (or overall if no reason selected for L1)
-      const aggregated = dataToChart.reduce((acc, v) => {
-        const key = v.type
-        if (!acc[key]) {
-          acc[key] = { total: 0, owned: 0, hired: 0 }
+        if (ownershipFilter) {
+          targetVehicles = targetVehicles.filter(v => v.ownHire === ownershipFilter);
         }
-        acc[key].total++
-        acc[key][v.ownHire.toLowerCase()]++
-        return acc
-      }, {})
-      return Object.entries(aggregated).map(([name, data]) => ({
-        name,
-        value: data.total,
-        owned: data.owned,
-        hired: data.hired,
-      }))
-    } else if (idleDrillLevel === 3) {
-      // Level 3: Individual assets (e.g., equipment number) with aging days
-      return dataToChart.map((asset) => ({
-        name: asset.equipmentNumber, // X-axis label
-        value: asset.agingDays || 1, // Y-axis value: Use agingDays for duration, default to 1 if not applicable
-        type: asset.type,
-        reason: asset.reason,
-        ownership: asset.ownHire,
-      })).slice(0, topNFilter); // Apply topNFilter here for limiting individual assets
+        
+        const over6 = targetVehicles.filter(v => v.agingHours >= 6).length;
+        const under6 = targetVehicles.filter(v => v.agingHours < 6).length;
+        
+        const data = [
+          { name: 'Idle ≥ 6 Hours', value: over6, color: COLORS.over6, key: 'over6' },
+          { name: 'Idle < 6 Hours', value: under6, color: COLORS.under6, key: 'under6' }
+        ].sort((a, b) => b.value - a.value); // ADDED: Sort descending
+        
+        return {
+          type: 'bar',
+          title: `${ownershipFilter || 'All'} - Idle Duration Breakdown`,
+          data
+        };
+      }
+    } else if (chartLevel === 3) {
+      // Level 3: BAR CHART - Vehicle categories for selected filters
+      const reasonMap = {
+        'idle': null,
+        'nowork': 'No Work Front',
+        'nooperator': 'Operator Not Available',
+        'breakdown': 'Breakdown',
+        'surplus': 'Other'
+      };
+      
+      let targetVehicles = enhancedIdlingData;
+      
+      // Apply filters based on mode and chart filters
+      if (chartMode !== 'overview') {
+        if (reasonMap[chartMode]) {
+          targetVehicles = targetVehicles.filter(v => v.reason === reasonMap[chartMode]);
+        } else if (chartMode === 'idle') {
+          targetVehicles = targetVehicles.filter(v => v.status === 'Idle');
+        }
+      }
+      
+      if (chartFilters.idleThreshold) {
+        targetVehicles = targetVehicles.filter(v => 
+          chartFilters.idleThreshold === 'over6' ? v.agingHours >= 6 : v.agingHours < 6
+        );
+      }
+      if (chartFilters.ownership) {
+        targetVehicles = targetVehicles.filter(v => v.ownHire === chartFilters.ownership);
+      }
+      
+      // Group by category
+      const categoryGroups = {};
+      targetVehicles.forEach(v => {
+        const category = v.type || 'Unknown';
+        categoryGroups[category] = (categoryGroups[category] || 0) + 1;
+      });
+      
+      const data = Object.entries(categoryGroups).map(([category, count]) => ({
+        name: category,
+        value: count,
+        color: COLORS.category,
+        key: category
+      })).sort((a, b) => b.value - a.value); // ADDED: Sort descending
+      
+      return {
+        type: 'bar',
+        title: `Vehicle Categories - ${chartFilters.ownership || 'All'} (${chartFilters.idleThreshold === 'over6' ? '≥6hrs' : chartFilters.idleThreshold === 'under6' ? '<6hrs' : 'All'})`,
+        data
+      };
+    } else if (chartLevel === 4) {
+      // Level 4: BAR CHART - Individual equipment names for selected category
+      const reasonMap = {
+        'idle': null,
+        'nowork': 'No Work Front',
+        'nooperator': 'Operator Not Available',
+        'breakdown': 'Breakdown',
+        'surplus': 'Other'
+      };
+      
+      let targetVehicles = enhancedIdlingData;
+      
+      // Apply all filters
+      if (chartMode !== 'overview') {
+        if (reasonMap[chartMode]) {
+          targetVehicles = targetVehicles.filter(v => v.reason === reasonMap[chartMode]);
+        } else if (chartMode === 'idle') {
+          targetVehicles = targetVehicles.filter(v => v.status === 'Idle');
+        }
+      }
+      
+      if (chartFilters.idleThreshold) {
+        targetVehicles = targetVehicles.filter(v => 
+          chartFilters.idleThreshold === 'over6' ? v.agingHours >= 6 : v.agingHours < 6
+        );
+      }
+      if (chartFilters.ownership) {
+        targetVehicles = targetVehicles.filter(v => v.ownHire === chartFilters.ownership);
+      }
+      if (chartFilters.category) {
+        targetVehicles = targetVehicles.filter(v => v.type === chartFilters.category);
+      }
+      
+      // ADDED: Sort vehicles by idle hours in descending order, then take top 15
+      const sortedVehicles = targetVehicles
+        .sort((a, b) => b.agingHours - a.agingHours) // Sort by idle hours descending
+        .slice(0, 15); // Take top 15
+      
+      const data = sortedVehicles.map(v => ({
+        name: v.vehicleName || v.equipmentNumber,
+        value: Math.round(v.agingHours * 10) / 10, // Show actual idle hours
+        color: COLORS.equipment,
+        key: v.id
+      }));
+      
+      return {
+        type: 'bar',
+        title: `Individual Equipment - ${chartFilters.category || 'All Categories'} (Top 15 by Idle Hours)`,
+        data
+      };
     }
-    return []
-  }, [currentDrillDownData, idleDrillLevel, topNFilter]) // Depends on drilled data, drill level, and top N filter
 
-  // Handlers for alert assignments
-  const handleAlertAssignment = useCallback((alertId, assignee) => {
-    setAlertAssignments((prev) => ({
+    return { type: 'bar', title: 'No Data', data: [] };
+  }, [chartLevel, chartFilters, enhancedIdlingData, stats.total, chartMode]);
+
+  // UPDATED: Chart interaction handlers for new drill-down flow
+  const handleChartClick = useCallback((data) => {
+    const newFilters = { ...chartFilters };
+    let breadcrumbItem = '';
+
+    if (chartLevel === 1) {
+      // Level 1: User clicked on duration slice or ownership bar
+      if (data.key === 'over6' || data.key === 'under6') {
+        newFilters.idleThreshold = data.key;
+        breadcrumbItem = data.name;
+      } else if (data.key === 'owned' || data.key === 'hired') {
+        newFilters.ownership = data.key === 'owned' ? 'Owned' : 'Hired';
+        breadcrumbItem = data.name;
+      }
+      setChartLevel(2);
+    } else if (chartLevel === 2) {
+      // Level 2: User clicked on owned/hired bar or duration bar
+      if (data.key === 'owned' || data.key === 'hired') {
+        newFilters.ownership = data.key === 'owned' ? 'Owned' : 'Hired';
+        breadcrumbItem = data.name;
+        setChartLevel(3);
+      } else if (data.key === 'over6' || data.key === 'under6') {
+        newFilters.idleThreshold = data.key;
+        breadcrumbItem = data.name;
+        setChartLevel(3);
+      }
+    } else if (chartLevel === 3) {
+      // Level 3: User clicked on category bar
+      newFilters.category = data.key;
+      breadcrumbItem = data.name;
+      setChartLevel(4);
+    } else if (chartLevel === 4) {
+      // Level 4: User clicked on individual equipment - go to table
+      newFilters.equipment = data.key;
+      breadcrumbItem = data.name;
+      scrollToTable();
+    }
+
+    setChartFilters(newFilters);
+    if (breadcrumbItem) {
+      setChartBreadcrumb(prev => [...prev, breadcrumbItem]);
+    }
+  }, [chartLevel, chartFilters]);
+
+  const scrollToTable = () => {
+    setTimeout(() => {
+      const tableElement = document.getElementById('vehicles-table');
+      if (tableElement) {
+        tableElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 100);
+  };
+
+  // UPDATED: Card click handler for proper reason filtering
+  const handleCardClick = useCallback((cardType) => {
+    setChartMode(cardType);
+    setChartLevel(1);
+    setChartFilters({}); // Reset filters when switching modes
+    
+    let breadcrumbItem = '';
+    switch (cardType) {
+      case 'idle':
+        breadcrumbItem = 'Idle Vehicles Analysis';
+        break;
+      case 'nowork':
+        breadcrumbItem = 'No Work Front Analysis';
+        break;
+      case 'nooperator':
+        breadcrumbItem = 'No Operator Analysis';
+        break;
+      case 'breakdown':
+        breadcrumbItem = 'Breakdown Analysis';
+        break;
+      case 'surplus':
+        breadcrumbItem = 'Surplus Analysis';
+        break;
+      default:
+        breadcrumbItem = 'Fleet Overview';
+    }
+    
+    setChartBreadcrumb(['Fleet Overview', breadcrumbItem]);
+    
+    // Scroll to chart
+    setTimeout(() => {
+      const chartElement = document.getElementById('analytics-chart');
+      if (chartElement) {
+        chartElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 100);
+  }, []);
+
+  const clearChartFilters = useCallback(() => {
+    setChartMode('overview');
+    setChartLevel(1);
+    setChartFilters({});
+    setChartBreadcrumb(['Fleet Overview']);
+  }, []);
+
+  const navigateToBreadcrumb = useCallback((index) => {
+    if (index === 0) {
+      clearChartFilters();
+    } else {
+      const newBreadcrumb = chartBreadcrumb.slice(0, index + 1);
+      setChartBreadcrumb(newBreadcrumb);
+      setChartLevel(index + 1);
+      
+      // Rebuild filters based on breadcrumb level
+      const newFilters = {};
+      if (index >= 1 && chartFilters.idleThreshold) {
+        newFilters.idleThreshold = chartFilters.idleThreshold;
+      }
+      if (index >= 2 && chartFilters.ownership) {
+        newFilters.ownership = chartFilters.ownership;
+      }
+      if (index >= 3 && chartFilters.category) {
+        newFilters.category = chartFilters.category;
+      }
+      setChartFilters(newFilters);
+    }
+  }, [chartBreadcrumb, chartFilters, clearChartFilters]);
+
+  // Custom Tooltip Components
+  const CustomTooltip = ({ active, payload, label }) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl">
+          <p className="font-semibold text-gray-900 mb-2">{`${label}: ${data.value}`}</p>
+          <div className="mt-2 pt-2 border-t">
+            <p className="text-xs text-blue-600 font-medium">
+              {chartLevel < 4 ? 'Click to drill down' : 'Click to view in table'}
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const CustomPieTooltip = ({ active, payload, label }) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl">
+          <p className="font-semibold text-gray-900 mb-2">{`${data.name}: ${data.value}`}</p>
+          <div className="mt-2 pt-2 border-t">
+            <p className="text-xs text-blue-600 font-medium">
+              Click to drill down
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  // Pagination calculations
+  const totalPages = useMemo(() => {
+    return Math.ceil(filteredTableData.length / itemsPerPage);
+  }, [filteredTableData.length, itemsPerPage]);
+
+  const currentTableData = useMemo(() => {
+    const startIndex = (currentPage - 1) * itemsPerPage;
+    const endIndex = startIndex + itemsPerPage;
+    return filteredTableData.slice(startIndex, endIndex);
+  }, [filteredTableData, currentPage, itemsPerPage]);
+
+  // Export functions with custom count support
+  const getExportData = () => {
+    const maxExport = parseInt(customExportCount) || filteredTableData.length;
+    return filteredTableData.slice(0, maxExport);
+  };
+
+  const downloadFile = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportToCSV = (data, filename) => {
+    const headers = [
+      'Vehicle Name', 'Equipment Number', 'Type', 'Own/Hire', 'Status',
+      'Reason', 'Project', 'Date (Idle Since)', 'Idling Hours', 'Aging Hours'
+    ];
+
+    const csvData = data.map(item => [
+      item.vehicleName, item.equipmentNumber, item.type, item.ownHire,
+      item.status, item.reason || 'N/A', item.project || 'N/A',
+      selectedDate, item.idlingHoursDisplay, item.agingHours.toFixed(2)
+    ]);
+
+    const csvContent = [headers, ...csvData]
+      .map(row => row.map(field => `"${field}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToHTML = (data, filename) => {
+    const tableRows = data.map(item => `
+      <tr>
+        <td>${item.vehicleName}</td>
+        <td>${item.equipmentNumber}</td>
+        <td>${item.type}</td>
+        <td>${item.ownHire}</td>
+        <td>${item.status}</td>
+        <td>${item.reason || 'N/A'}</td>
+        <td>${item.project || 'N/A'}</td>
+        <td>${selectedDate}</td>
+        <td>${item.idlingHoursDisplay}</td>
+        <td>${item.agingHours.toFixed(2)}</td>
+      </tr>`).join('');
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Fleet Idle Vehicle Report</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; }
+          h1 { color: #3b82f6; text-align: center; }
+          .header-info { background: #f3f4f6; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #3b82f6; color: white; }
+          tr:nth-child(even) { background-color: #f9f9f9; }
+          .summary { background: #ecfdf5; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+        </style>
+      </head>
+      <body>
+        <h1>Fleet Idle Vehicle Report</h1>
+        <div class="header-info">
+          <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Date:</strong> ${selectedDate}</p>
+          <p><strong>Total Records:</strong> ${data.length}</p>
+        </div>
+        <div class="summary">
+          <h3>Summary Statistics:</h3>
+          <p><strong>Total Idle Vehicles:</strong> ${data.length}</p>
+          <p><strong>Average Idle Hours:</strong> ${(data.reduce((sum, item) => sum + item.agingHours, 0) / data.length).toFixed(2)} hours</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Vehicle Name</th><th>Equipment Number</th><th>Type</th><th>Own/Hire</th>
+              <th>Status</th><th>Reason</th><th>Project</th><th>Date</th>
+              <th>Idling Hours</th><th>Aging Hours</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRows}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToXLS = async (data, filename) => {
+    try {
+      const XLSX = await import('xlsx');
+      
+      const worksheet_data = [
+        ['Fleet Idle Vehicle Report'],
+        [`Report Generated: ${new Date().toLocaleString()}`],
+        [`Date: ${selectedDate}`],
+        [`Total Records: ${data.length}`],
+        [],
+        ['Summary Statistics:'],
+        [`Total Idle Vehicles: ${data.length}`],
+        [`Average Idle Hours: ${(data.reduce((sum, item) => sum + item.agingHours, 0) / data.length).toFixed(2)} hours`],
+        [],
+        ['Vehicle Name', 'Equipment Number', 'Type', 'Own/Hire', 'Status', 
+         'Reason', 'Project', 'Date', 'Idling Hours', 'Aging Hours'],
+        ...data.map(item => [
+          item.vehicleName, item.equipmentNumber, item.type, item.ownHire,
+          item.status, item.reason || 'N/A', item.project || 'N/A',
+          selectedDate, item.idlingHoursDisplay, item.agingHours.toFixed(2)
+        ])
+      ];
+
+      const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Fleet Report');
+      XLSX.writeFile(workbook, filename);
+      
+    } catch (error) {
+      console.error('XLS export error:', error);
+      alert('XLS export failed. Please install: npm install xlsx');
+    }
+  };
+
+  const handleExport = async () => {
+    const exportData = getExportData();
+    
+    if (exportData.length === 0) {
+      alert('No data available to export.');
+      return;
+    }
+
+    setIsExporting(true);
+    
+    try {
+      const timestamp = new Date().toISOString().split('T')[0];
+      let filename;
+      
+      switch (selectedExportFormat) {
+        case 'csv':
+          filename = `fleet-idle-vehicles-${timestamp}.csv`;
+          exportToCSV(exportData, filename);
+          break;
+        case 'html':
+          filename = `fleet-idle-vehicles-${timestamp}.html`;
+          exportToHTML(exportData, filename);
+          break;
+        case 'xls':
+          filename = `fleet-idle-vehicles-${timestamp}.xlsx`;
+          await exportToXLS(exportData, filename);
+          break;
+        default:
+          throw new Error('Invalid export format selected');
+      }
+      
+      alert(`Export completed successfully! File: ${filename} (${exportData.length} records)`);
+      setShowExportModal(false);
+      
+    } catch (error) {
+      console.error('Export error:', error);
+      alert('Export failed: ' + error.message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Export Modal Component with custom count
+  const ExportModal = () => (
+    <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
+      <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+        
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Export Count:
+            </label>
+            <input
+              type="number"
+              min="1"
+              max={filteredTableData.length}
+              placeholder={`Max: ${filteredTableData.length}`}
+              value={customExportCount}
+              onChange={(e) => setCustomExportCount(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Leave empty to export all {filteredTableData.length} filtered records
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Select Export Format:
+            </label>
+            <div className="space-y-2">
+              {[
+                { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                { value: 'html', label: 'HTML Report', icon: '🌐' }
+              ].map(format => (
+                <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                  <input
+                    type="radio"
+                    value={format.value}
+                    checked={selectedExportFormat === format.value}
+                    onChange={(e) => setSelectedExportFormat(e.target.value)}
+                    className="text-blue-600 focus:ring-blue-500"
+                  />
+                  <span className="text-sm">{format.icon} {format.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+          
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <p className="text-sm text-blue-700">
+              <strong>Records to export:</strong> {parseInt(customExportCount) || filteredTableData.length} vehicles
+            </p>
+            <p className="text-xs text-blue-600 mt-1">
+              Date: {selectedDate}
+            </p>
+          </div>
+        </div>
+        
+        <div className="flex space-x-3 mt-6">
+          <button
+            onClick={handleExport}
+            disabled={isExporting}
+            className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+          >
+            {isExporting ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                <span>Exporting...</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                <span>Export</span>
+              </>
+            )}
+          </button>
+          <button
+            onClick={() => {
+              setShowExportModal(false);
+              setCustomExportCount('');
+            }}
+            disabled={isExporting}
+            className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Event handlers
+  const handleAlertReasonAssignment = useCallback((vehicleId, date, hours, reason) => {
+    setAlertReasonAssignments((prev) => ({
       ...prev,
-      [alertId]: assignee,
-    }))
-    setEditingAssignment(null) // Exit editing mode
-  }, [])
+      [vehicleId]: { date, hours, reason }
+    }));
+  }, []);
 
-  // Handlers for day-by-day work assignments for consecutive alerts
-  const handleDayAssignment = useCallback((vehicleId, date, work) => {
-    setDayAssignments((prev) => ({
+  const handleUpdateAlertReason = useCallback((vehicleId) => {
+    const { date, hours, reason } = alertReasonAssignments[vehicleId] || {};
+    if (!date || reason === undefined || hours === undefined) {
+      alert("Please select a date, hours, and a reason.");
+      return;
+    }
+
+    setAlertReasonAssignments(prev => ({
       ...prev,
-      [`${vehicleId}-${date}`]: work, // Store assignment using a composite key (vehicleId-date)
-    }))
-    setEditingDayAssignment(null) // Exit editing mode
-  }, [])
+      [vehicleId]: { date, hours, reason }
+    }));
 
-  // Handler for showing the consecutive alerts box
-  const handleShowConsecutiveAlerts = useCallback(() => {
-    setSelectedButton(null) // Unselect any main button
-    setShowConsecutiveAlertsBox(true) // Show consecutive alerts section
-    setIdleDrillLevel(1) // Reset drill down level
-    setSelectedDrillReason(null)
-    setSelectedDrillAssetType(null)
-    setFilterDate(""); // Clear date filter
-    setFilterDateType("none"); // No specific date filter type when viewing alerts
-  }, [])
+    alert("Reason assigned successfully!");
+  }, [alertReasonAssignments]);
 
-  // Handler for opening the idle reason edit modal/inline form
-  const handleEditIdleReasonClick = useCallback((vehicle) => {
-    setEditingIdleReasonId(vehicle.id)
-    setCurrentIdleReason({
-      reason: vehicle.reason || "",
-      date: vehicle.idleSince || formatDate(new Date()), // Default to today if not set
-    })
-  }, [])
+  const toggleAlertRowExpand = useCallback((vehicleId) => {
+    setExpandedAlertRows(prev => ({
+      ...prev,
+      [vehicleId]: !prev[vehicleId]
+    }));
+  }, []);
 
-  // Handler for saving the manually entered idle reason and date
-  const handleSaveIdleReason = useCallback(() => {
-    setLocalRawData((prevData) =>
-      prevData.map((v) =>
-        v.id === editingIdleReasonId
-          ? {
-              ...v,
-              reason: currentIdleReason.reason,
-              idleSince: currentIdleReason.date,
-              // Recalculate agingDays based on the new idleSince date
-              agingDays: currentIdleReason.date
-                ? Math.floor((new Date().getTime() - new Date(currentIdleReason.date).getTime()) / (1000 * 60 * 60 * 24))
-                : 0,
-            }
-          : v,
-      ),
-    )
-    setEditingIdleReasonId(null) // Close modal/form
-    setCurrentIdleReason({ reason: "", date: "" }) // Clear current reason
-  }, [editingIdleReasonId, currentIdleReason])
+  const handlePageChange = (pageNumber) => {
+    setCurrentPage(pageNumber);
+  };
 
-  // Handler for opening the surplus reason edit modal/inline form
-  const handleEditSurplusReasonClick = useCallback((vehicle) => {
-    setEditingSurplusReasonId(vehicle.id)
-    setCurrentSurplusReason({
-      reason: vehicle.reason || "",
-      date: vehicle.lastUsed || formatDate(new Date()), // Default to today if not set
-    })
-  }, [])
+  const handleItemsPerPageChange = (e) => {
+    setItemsPerPage(Number(e.target.value));
+    setCurrentPage(1);
+  };
 
-  // Handler for saving the manually entered surplus reason and date
-  const handleSaveSurplusReason = useCallback(() => {
-    setLocalRawData((prevData) =>
-      prevData.map((v) =>
-        v.id === editingSurplusReasonId
-          ? {
-              ...v,
-              reason: currentSurplusReason.reason,
-              lastUsed: currentSurplusReason.date,
-              // Recalculate agingDays based on the new lastUsed date
-              agingDays: currentSurplusReason.date
-                ? Math.floor((new Date().getTime() - new Date(currentSurplusReason.date).getTime()) / (1000 * 60 * 60 * 24))
-                : 0,
-            }
-          : v,
-      ),
-    )
-    setEditingSurplusReasonId(null) // Close modal/form
-    setCurrentSurplusReason({ reason: "", date: "" }) // Clear current reason
-  }, [editingSurplusReasonId, currentSurplusReason])
+  if (loading && idlingData.length === 0) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-6 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading vehicle data...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const currentChartData = getChartData();
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
-        <div className="flex items-center space-x-3">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">Vehicle Management Dashboard</h2>
-            <p className="text-sm text-gray-500">Monitor and manage your fleet with comprehensive analytics and reporting</p>
+        <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Fleet Analytics Dashboard</h1>
+          <p className="text-gray-600">Comprehensive fleet monitoring and analytics platform</p>
+          
+          {error && idlingData.length > 0 && (
+            <div className="mt-4 bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded">
+              <strong className="font-bold">Warning: </strong>
+              <span className="block sm:inline">API connection failed. Showing sample data. {error}</span>
+            </div>
+          )}
+
+          {error && idlingData.length === 0 && (
+            <div className="mt-4 bg-blue-100 border border-blue-400 text-blue-700 px-4 py-3 rounded">
+              <strong className="font-bold">No Data: </strong>
+              <span className="block sm:inline">{error}</span>
+            </div>
+          )}
+          
+          <div className="mt-4">
+            <label htmlFor="selected-date" className="block text-sm font-medium text-gray-700 mb-2">
+              Select Date
+            </label>
+            <input
+              type="date"
+              id="selected-date"
+              value={selectedDate}
+              max={formatDate(new Date())}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
+            <p className="mt-1 text-xs text-gray-500">Default date is yesterday</p>
           </div>
         </div>
 
-        {/* Main Page Buttons (Always Visible) */}
+        {/* Main Dashboard Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
           <button
-            onClick={() => handleButtonClick("idle")}
-            className={`p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left ${
-              selectedButton === "idle"
-                ? "bg-gradient-to-br from-blue-600 to-blue-700 text-white ring-4 ring-blue-200"
-                : "bg-gradient-to-br from-blue-500 to-blue-600 text-white"
-            }`}
+            onClick={() => handleCardClick("idle")}
+            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-blue-500 to-blue-600 text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <Car size={32} />
@@ -554,12 +1241,8 @@ const VehicleDashboard = () => {
           </button>
 
           <button
-            onClick={() => handleButtonClick("nowork")}
-            className={`p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left ${
-              selectedButton === "nowork"
-                ? "bg-gradient-to-br from-orange-600 to-orange-700 text-white ring-4 ring-orange-200"
-                : "bg-gradient-to-br from-orange-500 to-orange-600 text-white"
-            }`}
+            onClick={() => handleCardClick("nowork")}
+            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-orange-500 to-orange-600 text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <Package size={32} />
@@ -573,12 +1256,8 @@ const VehicleDashboard = () => {
           </button>
 
           <button
-            onClick={() => handleButtonClick("nooperator")}
-            className={`p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left ${
-              selectedButton === "nooperator"
-                ? "bg-gradient-to-br from-purple-600 to-purple-700 text-white ring-4 ring-purple-200"
-                : "bg-gradient-to-br from-purple-500 to-purple-600 text-white"
-            }`}
+            onClick={() => handleCardClick("nooperator")}
+            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-purple-500 to-purple-600 text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <UserX size={32} />
@@ -592,12 +1271,8 @@ const VehicleDashboard = () => {
           </button>
 
           <button
-            onClick={() => handleButtonClick("breakdown")}
-            className={`p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left ${
-              selectedButton === "breakdown"
-                ? "bg-gradient-to-br from-red-600 to-red-700 text-white ring-4 ring-red-200"
-                : "bg-gradient-to-br from-red-500 to-red-600 text-white"
-            }`}
+            onClick={() => handleCardClick("breakdown")}
+            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-red-500 to-red-600 text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <Wrench size={32} />
@@ -611,12 +1286,8 @@ const VehicleDashboard = () => {
           </button>
 
           <button
-            onClick={() => handleButtonClick("surplus")}
-            className={`p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left ${
-              selectedButton === "surplus"
-                ? "bg-gradient-to-br from-green-600 to-green-700 text-white ring-4 ring-green-200"
-                : "bg-gradient-to-br from-green-500 to-green-600 text-white"
-            }`}
+            onClick={() => handleCardClick("surplus")}
+            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-green-500 to-green-600 text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <Package size={32} />
@@ -630,740 +1301,527 @@ const VehicleDashboard = () => {
           </button>
         </div>
 
-        {/* Conditional Functionality Section based on Button Click OR showConsecutiveAlertsBox */}
-        {(selectedButton || showConsecutiveAlertsBox) && (
-          <div className="bg-white p-8 rounded-xl shadow-lg border border-gray-200">
-            {/* Back to Overview Button */}
-            <button
-              onClick={() => {
-                setSelectedButton(null) // Unselect any main category
-                setIdleDrillLevel(1) // Reset drill down
-                setSelectedDrillReason(null) // Clear drill selections
-                setSelectedDrillAssetType(null) // Clear drill selections
-                setShowConsecutiveAlertsBox(false) // Hide alerts box
-                setFilterDate("") // Clear date filter
-                setFilterDateType("none") // Reset date filter type
-              }}
-              className="flex items-center gap-3 px-6 py-3 bg-white text-gray-700 rounded-lg hover:bg-gray-50 transition-all duration-200 shadow-md hover:shadow-lg font-medium border border-gray-200 mb-6"
-            >
-              <ArrowLeft size={20} />
-              Back to Overview
-            </button>
-
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 mb-8">
-              <div className="space-y-2">
-                <h2 className="text-2xl font-bold text-gray-800">
-                  {selectedButton === "idle"
-                    ? "Idle Vehicle Analytics"
-                    : selectedButton === "surplus"
-                    ? "Surplus Vehicle Analytics"
-                    : selectedButton === "nowork"
-                    ? "No Work Front Analytics"
-                    : selectedButton === "nooperator"
-                    ? "No Operator Analytics"
-                    : selectedButton === "breakdown"
-                    ? "Breakdown Analytics"
-                    : showConsecutiveAlertsBox
-                    ? "Consecutive Idle Alerts Management"
-                    : "Vehicle Analytics"}
-                </h2>
-                {!showConsecutiveAlertsBox && (
-                  <p className="text-gray-600">
-                    Level {idleDrillLevel}:{" "}
-                    {idleDrillLevel === 1
-                      ? "Reason-Wise Breakdown"
-                      : idleDrillLevel === 2
-                      ? "Asset Type Breakdown"
-                      : `Individual Asset Details (Top ${topNFilter})`}
-                  </p>
-                )}
-              </div>
-              {!showConsecutiveAlertsBox && (
-                <div className="flex flex-wrap gap-3">
-                  {/* Top N Filter for L3 drill-down */}
-                  {idleDrillLevel === 3 && (
-                    <select
-                      value={topNFilter}
-                      onChange={(e) => setTopNFilter(Number(e.target.value))}
-                      className="px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
-                    >
-                      <option value={5}>Top 5</option>
-                      <option value={10}>Top 10</option>
-                      <option value={15}>Top 15</option>
-                      <option value={20}>Top 20</option>
-                      <option value={currentDrillDownData.length}>All ({currentDrillDownData.length})</option>
-                    </select>
-                  )}
+        {/* Dynamic Analytics Chart */}
+        <div id="analytics-chart" className="bg-white p-8 rounded-xl shadow-lg border border-gray-200">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-800">{currentChartData.title}</h2>
+              <p className="text-gray-600">Interactive drill-down analytics (Level {chartLevel}/4) - Sorted High to Low</p>
+            </div>
+            
+            {/* Breadcrumb Navigation */}
+            <div className="flex items-center space-x-2 text-sm">
+              {chartBreadcrumb.map((crumb, index) => (
+                <div key={index} className="flex items-center">
+                  {index > 0 && <span className="text-gray-400 mx-2">/</span>}
                   <button
-                    onClick={handleShowConsecutiveAlerts}
-                    className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors"
+                    onClick={() => navigateToBreadcrumb(index)}
+                    className={`px-3 py-1 rounded-md transition-colors ${
+                      index === chartBreadcrumb.length - 1
+                        ? 'bg-blue-100 text-blue-700'
+                        : 'text-gray-600 hover:text-blue-600'
+                    }`}
                   >
-                    <AlertTriangle size={16} /> Consecutive Alerts Assets
+                    {crumb}
                   </button>
                 </div>
+              ))}
+              {chartBreadcrumb.length > 1 && (
+                <button
+                  onClick={clearChartFilters}
+                  className="ml-4 px-3 py-1 bg-gray-100 text-gray-600 rounded-md hover:bg-gray-200 transition-colors"
+                >
+                  Reset
+                </button>
               )}
             </div>
+          </div>
 
-            {/* Breadcrumb Navigation - only for main dashboard views */}
-            {!showConsecutiveAlertsBox && (
-              <div className="flex items-center gap-2 mb-6 text-sm">
-                <button
-                  onClick={() => handleDrillDown(1)}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    idleDrillLevel === 1 ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:text-blue-600"
-                  }`}
-                >
-                  L1: Reasons ({getCurrentChartData().length})
-                </button>
-                {idleDrillLevel >= 2 && selectedDrillReason && (
-                  <>
-                    <span className="text-gray-400">/</span>
-                    <button
-                      onClick={() => handleDrillDown(2, selectedDrillReason)}
-                      className={`px-3 py-1 rounded-md transition-colors ${
-                        idleDrillLevel === 2 ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:text-blue-600"
-                      }`}
+          {/* Chart */}
+          <div className="h-80">
+            {currentChartData.data.length === 0 ? (
+              <div className="flex items-center justify-center h-full">
+                <div className="text-center">
+                  <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Available</h3>
+                  <p className="text-sm text-gray-500">Select a different date or check your filters</p>
+                </div>
+              </div>
+            ) : (
+              currentChartData.type === 'pie' ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={currentChartData.data}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={110}
+                      label={({ name, value }) => `${name} (${value})`}
+                      onClick={handleChartClick}
                     >
-                      L2: {selectedDrillReason} Asset Types ({getCurrentChartData().length})
-                    </button>
-                  </>
-                )}
-                {idleDrillLevel >= 3 && selectedDrillAssetType && (
-                  <>
-                    <span className="text-gray-400">/</span>
-                    <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-md">
-                      L3: {selectedDrillAssetType} Assets ({getCurrentChartData().length})
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Conditional Display for Idle Vehicle Summary - only for 'idle' button and not consecutive alerts */}
-            {selectedButton === "idle" && !showConsecutiveAlertsBox && (
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
-                  <div className="flex items-center justify-between mb-4">
-                    <Car size={32} className="text-blue-500" />
-                    <span className="text-3xl font-bold text-gray-900">{idleStats.totalIdle}</span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-1">Total Idle Count</h3>
-                  <p className="text-sm text-gray-600">Currently idle vehicles</p>
-                </div>
-
-                <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
-                  <div className="flex items-center justify-between mb-4">
-                    <AlertTriangle size={32} className="text-red-500" />
-                    <span className="text-3xl font-bold text-red-600">{idleStats.idleOver6Hours}</span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-1">Idle &gt; 6 Hours</h3>
-                  <p className="text-sm text-gray-600">{idleStats.idleOver6HoursPercentage}% of total fleet</p>
-                </div>
-
-                <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
-                  <div className="flex items-center justify-between mb-4">
-                    <Package size={32} className="text-orange-500" />
-                    <span className="text-3xl font-bold text-orange-600">{idleStats.idleUnder6Hours}</span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-1">Idle ≤ 6 Hours</h3>
-                  <p className="text-sm text-gray-600">Short-term idle vehicles</p>
-                </div>
-
-                <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
-                  <div className="flex items-center justify-between mb-4">
-                    <Car size={32} className="text-green-500" />
-                    <span className="text-3xl font-bold text-green-600">
-                      {localRawData.filter((v) => v.status === "Operational").length}
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-1">Operational</h3>
-                  <p className="text-sm text-gray-600">Active vehicles</p>
-                </div>
-              </div>
-            )}
-
-            {/* Chart Section - Conditional rendering based on selected button and drill level */}
-            {!showConsecutiveAlertsBox && getCurrentChartData().length > 0 && (
-              <div className="grid grid-cols-1 gap-8 mb-8">
-                <div className="bg-gray-50 p-6 rounded-lg">
-                  <h3 className="text-lg font-semibold mb-4 text-gray-800">
-                    {idleDrillLevel === 3 ? "Idle/Surplus Duration (Days)" : "Asset Count Distribution"}
-                  </h3>
-                  <div className="h-64">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={getCurrentChartData()}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="name" angle={-45} textAnchor="end" height={80} fontSize={12} />
-                        <YAxis />
-                        <Tooltip
-                          formatter={(value, name) => [
-                            value,
-                            idleDrillLevel === 3 ? "Days" : "Count",
-                          ]}
-                        />
-                        <Bar
-                          dataKey="value"
-                          fill="#3B82F6"
-                          onClick={(data) => {
-                            // Only allow drill down if not at the deepest level (L3)
-                            if (idleDrillLevel === 1) handleDrillDown(2, data.name)
-                            else if (idleDrillLevel === 2) handleDrillDown(3, data.name)
-                          }}
-                          style={{
-                            cursor: idleDrillLevel < 3 ? "pointer" : "default", // Pointer cursor for drillable bars
-                          }}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              </div>
-            )}
-            {/* Asset Details for L3 (Individual Assets) */}
-            {!showConsecutiveAlertsBox && idleDrillLevel === 3 && (
-              <div className="bg-gray-50 p-6 rounded-lg">
-                <h3 className="text-lg font-semibold mb-4 text-gray-800">Individual Asset Details</h3>
-                <div className="space-y-3 max-h-64 overflow-y-auto">
-                  {currentDrillDownData.length > 0 ? (
-                    currentDrillDownData.slice(0, topNFilter).map((asset) => (
-                      <div key={asset.id} className="bg-white p-3 rounded-md border border-gray-200">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <p className="font-medium text-gray-900">{asset.equipmentNumber}</p>
-                            <p className="text-sm text-gray-600">
-                              {asset.type} • {asset.ownHire}
-                            </p>
-                            <p className="text-sm text-gray-500">Reason: {asset.reason || "N/A"}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="text-sm font-medium text-blue-600">
-                              {asset.agingDays > 0 ? `${asset.agingDays} days` : "N/A"}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {selectedButton === "idle" ? "Idle Since:" : "Last Used:"}{" "}
-                              {selectedButton === "idle" ? asset.idleSince || "N/A" : asset.lastUsed || "N/A"}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-gray-600">No assets found for this selection.</p>
-                  )}
-                </div>
-              </div>
-            )}
-            {/* Summary Statistics (below charts, based on current baseFilteredData) */}
-            {!showConsecutiveAlertsBox && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
-                  <h4 className="font-semibold text-blue-800 mb-2">Total Filtered Assets</h4>
-                  <p className="text-2xl font-bold text-blue-900">
-                    {baseFilteredData.length}
-                  </p>
-                  <p className="text-sm text-blue-700">
-                    Assets matching main filters
-                  </p>
-                </div>
-                <div className="bg-green-50 p-4 rounded-lg border border-green-200">
-                  <h4 className="font-semibold text-green-800 mb-2">Owned Assets (Filtered)</h4>
-                  <p className="text-2xl font-bold text-green-900">
-                    {baseFilteredData.filter((a) => a.ownHire === "Owned").length}
-                  </p>
-                  <p className="text-sm text-green-700">Owned Vehicles in current view</p>
-                </div>
-                <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-                  <h4 className="font-semibold text-yellow-800 mb-2">Hired Assets (Filtered)</h4>
-                  <p className="text-2xl font-bold text-yellow-900">
-                    {baseFilteredData.filter((a) => a.ownHire === "Hired").length}
-                  </p>
-                  <p className="text-sm text-yellow-700">Hired Vehicles in current view</p>
-                </div>
-              </div>
-            )}
-
-            {/* Filter and Search Section (Visible when a main button is selected, but not for alerts) */}
-            {!showConsecutiveAlertsBox && (
-              <div className="bg-gray-50 p-6 rounded-lg mb-8">
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="flex-1 min-w-[200px]">
-                    <label htmlFor="search" className="block text-sm font-medium text-gray-700 mb-1">
-                      Search Vehicle
-                    </label>
-                    <input
-                      id="search"
-                      type="text"
-                      placeholder="Search by ID, Type, Status..."
-                      value={mainSearchTerm}
-                      onChange={(e) => setMainSearchTerm(e.target.value)}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                      {currentChartData.data.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Legend />
+                    <Tooltip content={<CustomPieTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={currentChartData.data} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis 
+                      dataKey="name" 
+                      tick={{ fontSize: 12 }}
+                      angle={-45}
+                      textAnchor="end"
+                      height={80}
                     />
-                  </div>
-                  <div className="min-w-[150px]">
-                    <label htmlFor="ownership" className="block text-sm font-medium text-gray-700 mb-1">
-                      Filter by Ownership
-                    </label>
-                    <select
-                      id="ownership"
-                      value={filterOwnership}
-                      onChange={(e) => setFilterOwnership(e.target.value)}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-white"
+                    <YAxis tick={{ fontSize: 12 }} />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Bar 
+                      dataKey="value" 
+                      radius={[4, 4, 0, 0]}
+                      cursor="pointer"
+                      onClick={handleChartClick}
                     >
-                      <option value="All">All</option>
-                      <option value="Owned">Owned</option>
-                      <option value="Hired">Hired</option>
-                    </select>
-                  </div>
-                  {/* Date Filter for Idle/Surplus Vehicles */}
-                  {(selectedButton === "idle" || selectedButton === "surplus") && (
-                    <div className="min-w-[180px]">
-                      <label htmlFor="dateFilter" className="block text-sm font-medium text-gray-700 mb-1">
-                        {selectedButton === "idle" ? "Idle On or Before:" : "Became Surplus On or Before:"}
-                      </label>
-                      <input
-                        id="dateFilter"
-                        type="date"
-                        value={filterDate}
-                        onChange={(e) => setFilterDate(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-white"
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Data Table (Visible when a main button is selected, but not for alerts) */}
-            {!showConsecutiveAlertsBox && (
-              <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200 overflow-x-auto" style={{ maxHeight: '500px', overflowY: 'auto' }}>
-                <div className="flex justify-between items-center mb-4">
-                  <h2 className="text-2xl font-bold text-gray-900">
-                    {selectedButton === "idle"
-                      ? "Idle Vehicles List"
-                      : selectedButton === "surplus"
-                      ? "Surplus Vehicles List"
-                      : selectedButton === "nowork"
-                      ? "No Work Front Vehicles List"
-                      : selectedButton === "nooperator"
-                      ? "No Operator Vehicles List"
-                      : selectedButton === "breakdown"
-                      ? "Breakdown Vehicles List"
-                      : "Filtered Vehicles List"}
-                  </h2>
-                  {filterDate && (selectedButton === "idle" || selectedButton === "surplus") && (
-                    <p className="text-gray-600 text-sm">
-                      Showing vehicles {selectedButton === "idle" ? "idle" : "surplus"} on or before: <strong>{filterDate}</strong>
-                    </p>
-                  )}
-                </div>
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50 sticky top-0 z-10">
-                    <tr>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Vehicle ID
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Equipment No.
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Type
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Ownership
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Status
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Aging Days
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        {selectedButton === "idle" ? "Idle Since" : selectedButton === "surplus" ? "Became Surplus On" : "Relevant Date"}
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Reason
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                      >
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {baseFilteredData.length > 0 ? (
-                      baseFilteredData.map((vehicle) => (
-                        <tr key={vehicle.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            {vehicle.id}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {vehicle.equipmentNumber}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{vehicle.type}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{vehicle.ownHire}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm">
-                            <span
-                              className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                                vehicle.status === "Idle"
-                                  ? "bg-blue-100 text-blue-800"
-                                  : vehicle.status === "Surplus"
-                                  ? "bg-green-100 text-green-800"
-                                  : vehicle.status === "Operational"
-                                  ? "bg-purple-100 text-purple-800"
-                                  : "bg-gray-100 text-gray-800"
-                              }`}
-                            >
-                              {vehicle.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {vehicle.agingDays > 0 ? `${vehicle.agingDays} days` : "N/A"}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {vehicle.status === "Idle" ? vehicle.idleSince || "N/A" : vehicle.lastUsed || "N/A"}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {vehicle.reason || "N/A"}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            {vehicle.status === "Idle" && (
-                              <button
-                                onClick={() => handleEditIdleReasonClick(vehicle)}
-                                className="text-indigo-600 hover:text-indigo-900"
-                              >
-                                Edit Reason
-                              </button>
-                            )}
-                            {vehicle.status === "Surplus" && (
-                              <button
-                                onClick={() => handleEditSurplusReasonClick(vehicle)}
-                                className="text-indigo-600 hover:text-indigo-900"
-                              >
-                                Edit Reason
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
-                          No vehicles found matching the current filters.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      {currentChartData.data.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              )
             )}
           </div>
-        )}
 
-        {/* Consecutive Idle Alerts - Separate Section Box */}
-        {showConsecutiveAlertsBox && (
-          <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Consecutive Idle Alerts (2+ Days)</h2>
-            {consecutiveIdleAlerts.length === 0 ? (
-              <p className="text-gray-600">No vehicles with consecutive idle alerts (2+ days).</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {consecutiveIdleAlerts.map((alert) => (
-                  <div key={alert.id} className="bg-red-50 p-4 rounded-lg border border-red-200 shadow-md">
-                    <div className="flex items-center justify-between mb-2">
-                      <h3 className="font-bold text-red-800 text-lg">
-                        {alert.equipmentNumber} <span className="text-sm font-normal">({alert.type})</span>
-                      </h3>
-                      <span className="text-sm font-semibold text-red-600 bg-red-100 px-2 py-1 rounded-full">
-                        {alert.consecutiveDays} Days Idle
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-700 mb-1">
-                      Reason: <span className="font-medium">{alert.reason || "N/A"}</span>
-                    </p>
-                    <p className="text-sm text-gray-700 mb-1">
-                      Idle Since: <span className="font-medium">{alert.startDate}</span>
-                    </p>
-                    <p className="text-sm text-gray-700 mb-2">
-                      Expected Resolution:{" "}
-                      <span className="font-medium text-green-700">{alert.expectedResolutionDate}</span>
-                    </p>
-
-                    {/* Assignment */}
-                    <div className="mb-3 p-2 bg-white rounded-md border border-gray-200">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-700 font-medium">Assigned To:</span>
-                        {editingAssignment === alert.id ? (
-                          <>
-                            <input
-                              type="text"
-                              value={alertAssignments[alert.id] || ""}
-                              onChange={(e) =>
-                                setAlertAssignments((prev) => ({ ...prev, [alert.id]: e.target.value }))
-                              }
-                              className="border border-gray-300 rounded-md px-2 py-1 text-sm flex-1"
-                              placeholder="Assignee Name"
-                            />
-                            <button
-                              onClick={() => handleAlertAssignment(alert.id, alertAssignments[alert.id])}
-                              className="px-3 py-1 bg-blue-500 text-white rounded-md text-sm hover:bg-blue-600"
-                            >
-                              Save
-                            </button>
-                            <button
-                              onClick={() => setEditingAssignment(null)}
-                              className="px-3 py-1 bg-gray-300 text-gray-800 rounded-md text-sm hover:bg-gray-400"
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <span className="font-semibold text-blue-700">
-                              {alert.assignedTo || "Unassigned"}
-                            </span>
-                            <button
-                              onClick={() => setEditingAssignment(alert.id)}
-                              className="ml-auto px-2 py-1 text-blue-500 hover:text-blue-700 text-sm"
-                            >
-                              Edit
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Day-by-day assignments */}
-                    <h4 className="font-semibold text-gray-800 text-sm mb-2">Daily Work Assignments:</h4>
-                    <div className="space-y-2 max-h-24 overflow-y-auto">
-                      {alert.days.map((day) => (
-                        <div key={day.date} className="flex items-center gap-2 text-sm ml-2 p-1 bg-white rounded-md border border-gray-100">
-                          <span className="text-gray-600 font-medium">
-                            Day {day.dayNumber} ({day.date}):
-                          </span>
-                          {editingDayAssignment === `${alert.vehicleId}-${day.date}` ? (
-                            <>
-                              <input
-                                type="text"
-                                value={dayAssignments[`${alert.vehicleId}-${day.date}`] || ""}
-                                onChange={(e) =>
-                                  setDayAssignments((prev) => ({
-                                    ...prev,
-                                    [`${alert.vehicleId}-${day.date}`]: e.target.value,
-                                  }))
-                                }
-                                className="border border-gray-300 rounded-md px-2 py-1 text-sm flex-1"
-                                placeholder="Work assigned"
-                              />
-                              <button
-                                onClick={() =>
-                                  handleDayAssignment(
-                                    alert.vehicleId,
-                                    day.date,
-                                    dayAssignments[`${alert.vehicleId}-${day.date}`],
-                                  )
-                                }
-                                className="px-3 py-1 bg-blue-500 text-white rounded-md text-sm hover:bg-blue-600"
-                              >
-                                Save
-                              </button>
-                              <button
-                                onClick={() => setEditingDayAssignment(null)}
-                                className="px-3 py-1 bg-gray-300 text-gray-800 rounded-md text-sm hover:bg-gray-400"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <span className="font-medium text-gray-800 flex-1">
-                                {day.assignedWork || "No work assigned"}
-                              </span>
-                              <button
-                                onClick={() => setEditingDayAssignment(`${alert.vehicleId}-${day.date}`)}
-                                className="ml-auto px-2 py-1 text-blue-500 hover:text-blue-700 text-sm"
-                              >
-                                Edit
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+          {/* Active Filters Display */}
+          {Object.keys(chartFilters).length > 0 && (
+            <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+              <h4 className="text-sm font-medium text-blue-800 mb-2">Active Filters:</h4>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(chartFilters).map(([key, value]) => (
+                  <span key={key} className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                    {key === 'idleThreshold' && (value === 'over6' ? 'Idle ≥ 6 Hours' : 'Idle < 6 Hours')}
+                    {key === 'ownership' && `${value} Vehicles`}
+                    {key === 'category' && `Category: ${value}`}
+                    {key === 'equipment' && `Equipment Selected`}
+                  </span>
                 ))}
               </div>
+            </div>
+          )}
+
+          <div className="mt-4 text-center">
+            <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3">
+              💡 <strong>Tip:</strong> Navigate through 4 levels: Duration → Ownership → Category → Equipment. 
+              Charts are sorted from highest to lowest values for better insights.
+            </p>
+          </div>
+        </div>
+
+        {/* Enhanced Vehicles Table with Sorting */}
+        <div id="vehicles-table" className="bg-white p-8 rounded-xl shadow-lg border border-gray-200">
+          <h2 className="text-2xl font-bold text-gray-800 mb-6">
+            {Object.keys(chartFilters).length > 0 ? 'Filtered Vehicle Overview' : 'Idle Vehicles Overview'}
+          </h2>
+
+          {/* Filters */}
+          <div className="mb-6 flex flex-wrap gap-4 items-end">
+            <div className="flex-1 min-w-[200px]">
+              <label htmlFor="search-main" className="block text-sm font-medium text-gray-700 mb-1">
+                Search Equipment
+              </label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  type="text"
+                  id="search-main"
+                  placeholder="Search by name, type, or project..."
+                  value={mainSearchTerm}
+                  onChange={(e) => {
+                    setMainSearchTerm(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+            </div>
+            
+            <div className="flex-1 min-w-[150px]">
+              <label htmlFor="filter-ownership" className="block text-sm font-medium text-gray-700 mb-1">
+                Ownership
+              </label>
+              <select
+                id="filter-ownership"
+                value={filterOwnership}
+                onChange={(e) => {
+                  setFilterOwnership(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+              >
+                <option value="All">All Ownerships</option>
+                <option value="Owned">Owned</option>
+                <option value="Hired">Hired</option>
+              </select>
+            </div>
+            
+            <div className="flex-1 min-w-[150px]">
+              <label htmlFor="filter-equipment-type" className="block text-sm font-medium text-gray-700 mb-1">
+                Equipment Type
+              </label>
+              <select
+                id="filter-equipment-type"
+                value={equipmentTypeFilter}
+                onChange={(e) => {
+                  setEquipmentTypeFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+              >
+                {uniqueEquipmentTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type === "All" ? "All Equipment Types" : type}
+                  </option>
+                ))}
+              </select>
+            </div>
+            
+            <div className="flex-1 min-w-[150px]">
+              <label htmlFor="filter-top-low" className="block text-sm font-medium text-gray-700 mb-1">
+                Aging Filter
+              </label>
+              <select
+                id="filter-top-low"
+                value={filterTopLow}
+                onChange={(e) => {
+                  setFilterTopLow(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+              >
+                <option value="All">All Aging</option>
+                <option value="Top 5">Top 5 Aging</option>
+                <option value="Low 5">Low 5 Aging</option>
+              </select>
+            </div>
+            
+            <div className="flex items-center space-x-2">
+              <button 
+                onClick={() => {
+                  setFilterOwnership("All");
+                  setEquipmentTypeFilter("All");
+                  setMainSearchTerm("");
+                  setFilterTopLow("All");
+                  setCurrentPage(1);
+                }}
+                className="flex items-center space-x-1 px-4 py-2 text-blue-600 hover:text-blue-800 text-sm font-medium bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+              >
+                <Eye className="w-4 h-4" />
+                <span>View All ({enhancedIdlingData.length})</span>
+              </button>
+              
+              <button 
+                onClick={() => setShowExportModal(true)}
+                disabled={loading || filteredTableData.length === 0}
+                className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+              >
+                <Download className="w-4 h-4" />
+                <span>Export ({filteredTableData.length})</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Pagination Controls */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 space-y-4 sm:space-y-0">
+            <div className="flex items-center space-x-2">
+              <span className="text-sm text-gray-700">Records per page:</span>
+              <select
+                value={itemsPerPage}
+                onChange={handleItemsPerPageChange}
+                className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+              <span className="text-sm text-gray-700">
+                Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, filteredTableData.length)} of {filteredTableData.length} results
+              </span>
+            </div>
+            
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handlePageChange(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  Previous
+                </button>
+                {[...Array(Math.min(5, totalPages))].map((_, index) => {
+                  const pageNumber = index + 1;
+                  return (
+                    <button
+                      key={pageNumber}
+                      onClick={() => handlePageChange(pageNumber)}
+                      className={`px-4 py-2 rounded-lg transition-colors ${
+                        currentPage === pageNumber 
+                          ? "bg-blue-500 text-white" 
+                          : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                      }`}
+                    >
+                      {pageNumber}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => handlePageChange(currentPage + 1)}
+                  disabled={currentPage === totalPages}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  Next
+                </button>
+              </div>
             )}
           </div>
-        )}
 
-        {/* Modal/Form for Manual Idle Reason Entry */}
-        {editingIdleReasonId && (
-          <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center z-50">
-            <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full">
-              <h3 className="text-xl font-bold mb-4 text-gray-900">Add Idle Reason for {editingIdleReasonId}</h3>
-              <div className="mb-4">
-                <label htmlFor="idleReason" className="block text-sm font-medium text-gray-700 mb-2">
-                  Select Reason for Idle:
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {idleReasonOptions.map((option) => (
-                    <div key={option} className="flex items-center">
-                      <input
-                        type="radio"
-                        id={`idle-reason-${option.replace(/\s/g, "-").toLowerCase()}`}
-                        name="idleReason"
-                        value={option}
-                        checked={currentIdleReason.reason === option || (option === "Other" && !idleReasonOptions.includes(currentIdleReason.reason))}
-                        onChange={(e) => setCurrentIdleReason({ ...currentIdleReason, reason: e.target.value })}
-                        className="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500"
-                      />
-                      <label htmlFor={`idle-reason-${option.replace(/\s/g, "-").toLowerCase()}`} className="ml-2 text-sm text-gray-700">
-                        {option}
-                      </label>
-                    </div>
-                  ))}
-                </div>
-                {(currentIdleReason.reason === "Other" || !idleReasonOptions.includes(currentIdleReason.reason)) && (
-                  <input
-                    type="text"
-                    value={currentIdleReason.reason !== "Other" ? currentIdleReason.reason : ""}
-                    onChange={(e) => setCurrentIdleReason({ ...currentIdleReason, reason: e.target.value })}
-                    className="w-full mt-3 px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="Enter custom reason"
-                  />
-                )}
-              </div>
-              <div className="mb-6">
-                <label htmlFor="idleDate" className="block text-sm font-medium text-gray-700 mb-1">
-                  Idle Since Date:
-                </label>
-                <input
-                  type="date"
-                  id="idleDate"
-                  value={currentIdleReason.date}
-                  onChange={(e) => setCurrentIdleReason({ ...currentIdleReason, date: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div className="flex justify-end gap-3">
-                <button
+          {/* Enhanced Table with Sorting */}
+          <div className="overflow-x-auto rounded-lg shadow">
+            {currentTableData.length === 0 ? (
+              <div className="p-12 text-center">
+                <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">No Vehicles Found</h3>
+                <p className="text-sm text-gray-500">
+                  {Object.keys(chartFilters).length > 0 
+                    ? 'No vehicles match the current chart filters and table filters.'
+                    : 'No idle vehicles found for the selected date. Try adjusting your date or filters.'
+                  }
+                </p>
+                <button 
                   onClick={() => {
-                    setEditingIdleReasonId(null)
-                    setCurrentIdleReason({ reason: "", date: "" })
+                    setFilterOwnership("All");
+                    setEquipmentTypeFilter("All");
+                    setMainSearchTerm("");
+                    setFilterTopLow("All");
+                    clearChartFilters();
+                    setCurrentPage(1);
                   }}
-                  className="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300"
+                  className="mt-4 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
                 >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveIdleReason}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-                >
-                  Save Reason
+                  Clear All Filters
                 </button>
               </div>
-            </div>
-          </div>
-        )}
+            ) : (
+              <table className="min-w-full leading-normal">
+                <thead>
+                  <tr className="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
+                    <th 
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('vehicleName')}
+                    >
+                      <div className="flex items-center">
+                        Vehicle Name
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'vehicleName' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
+                    </th>
+                    <th 
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('type')}
+                    >
+                      <div className="flex items-center">
+                        Type
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'type' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
+                    </th>
+                    <th 
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('ownHire')}
+                    >
+                      <div className="flex items-center">
+                        Own/Hire
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'ownHire' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
+                    </th>
+                    <th 
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('status')}
+                    >
+                      <div className="flex items-center">
+                        Status
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'status' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
+                    </th>
+                    <th 
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('reason')}
+                    >
+                      <div className="flex items-center">
+                        Reason
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'reason' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
+                    </th>
+                    <th 
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('project')}
+                    >
+                      <div className="flex items-center">
+                        Project
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'project' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
+                    </th>
+                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                      Date (Idle Since)
+                    </th>
+                    <th 
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('agingHours')}
+                    >
+                      <div className="flex items-center">
+                        Idling Hours
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'agingHours' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
+                    </th>
+                    <th className="px-5 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {currentTableData.map((vehicle) => [
+                    <tr key={vehicle.id} className="bg-white hover:bg-gray-50">
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <p className="text-gray-900 whitespace-no-wrap">{vehicle.vehicleName}</p>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <p className="text-gray-900 whitespace-no-wrap">{vehicle.type}</p>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                          vehicle.ownHire === 'Owned' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                        }`}>
+                          {vehicle.ownHire}
+                        </span>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <span className="relative inline-block px-3 py-1 font-semibold text-orange-900 leading-tight">
+                          <span aria-hidden className="absolute inset-0 bg-orange-200 opacity-50 rounded-full"></span>
+                          <span className="relative">{vehicle.status}</span>
+                        </span>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <p className="text-gray-900 whitespace-no-wrap">{vehicle.reason || "Unassigned"}</p>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <p className="text-gray-900 whitespace-no-wrap">{vehicle.project || "N/A"}</p>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <p className="text-gray-900 whitespace-no-wrap">{selectedDate}</p>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <div className="flex items-center gap-1">
+                          <span className="text-gray-900 whitespace-no-wrap">{vehicle.idlingHoursDisplay}</span>
+                          {vehicle.agingHours >= DAILY_IDLE_THRESHOLD_HOURS && (
+                            <AlertTriangle 
+                              size={18} 
+                              className="text-red-500" 
+                              title={`Idle for ${vehicle.idlingHoursDisplay}, exceeding ${DAILY_IDLE_THRESHOLD_HOURS} hours threshold`} 
+                            />
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-center text-sm">
+                        <button
+                          onClick={() => toggleAlertRowExpand(vehicle.id)}
+                          className="inline-flex items-center px-3 py-1 bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors text-xs font-medium"
+                        >
+                          {expandedAlertRows[vehicle.id] ? "Collapse" : "Manage"}
+                          {expandedAlertRows[vehicle.id] ? <ChevronUp size={14} className="ml-1" /> : <ChevronDown size={14} className="ml-1" />}
+                        </button>
+                      </td>
+                    </tr>,
+                    ...(expandedAlertRows[vehicle.id] ? [
+                      <tr key={`${vehicle.id}-expanded`} className="bg-gray-50 border-b border-gray-200">
+                        <td colSpan="9" className="p-4">
+                          <div className="bg-white p-4 rounded-lg shadow-inner">
+                            <h5 className="font-semibold text-gray-800 mb-3">Manage Alert for {vehicle.equipmentNumber}</h5>
+                            <div className="flex flex-wrap gap-3 items-center">
+                              <label className="text-sm text-gray-700">Assign New Reason:</label>
+                              
+                              <input
+                                type="date"
+                                max={selectedDate}
+                                value={alertReasonAssignments[vehicle.id]?.date || selectedDate}
+                                onChange={(e) => handleAlertReasonAssignment(
+                                  vehicle.id,
+                                  e.target.value,
+                                  alertReasonAssignments[vehicle.id]?.hours || 0,
+                                  alertReasonAssignments[vehicle.id]?.reason || ""
+                                )}
+                                className="border border-gray-300 rounded-md p-1 text-sm w-32"
+                              />
+                              
+                              <input
+                                type="number"
+                                min="0"
+                                max="23"
+                                value={alertReasonAssignments[vehicle.id]?.hours ?? 0}
+                                onChange={(e) => handleAlertReasonAssignment(
+                                  vehicle.id,
+                                  alertReasonAssignments[vehicle.id]?.date || selectedDate,
+                                  Number(e.target.value),
+                                  alertReasonAssignments[vehicle.id]?.reason || ""
+                                )}
+                                className="border border-gray-300 rounded-md p-1 text-sm w-20"
+                                placeholder="Hrs"
+                              />
 
-        {/* Modal/Form for Manual Surplus Reason Entry */}
-        {editingSurplusReasonId && (
-          <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center z-50">
-            <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full">
-              <h3 className="text-xl font-bold mb-4 text-gray-900">Add Surplus Reason for {editingSurplusReasonId}</h3>
-              <div className="mb-4">
-                <label htmlFor="surplusReason" className="block text-sm font-medium text-gray-700 mb-2">
-                  Select Reason for Surplus:
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {surplusReasonOptions.map((option) => (
-                    <div key={option} className="flex items-center">
-                      <input
-                        type="radio"
-                        id={`surplus-reason-${option.replace(/\s/g, "-").toLowerCase()}`}
-                        name="surplusReason"
-                        value={option}
-                        checked={currentSurplusReason.reason === option || (option === "Other" && !surplusReasonOptions.includes(currentSurplusReason.reason))}
-                        onChange={(e) => setCurrentSurplusReason({ ...currentSurplusReason, reason: e.target.value })}
-                        className="h-4 w-4 text-green-600 border-gray-300 focus:ring-green-500"
-                      />
-                      <label htmlFor={`surplus-reason-${option.replace(/\s/g, "-").toLowerCase()}`} className="ml-2 text-sm text-gray-700">
-                        {option}
-                      </label>
-                    </div>
-                  ))}
-                </div>
-                {(currentSurplusReason.reason === "Other" || !surplusReasonOptions.includes(currentSurplusReason.reason)) && (
-                  <input
-                    type="text"
-                    value={currentSurplusReason.reason !== "Other" ? currentSurplusReason.reason : ""}
-                    onChange={(e) => setCurrentSurplusReason({ ...currentSurplusReason, reason: e.target.value })}
-                    className="w-full mt-3 px-3 py-2 border border-gray-300 rounded-md focus:ring-green-500 focus:border-green-500"
-                    placeholder="Enter custom reason"
-                  />
-                )}
-              </div>
-              <div className="mb-6">
-                <label htmlFor="surplusDate" className="block text-sm font-medium text-gray-700 mb-1">
-                  Became Surplus On:
-                </label>
-                <input
-                  type="date"
-                  id="surplusDate"
-                  value={currentSurplusReason.date}
-                  onChange={(e) => setCurrentSurplusReason({ ...currentSurplusReason, date: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-green-500 focus:border-green-500"
-                />
-              </div>
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => {
-                    setEditingSurplusReasonId(null)
-                    setCurrentSurplusReason({ reason: "", date: "" })
-                  }}
-                  className="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveSurplusReason}
-                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
-                >
-                  Save Reason
-                </button>
-              </div>
-            </div>
+                              <select
+                                value={alertReasonAssignments[vehicle.id]?.reason || ""}
+                                onChange={(e) => handleAlertReasonAssignment(
+                                  vehicle.id,
+                                  alertReasonAssignments[vehicle.id]?.date || selectedDate,
+                                  alertReasonAssignments[vehicle.id]?.hours || 0,
+                                  e.target.value
+                                )}
+                                className="border border-gray-300 rounded-md p-1 text-sm"
+                              >
+                                <option value="">Select Reason</option>
+                                {idleReasonOptions.map(option => (
+                                  <option key={option} value={option}>
+                                    {option}
+                                  </option>
+                                ))}
+                              </select>
+                              
+                              <button
+                                onClick={() => handleUpdateAlertReason(vehicle.id)}
+                                className="px-3 py-1 bg-blue-500 text-white rounded-md text-sm hover:bg-blue-600 transition-colors"
+                              >
+                                Update
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ] : [])
+                  ]).flat()}
+                </tbody>
+              </table>
+            )}
           </div>
-        )}
+        </div>
       </div>
+
+      {/* Export Modal */}
+      {showExportModal && <ExportModal />}
     </div>
   )
 }
 
-export default VehicleDashboard
+export default IdleReason;
