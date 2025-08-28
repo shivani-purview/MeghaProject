@@ -1,9 +1,14 @@
-import React, { useState, useMemo, useCallback } from 'react';
+// src/pages/UtilVsAvail.jsx
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { RefreshCw, Search, Download } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
   PieChart, Pie, Legend,
 } from 'recharts';
+import {
+  getUtilizationOverall,
+  getUtilizationAvailabilityRange,
+} from '../Api/UtilityApi';
 
 /* Date helpers */
 const formatDateForDisplay = (date) => date.toISOString().split('T')[0];
@@ -20,128 +25,19 @@ const getDateRange = (period) => {
   return { fromDate: formatDateForDisplay(fromDate), toDate: formatDateForDisplay(today) };
 };
 
-/* Enhanced Dummy Data Generator with Indian Driver Names */
-const generateDummyData = () => {
-  const vehicleCategories = {
-    'Excavators': 'hrs',
-    'Bulldozers': 'hrs', 
-    'Cranes': 'hrs',
-    'Loaders': 'hrs',
-    'Dump Trucks': 'km',
-    'Cement Mixers': 'km',
-    'Tippers': 'km'
-  };
-
-  const ownerships = ['Own', 'Hired'];
-  const shifts = ['Single Shift', 'Double Shift'];
-  const drivers = [
-    'Arjun Singh', 'Rohan Sharma', 'Vikram Patel', 'Amit Kumar', 'Suresh Reddy',
-    'Rajesh Mehta', 'Sunil Desai', 'Karan Joshi', 'Manoj Nair', 'Deepak Choudhary'
-  ];
-  
-  const vehicleData = [];
-  let vehicleId = 1000;
-
-  Object.entries(vehicleCategories).forEach(([category, unit]) => {
-    ownerships.forEach(ownership => {
-      const count = Math.floor(Math.random() * 5) + 8;
-      for (let i = 0; i < count; i++) {
-        const prefix = ownership === 'Own' ? 'O' : 'H';
-        const name = `${prefix}_${category.substring(0,3).toUpperCase()}_${String(i + 1).padStart(3, '0')}`;
-        
-        const totalAvailability = 100;
-        const utilized = 30 + Math.random() * 50;
-        const available = totalAvailability - utilized;
-        
-        let utilizedHours = 0, totalHours = 0, utilizedKm = 0, totalKm = 0;
-        
-        if (unit === 'hrs') {
-          totalHours = Math.floor(200 + Math.random() * 100);
-          utilizedHours = Math.floor(totalHours * utilized / 100);
-        } else {
-          totalKm = Math.floor(1000 + Math.random() * 500);
-          utilizedKm = Math.floor(totalKm * utilized / 100);
-        }
-        
-        vehicleData.push({
-          id: `V${vehicleId++}`,
-          name,
-          category,
-          ownership,
-          unit,
-          utilized: Math.round(utilized * 10) / 10,
-          available: Math.round(available * 10) / 10,
-          totalAvailability: totalAvailability,
-          utilizedHours,
-          totalHours,
-          utilizedKm,
-          totalKm,
-          shift: shifts[Math.floor(Math.random() * shifts.length)],
-          driver: drivers[Math.floor(Math.random() * drivers.length)],
-          count: 1
-        });
-      }
-    });
-  });
-
-  const hrsVehicles = vehicleData.filter(v => v.unit === 'hrs');
-  const kmVehicles = vehicleData.filter(v => v.unit === 'km');
-  
-  const summary = {
-    totalEquipment: vehicleData.length,
-    ownEquipment: vehicleData.filter(v => v.ownership === 'Own').length,
-    hireEquipment: vehicleData.filter(v => v.ownership === 'Hired').length,
-    utilizationTimeData: {
-      utilized: hrsVehicles.reduce((acc, v) => acc + v.utilized, 0) / hrsVehicles.length || 0,
-      available: hrsVehicles.reduce((acc, v) => acc + v.available, 0) / hrsVehicles.length || 0
-    },
-    utilizationKmData: {
-      utilized: kmVehicles.reduce((acc, v) => acc + v.utilized, 0) / kmVehicles.length || 0,
-      available: kmVehicles.reduce((acc, v) => acc + v.available, 0) / kmVehicles.length || 0
-    }
-  };
-
-  const ownVehicles = vehicleData.filter(v => v.ownership === 'Own');
-  const hiredVehicles = vehicleData.filter(v => v.ownership === 'Hired');
-  
-  const breakdownBarData = [
-    {
-      name: 'Own',
-      utilized: ownVehicles.reduce((acc, v) => acc + v.utilized, 0) / ownVehicles.length || 0,
-      available: ownVehicles.reduce((acc, v) => acc + v.available, 0) / ownVehicles.length || 0
-    },
-    {
-      name: 'Hired', 
-      utilized: hiredVehicles.reduce((acc, v) => acc + v.utilized, 0) / hiredVehicles.length || 0,
-      available: hiredVehicles.reduce((acc, v) => acc + v.available, 0) / hiredVehicles.length || 0
-    }
-  ];
-
-  const equipmentData = Object.keys(vehicleCategories).map(category => {
-    const ownVehicles = vehicleData.filter(v => v.category === category && v.ownership === 'Own');
-    const hiredVehicles = vehicleData.filter(v => v.category === category && v.ownership === 'Hired');
-    
-    return {
-      name: category,
-      unit: vehicleCategories[category],
-      ownUtilized: ownVehicles.reduce((acc, v) => acc + v.utilized, 0) / ownVehicles.length || 0,
-      ownAvailable: ownVehicles.reduce((acc, v) => acc + v.available, 0) / ownVehicles.length || 0,
-      hiredUtilized: hiredVehicles.reduce((acc, v) => acc + v.utilized, 0) / hiredVehicles.length || 0,
-      hiredAvailable: hiredVehicles.reduce((acc, v) => acc + v.available, 0) / hiredVehicles.length || 0,
-      ownCount: ownVehicles.length,
-      hiredCount: hiredVehicles.length
-    };
-  });
-
-  return {
-    summary,
-    breakdownBarData,
-    equipmentData,
-    allVehicles: vehicleData,
-    shifts,
-    drivers
-  };
+/* Simple helpers */
+const toNum = (x) => {
+  if (x == null) return 0;
+  const n = typeof x === 'string' ? parseFloat(x) : x;
+  return Number.isFinite(n) ? n : 0;
 };
+const OWN = 'Own';
+const HIRED = 'Hired';
+const SHIFTS = ['Single Shift', 'Double Shift'];
+const DRIVERS = [
+  'Arjun Singh', 'Rohan Sharma', 'Vikram Patel', 'Amit Kumar', 'Suresh Reddy',
+  'Rajesh Mehta', 'Sunil Desai', 'Karan Joshi', 'Manoj Nair', 'Deepak Choudhary'
+];
 
 /* FIXED: Default Pie Charts Component with Click Tracking */
 const DefaultPieCharts = ({ unitMode, summary, onClick }) => {
@@ -865,9 +761,9 @@ const EnhancedVehicleTable = ({
 };
 
 /* Main Component */
+/** ================== Main Component ================== **/
 const UtilVsAvail = () => {
-  const dummyData = useMemo(() => generateDummyData(), []);
-  
+  // drilled UI state (keep your existing defaults)
   const [selectedUnit, setSelectedUnit] = useState('hour');
   const [selectedPeriod, setSelectedPeriod] = useState('past7days');
   const [drilldownLevel, setDrilldownLevel] = useState(0);
@@ -876,173 +772,279 @@ const UtilVsAvail = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  
-  // FIXED: Add state to track the specific unit type clicked from pie charts
-  const [selectedUnitType, setSelectedUnitType] = useState(null);
+  const [selectedUnitType, setSelectedUnitType] = useState(null); // 'hrs' | 'km' from pie clicks
+
+  // NEW: API data state
+  const [apiData, setApiData] = useState(null); // mapped data ready for UI
+  const [loadingApi, setLoadingApi] = useState(false);
+  const [apiError, setApiError] = useState('');
 
   const { fromDate: effectiveFrom, toDate: effectiveTo } = getDateRange(selectedPeriod);
 
+  /** ---------- map backend -> UI shapes your charts expect ---------- **/
+  const mapApiToUi = (overall, range) => {
+    // summary from overall
+    const summary = {
+      totalEquipment: toNum(overall?.totalDistinct),
+      ownEquipment: toNum(overall?.ownedDistinct),
+      hireEquipment: toNum(overall?.hiredDistinct),
+      utilizationTimeData: {
+        utilized: toNum(range?.hours?.overallUtilization),
+        available: toNum(range?.hours?.overallAvailability),
+      },
+      utilizationKmData: {
+        utilized: toNum(range?.kms?.overallUtilization),
+        available: toNum(range?.kms?.overallAvailability),
+      },
+    };
+
+    // breakdown bars (Own/Hired) for hours & kms
+    const pickGroup = (unitKey, name) =>
+      (range?.[unitKey]?.groups || []).find(g => (g?.name || '').toLowerCase() === name);
+
+    const ownedHrs = pickGroup('hours', 'owned') || {};
+    const hiredHrs = pickGroup('hours', 'hired') || {};
+    const ownedKm  = pickGroup('kms',   'owned') || {};
+    const hiredKm  = pickGroup('kms',   'hired') || {};
+
+    const breakdownBar = {
+      hrs: [
+        { name: OWN,   utilized: toNum(ownedHrs.utilization), available: toNum(ownedHrs.availability) },
+        { name: HIRED, utilized: toNum(hiredHrs.utilization), available: toNum(hiredHrs.availability) },
+      ],
+      km: [
+        { name: OWN,   utilized: toNum(ownedKm.utilization), available: toNum(ownedKm.availability) },
+        { name: HIRED, utilized: toNum(hiredKm.utilization), available: toNum(hiredKm.availability) },
+      ],
+    };
+
+    // category-level aggregation per unit
+    const mergeCategories = (groupOwned, groupHired) => {
+      const catMap = new Map();
+
+      const addFromGroup = (grp, isOwned) => {
+        (grp?.categories || []).forEach(c => {
+          const cat = c?.categoryName?.trim() || 'UNCATEGORIZED';
+          const prev = catMap.get(cat) || {
+            name: cat,
+            unit: '', // we fill outside
+            ownUtilized: 0, ownAvailable: 0, hiredUtilized: 0, hiredAvailable: 0,
+            ownCount: 0, hiredCount: 0,
+          };
+          if (isOwned) {
+            prev.ownUtilized  = toNum(c.categoryUtilization);
+            prev.ownAvailable = toNum(c.categoryAvailability);
+            prev.ownCount     = (c.vehicles || []).length;
+          } else {
+            prev.hiredUtilized  = toNum(c.categoryUtilization);
+            prev.hiredAvailable = toNum(c.categoryAvailability);
+            prev.hiredCount     = (c.vehicles || []).length;
+          }
+          catMap.set(cat, prev);
+        });
+      };
+
+      addFromGroup(groupOwned, true);
+      addFromGroup(groupHired, false);
+      return Array.from(catMap.values());
+    };
+
+    const equipHrs = mergeCategories(ownedHrs, hiredHrs).map(x => ({ ...x, unit: 'hrs' }));
+    const equipKm  = mergeCategories(ownedKm,  hiredKm ).map(x => ({ ...x, unit: 'km'  }));
+
+    // vehicle rows per unit for table
+    let seq = 1000;
+    const vehiclesFromGroup = (grp, unit) => {
+      const ownership = grp?.name?.toLowerCase() === 'owned' ? OWN : HIRED;
+      const out = [];
+      (grp?.categories || []).forEach(cat => {
+        const category = cat?.categoryName?.trim() || 'UNCATEGORIZED';
+        (cat?.vehicles || []).forEach(v => {
+          out.push({
+            id: `V${seq++}`,
+            name: v.vehicleName || 'Unknown',
+            category,
+            ownership,
+            unit, // 'hrs' | 'km'
+            utilized: toNum(v.vehicleUtilization),
+            available: toNum(v.vehicleAvailability),
+            // synthetic extras to fit your table’s secondary lines:
+            utilizedHours: 0,
+            totalHours: 0,
+            utilizedKm: 0,
+            totalKm: 0,
+            shift: SHIFTS[Math.floor(Math.random() * SHIFTS.length)],
+            driver: DRIVERS[Math.floor(Math.random() * DRIVERS.length)],
+            totalAvailability: 100,
+            count: 1,
+          });
+        });
+      });
+      return out;
+    };
+
+    const hrsVehicles = [
+      ...vehiclesFromGroup(ownedHrs, 'hrs'),
+      ...vehiclesFromGroup(hiredHrs, 'hrs'),
+    ];
+    const kmVehicles = [
+      ...vehiclesFromGroup(ownedKm, 'km'),
+      ...vehiclesFromGroup(hiredKm,  'km'),
+    ];
+
+    return {
+      summary,
+      breakdownBar,                   // { hrs: [...], km: [...] }
+      equipmentData: { hrs: equipHrs, km: equipKm },
+      allVehicles:   { hrs: hrsVehicles, km: kmVehicles },
+    };
+  };
+
+  /** ---------- load on period change ---------- **/
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      setLoadingApi(true);
+      setApiError('');
+      try {
+        const { fromDate, toDate } = getDateRange(selectedPeriod);
+        const [overall, range] = await Promise.all([
+          getUtilizationOverall(fromDate, toDate),
+          getUtilizationAvailabilityRange(fromDate, toDate),
+        ]);
+        if (!mounted) return;
+        setApiData(mapApiToUi(overall, range));
+      } catch (e) {
+        if (mounted) setApiError(e?.message || 'Failed to load utilization data');
+      } finally {
+        if (mounted) setLoadingApi(false);
+      }
+    })();
+    return () => { mounted = false; };
+  }, [selectedPeriod]);
+
+  /** ---------- pick “active” data for charts & table ---------- **/
+  const activeSummary = apiData?.summary ?? {
+    totalEquipment: 0, ownEquipment: 0, hireEquipment: 0,
+    utilizationTimeData: { utilized: 0, available: 0 },
+    utilizationKmData:   { utilized: 0, available: 0 },
+  };
+
+  // vehicles for table
   const computedData = useMemo(() => {
-    let vehicles = dummyData.allVehicles;
-    
-    // FIXED: Filter by selectedUnitType if available, otherwise by selectedUnit
-    if (selectedUnitType) {
-      vehicles = vehicles.filter(v => v.unit === selectedUnitType);
-    } else if (selectedUnit !== 'both') {
-      const targetUnit = selectedUnit === 'hour' ? 'hrs' : 'km';
-      vehicles = vehicles.filter(v => v.unit === targetUnit);
-    }
+    if (!apiData) return [];
+    if (selectedUnitType) return apiData.allVehicles[selectedUnitType] || [];
+    if (selectedUnit === 'hour') return apiData.allVehicles.hrs || [];
+    if (selectedUnit === 'km')   return apiData.allVehicles.km  || [];
+    // both
+    return [...(apiData.allVehicles.hrs || []), ...(apiData.allVehicles.km || [])];
+  }, [apiData, selectedUnit, selectedUnitType]);
 
-    return vehicles;
-  }, [dummyData.allVehicles, selectedUnit, selectedUnitType]);
-
+  // filters for table (unchanged behavior)
   const activeTableFilters = useMemo(() => {
     const filters = {};
-    
     if (selectedOwnership) filters.ownership = selectedOwnership;
-    if (selectedCategory) filters.category = selectedCategory;
-    
-    // FIXED: Use selectedUnitType if available, otherwise selectedUnit
-    if (selectedUnitType) {
-      filters.unit = selectedUnitType;
-    } else if (selectedUnit !== 'both') {
-      filters.unit = selectedUnit === 'hour' ? 'hrs' : 'km';
-    }
-    
+    if (selectedCategory)  filters.category  = selectedCategory;
+    if (selectedUnitType)  filters.unit = selectedUnitType;
+    else if (selectedUnit !== 'both') filters.unit = (selectedUnit === 'hour' ? 'hrs' : 'km');
+
     if (drilldownLevel === 4 && selectedCategory && selectedOwnership) {
-      const categoryVehicles = computedData.filter(v => 
-        v.category === selectedCategory && 
-        v.ownership === selectedOwnership
+      const categoryVehicles = computedData.filter(v =>
+        v.category === selectedCategory && v.ownership === selectedOwnership
       );
-      
       const sorted = [...categoryVehicles].sort((a, b) => b.utilized - a.utilized);
       const top5 = sorted.slice(0, 5);
       const bottom5 = sorted.slice(-5);
       const combined = [...top5, ...bottom5];
-      
-      const uniqueVehicles = combined.filter((vehicle, index, self) => 
+      const uniqueVehicles = combined.filter((vehicle, index, self) =>
         index === self.findIndex(v => v.id === vehicle.id)
       );
-      
       filters.vehicleIds = uniqueVehicles.map(v => v.id);
     }
-    
     return filters;
   }, [selectedOwnership, selectedCategory, selectedUnit, selectedUnitType, drilldownLevel, computedData]);
 
-  const handleUtilizationCardClick = () => {
-    setDrilldownLevel(1);
-    scrollToChart();
-  };
+  /** ---------- drill handlers (same as yours) ---------- **/
+  const handleUtilizationCardClick = () => { setDrilldownLevel(1); scrollToChart(); };
+  const handlePieChartClick = (unitType = null) => { if (unitType) setSelectedUnitType(unitType); setDrilldownLevel(2); };
+  const handleOwnershipClick = (ownership) => { setSelectedOwnership(ownership); setDrilldownLevel(3); };
+  const handleCategoryClick  = (category) => { setSelectedCategory(category); setDrilldownLevel(4); };
+  const handleTopBottomClick = () => { scrollToTable(); };
 
-  // FIXED: Handle pie chart clicks with unit type tracking
-  const handlePieChartClick = (unitType = null) => {
-    if (unitType) {
-      setSelectedUnitType(unitType); // Remember which unit was clicked
-    }
-    setDrilldownLevel(2);
-  };
-
-  const handleOwnershipClick = (ownership) => {
-    setSelectedOwnership(ownership);
-    setDrilldownLevel(3);
-  };
-
-  const handleCategoryClick = (category) => {
-    setSelectedCategory(category);
-    setDrilldownLevel(4);
-  };
-
-  const handleTopBottomClick = () => {
-    scrollToTable();
-  };
-
-  // FIXED: Reset all drill states when unit changes
   const handleUnitChange = (newUnit) => {
     setSelectedUnit(newUnit);
-    setSelectedUnitType(null); // Reset unit type selection
+    setSelectedUnitType(null);
     setDrilldownLevel(0);
     setSelectedOwnership(null);
     setSelectedCategory(null);
   };
 
-  const scrollToChart = () => {
-    setTimeout(() => {
-      const chartElement = document.getElementById('analytics-chart');
-      if (chartElement) {
-        chartElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 100);
-  };
+  const scrollToChart = () => setTimeout(() => {
+    document.getElementById('analytics-chart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
 
-  const scrollToTable = () => {
-    setTimeout(() => {
-      const tableElement = document.getElementById('vehicles-table');
-      if (tableElement) {
-        tableElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 100);
-  };
+  const scrollToTable = () => setTimeout(() => {
+    document.getElementById('vehicles-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
 
   const handleBackClick = () => {
-    if (drilldownLevel === 4) {
-      setSelectedCategory(null);
-      setDrilldownLevel(3);
-    } else if (drilldownLevel === 3) {
-      setSelectedOwnership(null);
-      setDrilldownLevel(2);
-    } else if (drilldownLevel === 2) {
-      setDrilldownLevel(1);
-    } else if (drilldownLevel === 1) {
-      setDrilldownLevel(0);
-    }
+    if (drilldownLevel === 4) { setSelectedCategory(null); setDrilldownLevel(3); }
+    else if (drilldownLevel === 3) { setSelectedOwnership(null); setDrilldownLevel(2); }
+    else if (drilldownLevel === 2) { setDrilldownLevel(1); }
+    else if (drilldownLevel === 1) { setDrilldownLevel(0); }
   };
 
   const resetDrilldown = () => {
     setDrilldownLevel(0);
     setSelectedOwnership(null);
     setSelectedCategory(null);
-    setSelectedUnitType(null); // FIXED: Reset unit type on full reset
+    setSelectedUnitType(null);
   };
 
+  /** ---------- pick chart props from API data ---------- **/
   const getChartProps = () => {
-    const summary = dummyData.summary;
-    const equipmentData = dummyData.equipmentData;
-    
+    if (!apiData) return null;
+
+    const pickUnit = () => {
+      if (selectedUnitType) return selectedUnitType;            // 'hrs' | 'km'
+      if (selectedUnit === 'hour') return 'hrs';
+      if (selectedUnit === 'km')   return 'km';
+      // default; for "both" ownership/category views, we’ll default to hours
+      return 'hrs';
+    };
+
+    const unit = pickUnit();
+
     switch (drilldownLevel) {
       case 1:
         return {
           component: 'overall',
-          title: `Overall Fleet Utilization - ${selectedUnit === 'both' ? 'Combined' : selectedUnit === 'hour' ? 'Hours' : 'Kilometers'}`
+          title: `Overall Fleet Utilization - ${
+            selectedUnit === 'both' ? 'Combined' : selectedUnit === 'hour' ? 'Hours' : 'Kilometers'
+          }`,
         };
-        
       case 2:
         return {
           component: 'ownership',
-          ownData: dummyData.breakdownBarData[0],
-          hiredData: dummyData.breakdownBarData[1]
+          ownData:   apiData.breakdownBar[unit][0],
+          hiredData: apiData.breakdownBar[unit][1],
         };
-        
       case 3:
         return {
           component: 'category',
-          data: equipmentData,
-          title: selectedOwnership ? `${selectedOwnership} Equipment Categories` : 'All Equipment Categories'
+          data: apiData.equipmentData[unit],
+          title: selectedOwnership ? `${selectedOwnership} Equipment Categories` : 'All Equipment Categories',
         };
-        
       case 4:
-        const categoryVehicles = computedData.filter(v => 
-          v.category === selectedCategory && 
-          v.ownership === selectedOwnership
+        const categoryVehicles = computedData.filter(v =>
+          v.category === selectedCategory && v.ownership === selectedOwnership
         );
-        
         return {
           component: 'topbottom',
           data: categoryVehicles,
           selectedCategory,
-          selectedOwnership
+          selectedOwnership,
         };
-        
       default:
         return null;
     }
@@ -1050,123 +1052,72 @@ const UtilVsAvail = () => {
 
   const chartProps = getChartProps();
 
-  const handleExportClick = () => {
-    setShowExportModal(true);
-  };
+  /** ---------- export handlers (reuse your implementation) ---------- **/
+  const handleExportClick = () => setShowExportModal(true);
 
   const handleExport = async (format) => {
     const vehicles = computedData;
     const timestamp = new Date().toISOString().split('T')[0];
-    
     setIsExporting(true);
-    
     try {
       let filename;
-      
-      switch (format) {
-        case 'csv':
-          filename = `utilization-report-${timestamp}.csv`;
-          const headers = ['Vehicle Name', 'Category', 'Ownership', 'Unit', 'Utilization %', 'Available %', 'Shift', 'Driver', 'Total Capacity %'];
-          const rows = vehicles.map(v => [
-            v.name, v.category, v.ownership, v.unit, v.utilized, v.available, v.shift, v.driver, v.totalAvailability
-          ]);
-          
-          const csvContent = [headers, ...rows].map(row => 
-            row.map(field => `"${field}"`).join(',')
-          ).join('\n');
-          
-          const blob = new Blob([csvContent], { type: 'text/csv' });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = filename;
-          link.click();
-          URL.revokeObjectURL(url);
-          break;
-          
-        case 'html':
-          filename = `utilization-report-${timestamp}.html`;
-          const htmlContent = generateHTMLReport(vehicles, { fromDate: effectiveFrom, toDate: effectiveTo });
-          const htmlBlob = new Blob([htmlContent], { type: 'text/html' });
-          const htmlUrl = URL.createObjectURL(htmlBlob);
-          const htmlLink = document.createElement('a');
-          htmlLink.href = htmlUrl;
-          htmlLink.download = filename;
-          htmlLink.click();
-          URL.revokeObjectURL(htmlUrl);
-          break;
-          
-        case 'xls':
-          filename = `utilization-report-${timestamp}.xlsx`;
-          alert('XLS export requires additional library. Exporting as CSV instead.');
-          handleExport('csv');
-          return;
-          
-        default:
-          throw new Error('Invalid export format');
+      if (format === 'csv') {
+        filename = `utilization-report-${timestamp}.csv`;
+        const headers = ['Vehicle Name','Category','Ownership','Unit','Utilization %','Available %','Shift','Driver','Total Capacity %'];
+        const rows = vehicles.map(v => [v.name, v.category, v.ownership, v.unit, v.utilized, v.available, v.shift, v.driver, v.totalAvailability]);
+        const csvContent = [headers, ...rows].map(row => row.map(f => `"${f}"`).join(',')).join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob); const a = document.createElement('a');
+        a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+      } else if (format === 'html') {
+        filename = `utilization-report-${timestamp}.html`;
+        const htmlContent = generateHTMLReport(vehicles, { fromDate: effectiveFrom, toDate: effectiveTo });
+        const blob = new Blob([htmlContent], { type: 'text/html' });
+        const url = URL.createObjectURL(blob); const a = document.createElement('a');
+        a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+      } else if (format === 'xls') {
+        alert('XLS export requires an additional library. Exporting as CSV instead.');
+        await handleExport('csv'); return;
+      } else {
+        throw new Error('Invalid export format');
       }
-      
       setShowExportModal(false);
-    } catch (error) {
-      console.error('Export error:', error);
-      alert('Export failed: ' + error.message);
+    } catch (e) {
+      console.error(e); alert('Export failed: ' + e.message);
     } finally {
       setIsExporting(false);
     }
   };
 
   const generateHTMLReport = (data, dateRange) => {
-    const tableRows = data.map(vehicle => `
+    const rows = data.map(v => `
       <tr>
-        <td>${vehicle.name}</td>
-        <td>${vehicle.category}</td>
-        <td>${vehicle.ownership}</td>
-        <td>${vehicle.unit}</td>
-        <td>${vehicle.utilized.toFixed(1)}%</td>
-        <td>${vehicle.available.toFixed(1)}%</td>
-        <td>${vehicle.shift}</td>
-        <td>${vehicle.driver}</td>
+        <td>${v.name}</td><td>${v.category}</td><td>${v.ownership}</td><td>${v.unit}</td>
+        <td>${v.utilized.toFixed(1)}%</td><td>${v.available.toFixed(1)}%</td>
+        <td>${v.shift}</td><td>${v.driver}</td>
       </tr>
     `).join('');
-
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Fleet Utilization Report</title>
-        <style>
-          body { font-family: Arial, sans-serif; margin: 20px; }
-          h1 { color: #2563eb; text-align: center; }
-          .header-info { background: #f3f4f6; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
-          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-          th { background-color: #2563eb; color: white; }
-          tr:nth-child(even) { background-color: #f9f9f9; }
-        </style>
-      </head>
-      <body>
-        <h1>Fleet Utilization Report</h1>
-        <div class="header-info">
-          <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
-          <p><strong>Date Range:</strong> ${dateRange.fromDate} to ${dateRange.toDate}</p>
-          <p><strong>Total Records:</strong> ${data.length}</p>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Vehicle Name</th><th>Category</th><th>Ownership</th><th>Unit</th>
-              <th>Utilization</th><th>Availability</th><th>Shift</th><th>Driver</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRows}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Fleet Utilization Report</title>
+      <style>
+        body{font-family:Arial,sans-serif;margin:20px}h1{color:#2563eb;text-align:center}
+        .header-info{background:#f3f4f6;padding:15px;border-radius:5px;margin-bottom:20px}
+        table{width:100%;border-collapse:collapse;margin-top:20px}
+        th,td{border:1px solid #ddd;padding:8px;text-align:left}
+        th{background:#2563eb;color:#fff}tr:nth-child(even){background:#f9f9f9}
+      </style></head><body>
+      <h1>Fleet Utilization Report</h1>
+      <div class="header-info">
+        <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+        <p><strong>Date Range:</strong> ${dateRange.fromDate} to ${dateRange.toDate}</p>
+        <p><strong>Total Records:</strong> ${data.length}</p>
+      </div>
+      <table><thead><tr>
+        <th>Vehicle Name</th><th>Category</th><th>Ownership</th><th>Unit</th>
+        <th>Utilization</th><th>Availability</th><th>Shift</th><th>Driver</th>
+      </tr></thead><tbody>${rows}</tbody></table></body></html>`;
   };
 
+  /** ================== RENDER ================== **/
   return (
     <div className="p-8 bg-slate-100 min-h-screen">
       {/* Header */}
@@ -1175,70 +1126,68 @@ const UtilVsAvail = () => {
           <h1 className="text-4xl font-extrabold text-slate-900">Fleet Utilization Analytics</h1>
           <p className="text-slate-600 mt-1">Comprehensive vehicle performance and utilization insights</p>
         </div>
-        
+
         <div className="flex flex-wrap items-center gap-3">
-          <select 
-            value={selectedUnit} 
-            onChange={(e) => handleUnitChange(e.target.value)}
-            className="px-4 py-2 border rounded-lg"
-          >
+          <select value={selectedUnit} onChange={(e) => handleUnitChange(e.target.value)} className="px-4 py-2 border rounded-lg">
             <option value="hour">Hours Only</option>
             <option value="km">Kilometers Only</option>
             <option value="both">Both (Hours & KM)</option>
           </select>
 
-          <select
-            value={selectedPeriod}
-            onChange={(e) => setSelectedPeriod(e.target.value)}
-            className="px-3 py-2 border rounded-lg text-sm"
-          >
+          <select value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value)} className="px-3 py-2 border rounded-lg text-sm">
             <option value="past7days">Past 7 days</option>
             <option value="past30days">Past 30 days</option>
             <option value="past90days">Past 90 days</option>
-            <option value="custom">Custom range…</option>
+            <option value="custom" disabled>Custom range…</option>
           </select>
 
-          <button
-            onClick={() => window.location.reload()}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Refresh
+          <button onClick={() => window.location.reload()} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+            <RefreshCw className="w-4 h-4" /> Refresh
           </button>
         </div>
       </div>
 
-      {/* Date Range Display */}
+      {/* Date Range */}
       <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-        <span className="text-blue-700 font-medium">
-          📅 Analysis Period: {effectiveFrom} to {effectiveTo}
-        </span>
+        <span className="text-blue-700 font-medium">📅 Analysis Period: {effectiveFrom} to {effectiveTo}</span>
       </div>
+
+      {/* Loading / Error */}
+      {loadingApi && (
+        <div className="mb-6 text-sm text-slate-700 bg-slate-100 border border-slate-300 rounded-md px-3 py-2">
+          Loading utilization data…
+        </div>
+      )}
+      {apiError && (
+        <div className="mb-6 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+          {apiError}
+        </div>
+      )}
 
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         <div className="bg-blue-50 rounded-2xl shadow-xl p-6">
           <p className="text-lg font-medium text-blue-600">Fleet Overview</p>
-          <p className="text-4xl font-bold text-blue-800 mt-1">{dummyData.summary.totalEquipment}</p>
+          <p className="text-4xl font-bold text-blue-800 mt-1">{activeSummary.totalEquipment}</p>
           <p className="text-sm text-blue-500">Total vehicles in fleet</p>
           <div className="text-sm text-blue-500 mt-2">
-            Own: <span className="font-bold">{dummyData.summary.ownEquipment}</span> • 
-            Hired: <span className="font-bold">{dummyData.summary.hireEquipment}</span>
+            Own: <span className="font-bold">{activeSummary.ownEquipment}</span> •
+            Hired: <span className="font-bold">{activeSummary.hireEquipment}</span>
           </div>
         </div>
 
-        <UtilizationCard 
+        <UtilizationCard
           unitMode={selectedUnit}
-          summary={dummyData.summary}
+          summary={activeSummary}
           onClick={handleUtilizationCardClick}
         />
       </div>
 
-      {/* Default Pie Charts - Always Visible when drilldownLevel is 0 */}
+      {/* Default Pie Charts */}
       {drilldownLevel === 0 && (
-        <DefaultPieCharts 
+        <DefaultPieCharts
           unitMode={selectedUnit}
-          summary={dummyData.summary}
+          summary={activeSummary}
           onClick={handlePieChartClick}
         />
       )}
@@ -1246,66 +1195,40 @@ const UtilVsAvail = () => {
       {/* Analytics Section */}
       {drilldownLevel > 0 && (
         <div id="analytics-chart" className="mb-8">
-          {/* Navigation */}
+          {/* Breadcrumb / Back */}
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-4">
               {drilldownLevel > 1 && (
-                <button 
-                  onClick={handleBackClick}
-                  className="flex items-center gap-2 px-3 py-2 bg-slate-200 rounded-lg hover:bg-slate-300"
-                >
+                <button onClick={handleBackClick} className="flex items-center gap-2 px-3 py-2 bg-slate-200 rounded-lg hover:bg-slate-300">
                   ← Back
                 </button>
               )}
-              
               <nav className="flex items-center gap-2 text-sm">
-                <button onClick={resetDrilldown} className="text-blue-600 hover:underline">
-                  Fleet Overview
-                </button>
-                {drilldownLevel >= 2 && (
-                  <>
-                    <span className="text-slate-400">/</span>
-                    <span className="text-slate-600">Ownership Analysis</span>
-                  </>
-                )}
-                {drilldownLevel >= 3 && (
-                  <>
-                    <span className="text-slate-400">/</span>
-                    <span className="text-slate-600">{selectedOwnership || 'All'} Categories</span>
-                  </>
-                )}
-                {drilldownLevel >= 4 && (
-                  <>
-                    <span className="text-slate-400">/</span>
-                    <span className="font-semibold">{selectedCategory} Performance</span>
-                  </>
-                )}
+                <button onClick={resetDrilldown} className="text-blue-600 hover:underline">Fleet Overview</button>
+                {drilldownLevel >= 2 && (<><span className="text-slate-400">/</span><span className="text-slate-600">Ownership Analysis</span></>)}
+                {drilldownLevel >= 3 && (<><span className="text-slate-400">/</span><span className="text-slate-600">{selectedOwnership || 'All'} Categories</span></>)}
+                {drilldownLevel >= 4 && (<><span className="text-slate-400">/</span><span className="font-semibold">{selectedCategory} Performance</span></>)}
               </nav>
             </div>
           </div>
 
-          {/* Chart Content Based on Level */}
           {chartProps?.component === 'overall' && (
-            <DefaultPieCharts 
-              unitMode={selectedUnit}
-              summary={dummyData.summary}
-              onClick={handlePieChartClick}
-            />
+            <DefaultPieCharts unitMode={selectedUnit} summary={activeSummary} onClick={handlePieChartClick} />
           )}
-          
+
           {chartProps?.component === 'ownership' && (
-            <SeparateOwnershipCharts 
+            <SeparateOwnershipCharts
               ownData={chartProps.ownData}
               hiredData={chartProps.hiredData}
-              onOwnClick={() => handleOwnershipClick('Own')}
-              onHiredClick={() => handleOwnershipClick('Hired')}
+              onOwnClick={() => handleOwnershipClick(OWN)}
+              onHiredClick={() => handleOwnershipClick(HIRED)}
               selectedUnit={selectedUnit}
               selectedUnitType={selectedUnitType}
             />
           )}
-          
+
           {chartProps?.component === 'category' && (
-            <CategoryChart 
+            <CategoryChart
               data={chartProps.data}
               selectedOwnership={selectedOwnership}
               title={chartProps.title}
@@ -1314,9 +1237,9 @@ const UtilVsAvail = () => {
               selectedUnitType={selectedUnitType}
             />
           )}
-          
+
           {chartProps?.component === 'topbottom' && (
-            <TopBottomCharts 
+            <TopBottomCharts
               data={chartProps.data}
               selectedCategory={chartProps.selectedCategory}
               selectedOwnership={chartProps.selectedOwnership}
@@ -1330,20 +1253,20 @@ const UtilVsAvail = () => {
 
       {/* Vehicle Details Table */}
       <div id="vehicles-table">
-        <EnhancedVehicleTable 
+        <EnhancedVehicleTable
           vehicles={computedData}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           onExport={handleExportClick}
           unitMode={selectedUnit}
           activeFilters={activeTableFilters}
-          shifts={dummyData.shifts}
-          drivers={dummyData.drivers}
+          shifts={SHIFTS}
+          drivers={DRIVERS}
         />
       </div>
 
-      {/* Enhanced Export Modal */}
-      <ExportModal 
+      {/* Export Modal */}
+      <ExportModal
         show={showExportModal}
         onClose={() => setShowExportModal(false)}
         onExport={handleExport}
