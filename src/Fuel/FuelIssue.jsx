@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Shield, AlertTriangle, MapPin, Clock, TrendingUp,
   Download, Eye, Filter, ChevronDown, ChevronUp, Check, X, FileText, Search,
-  ExternalLink, ArrowUpDown, Calendar, Fuel, Activity, BarChart3, ChevronLeft, ChevronRight
+  ExternalLink, ArrowUpDown, Calendar, Fuel, Activity, BarChart3, ChevronLeft, ChevronRight, ArrowLeft 
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import {getFdmsStats, getFuelIssued, getFuelStatsByCategory, getFuelIssueVehicles  } from '../Api/FuelApi';
