@@ -2,9 +2,24 @@ import apiService from '../Services/ApiService';
 
 const toDDMMYYYY = (dateStr) => {
   if (!dateStr) return dateStr;
-  if (String(dateStr).includes('/')) return dateStr; // already DD/MM/YYYY
-  const [y, m, d] = String(dateStr).split('-');
-  if (y && m && d) return `${d}/${m}/${y}`;
+  if (typeof dateStr !== 'string') return dateStr;
+
+  // if already DD/MM/YYYY
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) return dateStr;
+
+  // if YYYY-MM-DD or YYYY-MM-DD HH:mm:ss — convert only the date part
+  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T].*)?$/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+
+  // last try: Date.parse
+  const d = new Date(dateStr);
+  if (!isNaN(d)) {
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yy = d.getFullYear();
+    return `${dd}/${mm}/${yy}`;
+  }
+  // unknown format — don't change it
   return dateStr;
 };
 
@@ -67,6 +82,51 @@ export async function getFuelTheft(fromDate, toDate, ownedOrHired = 'Both') {
     ownedOrHired,
   });
   return res || [];
+}
+
+export async function getFuelChart(vehicleName, fromDate, toDate) {
+  if (!vehicleName) throw new Error('vehicleName is required for fuel chart');
+  if (!fromDate || !toDate) throw new Error('Both fromDate and toDate are required for fuel chart');
+
+  const payload = {
+    vehicleName, // if your backend expects vehicleNumber, change the key.
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+  };
+  // apiService.post will set method/headers and stringify for you
+  const response = await apiService.post('/v1/fuel-chart', payload);
+  const data = Array.isArray(response) ? response : (response?.data ?? []);
+  return { data };
+}
+
+export async function createTheftLog(theftData) {
+  const payload = { ...theftData };
+
+  // KEEP fuelTheftDate AS-IS if it's already like "2025-08-22 15:58:38"
+  // If you ever need to normalize, do it cautiously, not with toDDMMYYYY.
+
+  if (payload.fuelTheft == null) {
+    delete payload.fuelTheft; // avoid sending null
+  }
+
+  return apiService.post('/v1/theft-logs', payload);
+}
+
+export async function getTheftLogs(fromDate, toDate) {
+  const payload = {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+  };
+  const response = await apiService.post('/v1/theft-log/data', payload);
+  return response || [];
+}
+
+export async function updateTheftLog(updateData) {
+  // If updateData.dateOfData needs dd/MM/yyyy, ensure it:
+  if (updateData?.dateOfData) {
+    updateData.dateOfData = toDDMMYYYY(updateData.dateOfData);
+  }
+  return apiService.post('/v1/theft-log/update', updateData);
 }
 
 export async function getFuelTheftByVehicleType(fromDate, toDate, ownedOrHired = 'Both') {

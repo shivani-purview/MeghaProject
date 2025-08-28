@@ -74,12 +74,36 @@ const FuelLevelInTank = () => {
   const getOwnershipColor = (ownership) =>
     ownership === 'own' ? 'text-blue-600 bg-blue-100' : 'text-purple-600 bg-purple-100';
 
+  // Replace your utcToIST with this:
   const utcToIST = (s) => {
     if (!s) return '—';
-    const d = new Date(s);
-    if (isNaN(d)) return s;
-    const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000); // add +05:30
-    return ist.toISOString().slice(0, 16).replace('T', ' '); // e.g., 2025-08-28 14:10
+    try {
+      // Normalize to ISO-UTC: "YYYY-MM-DD HH:mm:ss" -> "YYYY-MM-DDTHH:mm:ssZ"
+      let iso = s.trim();
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(iso)) {
+        iso = iso.replace(' ', 'T') + 'Z';
+      } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(iso)) {
+        iso = iso + 'Z';
+      }
+      const d = new Date(iso);
+      if (isNaN(d)) return s;
+
+      // Format in IST without converting back to UTC
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(d).reduce((acc, p) => ((acc[p.type] = p.value), acc), {});
+
+      // "YYYY-MM-DD HH:mm"
+      return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+    } catch {
+      return s;
+    }
   };
 
   // --- Fetch live data (GET) ---
