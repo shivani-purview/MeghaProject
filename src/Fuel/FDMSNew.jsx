@@ -1,8 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Fuel, Truck, Activity, Clock,
-  ArrowUpDown, Download
-} from 'lucide-react';
+import { Fuel, Truck, Activity, ArrowUpDown, Download } from 'lucide-react';
 
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 
@@ -14,12 +11,12 @@ import {
 } from '../Api/FuelApi';
 
 /**
- * FDMS Page (Refined)
- * - Default view: Dashboard
- * - Global filters: date range + Own/Hire (Both|Own|Hire) + Tag (Both|RFID|Master), all side-by-side
- * - Navigation as pills: Dashboard | Pump Status (same pill style as filters)
- * - Dashboard = KPIs + Live Transactions (table)
- * - Pump Status = pump cards only (no overview box, no transactions)
+ * FDMS Page — full updated code per requests
+ *
+ * ✓ Date selection (e.g., "Past 7 days") moved to the TOP row at the FAR RIGHT after Owned/Hire and RFID/Master pills
+ * ✓ KPI subtotals zero-out based on filters (Own/Hire; RFID/Master)
+ * ✓ Live Transaction Feed: pump filter pills (All, DT01, DT02, …) + Export button OUTSIDE the table card
+ * ✓ Pump Status: removed the explicit "Active" label/pill
  */
 
 const FDMSNew = () => {
@@ -30,10 +27,10 @@ const FDMSNew = () => {
   const [customToDate, setCustomToDate] = useState('');
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
 
-  const [ownedFilter, setOwnedFilter] = useState('both');  // both | own | hired
-  const [tagFilter, setTagFilter] = useState('both');      // both | rfid | master
+  const [ownedFilter, setOwnedFilter] = useState('both'); // both | own | hired
+  const [tagFilter, setTagFilter] = useState('both'); // both | rfid | master
 
-  // ---- Navigation (pills like global filters) ----
+  // ---- Navigation ----
   const [selectedView, setSelectedView] = useState('dashboard'); // 'dashboard' | 'pumps'
 
   // ---- Date range helpers ----
@@ -84,7 +81,7 @@ const FDMSNew = () => {
   // ---- API State ----
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState('');
-  const [fdmsStats, setFdmsStats] = useState(null); // { rfNumber: {totalTransQuantity, numberOfTransactions}, mastercard: {...} }
+  const [fdmsStats, setFdmsStats] = useState(null);
 
   const [countsLoading, setCountsLoading] = useState(false);
   const [countsError, setCountsError] = useState('');
@@ -99,7 +96,7 @@ const FDMSNew = () => {
   const [pumpError, setPumpError] = useState('');
   const [pumpList, setPumpList] = useState([]);
 
-  // ---- Fetch on global range changes ----
+  // ---- Fetch on range changes ----
   useEffect(() => {
     const load = async () => {
       // Stats
@@ -115,7 +112,7 @@ const FDMSNew = () => {
         setStatsLoading(false);
       }
 
-      // Counts (fixed)
+      // Counts
       setCountsLoading(true);
       setCountsError('');
       try {
@@ -177,15 +174,11 @@ const FDMSNew = () => {
 
   // ---- Helpers ----
   const parseTerminalForCard = (desc = '') => {
-    // Extract "DT01" from "DT01(BR...)" or normalize "DT 01" -> "DT01"
     const idMatch = desc.match(/^\s*([A-Za-z0-9 ]+?)(?=\(|$)/);
     let pumpId = idMatch ? idMatch[1] : (desc || 'N/A');
-    pumpId = pumpId.replace(/\s+/g, ''); // remove spaces (DT 01 -> DT01)
+    pumpId = pumpId.replace(/\s+/g, ''); // DT 01 -> DT01
     const nameMatch = desc.match(/\(([^)]+)\)/);
-    return {
-      pumpId: pumpId || 'N/A',
-      pumpName: nameMatch ? nameMatch[1] : (desc || 'N/A'),
-    };
+    return { pumpId: pumpId || 'N/A', pumpName: nameMatch ? nameMatch[1] : (desc || 'N/A') };
   };
 
   // Transactions mapping
@@ -204,14 +197,14 @@ const FDMSNew = () => {
     });
   }, [vehicleWiseRows]);
 
-  // Apply global tag filter
+  // Apply global tag filter (affects KPIs & table)
   const globallyTagFilteredTx = useMemo(() => {
-    if (tagFilter === 'rfid') return mappedTransactions.filter(t => t.card === 'RFID');
-    if (tagFilter === 'master') return mappedTransactions.filter(t => t.card === 'Master');
+    if (tagFilter === 'rfid') return mappedTransactions.filter((t) => t.card === 'RFID');
+    if (tagFilter === 'master') return mappedTransactions.filter((t) => t.card === 'Master');
     return mappedTransactions;
   }, [mappedTransactions, tagFilter]);
 
-  // ---- KPIs (use global filters) ----
+  // ---- KPI numbers ----
   const rfQty = Number(fdmsStats?.rfNumber?.totalTransQuantity || 0);
   const rfCount = Number(fdmsStats?.rfNumber?.numberOfTransactions || 0);
   const mcQty = Number(fdmsStats?.mastercard?.totalTransQuantity || 0);
@@ -223,57 +216,55 @@ const FDMSNew = () => {
     return { qty: rfQty + mcQty, count: rfCount + mcCount };
   }, [rfQty, rfCount, mcQty, mcCount, tagFilter]);
 
+  // Zero-out subtotals based on RFID/Master filter
+  const displayRfQty = tagFilter === 'master' ? 0 : rfQty;
+  const displayMcQty = tagFilter === 'rfid' ? 0 : mcQty;
+  const displayRfCount = tagFilter === 'master' ? 0 : rfCount;
+  const displayMcCount = tagFilter === 'rfid' ? 0 : mcCount;
+
+  // Active vehicles headline and subtotals per Owned/Hired filter
   const activeVehiclesDisplay = useMemo(() => {
     if (ownedFilter === 'own') return ownedCount;
     if (ownedFilter === 'hired') return hiredCount;
     return ownedCount + hiredCount;
   }, [ownedFilter, ownedCount, hiredCount]);
+  const displayOwnedCount = ownedFilter === 'hired' ? 0 : ownedCount;
+  const displayHiredCount = ownedFilter === 'own' ? 0 : hiredCount;
 
-  // ---- Header (global filters side-by-side) ----
+  // ---- Header (pills row with date select at far right) ----
   const Header = () => {
-    const totalRecordsCount = totalsByTag.count || 0;
-
     return (
       <>
-        {/* Top line: Title + Date selectors */}
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between mb-4 gap-4">
+        {/* Title */}
+        <div className="flex items-start justify-between mb-4">
           <div>
-            <h2 className="text-xl font-semibold text-gray-900">{selectedView === 'dashboard' ? 'Dashboard' : 'Pump Status'}</h2>
-            <p className="text-sm text-gray-500">
-              {selectedView === 'dashboard'
-                ? 'Monitor totals and recent fuel transactions'
-                : 'Monitor dispenser performance across sites'}
-            </p>
-          </div>
-
-          {/* Date range and pick button inline */}
-          <div className="flex items-center gap-3">
-            <select
-              value={dateRange}
-              onChange={(e) => onChangeDateRangeSelect(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-white"
-            >
-              <option value="past7days">Past 7 days</option>
-              <option value="past30days">Past 30 days</option>
-              <option value="past90days">Past 90 days</option>
-              <option value="custom">Custom range…</option>
-            </select>
-
-            {dateRange === 'custom' && !isDateFilterApplied && (
-              <button
-                onClick={() => setShowCustomCalendar((s) => !s)}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
-              >
-                {showCustomCalendar ? 'Hide calendar' : 'Pick dates'}
-              </button>
-            )}
+            <h2 className="text-xl font-semibold text-gray-900">Fuel Dispenser Management System</h2>
+            <p className="text-sm text-gray-500">Monitor totals, transactions and dispenser status</p>
           </div>
         </div>
 
-        {/* Second line: All pill groups side-by-side (Owned | Tag | Nav) */}
-        <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3 mb-4">
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Owned/Hired pill */}
+        {/* Single row: LEFT nav | MIDDLE Owned/Tag | FAR RIGHT date select */}
+        <div className="flex items-center flex-wrap gap-3 mb-3 w-full">
+          {/* LEFT: Navigation (Dashboard | Pump Status) */}
+          <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
+            {[
+              { id: 'dashboard', label: 'Dashboard' },
+              { id: 'pumps', label: 'Pump Status' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setSelectedView(tab.id)}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  selectedView === tab.id ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* MIDDLE: Owned/Hired + Tag pills */}
+          <div className="flex items-center gap-3">
             <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
               {['both', 'own', 'hired'].map((v) => (
                 <button
@@ -288,7 +279,6 @@ const FDMSNew = () => {
               ))}
             </div>
 
-            {/* Tag pill */}
             <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
               {['both', 'rfid', 'master'].map((v) => (
                 <button
@@ -302,30 +292,34 @@ const FDMSNew = () => {
                 </button>
               ))}
             </div>
-
-            {/* Navigation pill (same style) */}
-            <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
-              {[
-                { id: 'dashboard', label: 'Dashboard' },
-                { id: 'pumps', label: 'Pump Status' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setSelectedView(tab.id)}
-                  className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-                    selectedView === tab.id ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
           </div>
 
-          {/* Current range quick info */}
-          <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
-            📅 Current Range: <span className="font-medium">{effectiveFrom} → {effectiveTo}</span>
+          {/* FAR RIGHT: Date select + custom toggle */}
+          <div className="ml-auto flex items-center gap-2">
+            <select
+              value={dateRange}
+              onChange={(e) => onChangeDateRangeSelect(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-white"
+            >
+              <option value="past7days">Past 7 days</option>
+              <option value="past30days">Past 30 days</option>
+              <option value="past90days">Past 90 days</option>
+              <option value="custom">Custom range…</option>
+            </select>
+            {dateRange === 'custom' && (
+              <button
+                onClick={() => setShowCustomCalendar((s) => !s)}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+              >
+                {showCustomCalendar ? 'Hide calendar' : isDateFilterApplied ? 'Change dates' : 'Pick dates'}
+              </button>
+            )}
           </div>
+        </div>
+
+        {/* Current range BELOW the row */}
+        <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700 mb-3">
+          📅 Current Range: <span className="font-medium">{effectiveFrom} → {effectiveTo}</span>
         </div>
 
         {/* Custom Date Range Picker */}
@@ -376,34 +370,11 @@ const FDMSNew = () => {
             </div>
           </div>
         )}
-
-        {/* Totals mini-strip */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div className="flex items-center gap-6">
-            <div className="text-sm text-gray-700">
-              <span className="font-semibold">Total Fuel:</span> {Number(totalsByTag.qty || 0).toLocaleString()} L
-            </div>
-            <div className="text-sm text-gray-700">
-              <span className="font-semibold">RFID:</span> {rfQty.toLocaleString()} L
-            </div>
-            <div className="text-sm text-gray-700">
-              <span className="font-semibold">Master:</span> {mcQty.toLocaleString()} L
-            </div>
-          </div>
-          <div className="text-sm text-gray-700">
-            <span className="font-semibold">Active Vehicles:</span> {activeVehiclesDisplay} &nbsp;
-            <span className="text-gray-500">(Own {ownedCount} / Hire {hiredCount})</span>
-          </div>
-          <div className="flex items-center text-sm text-gray-600">
-            <Clock className="w-4 h-4 mr-2 text-gray-500" />
-            Data as of: {new Date().toLocaleTimeString()}
-          </div>
-        </div>
       </>
     );
   };
 
-  // ---- KPI Cards (only on Dashboard) ----
+  // ---- KPI Cards (subtitles zero-out per filters) ----
   const Kpis = () => (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-6">
       {/* Total Fuel */}
@@ -412,13 +383,11 @@ const FDMSNew = () => {
           <div className="flex-1">
             <p className="text-blue-100 text-sm font-medium">Total Fuel Dispensed</p>
             <div className="flex items-center space-x-2 mt-2">
-              <p className="text-2xl lg:text-3xl font-bold">
-                {Number(totalsByTag.qty || 0).toLocaleString()} L
-              </p>
+              <p className="text-2xl lg:text-3xl font-bold">{Number(totalsByTag.qty || 0).toLocaleString()} L</p>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-xs lg:text-sm">
-              <div className="text-blue-200">RFID: {rfQty.toLocaleString()} L</div>
-              <div className="text-blue-200">Master: {mcQty.toLocaleString()} L</div>
+              <div className="text-blue-200">RFID: {displayRfQty.toLocaleString()} L</div>
+              <div className="text-blue-200">Master: {displayMcQty.toLocaleString()} L</div>
             </div>
           </div>
           <div className="w-12 h-12 lg:w-16 lg:h-16 bg-blue-400 bg-opacity-30 rounded-xl flex items-center justify-center ml-4">
@@ -434,8 +403,8 @@ const FDMSNew = () => {
             <p className="text-green-100 text-sm font-medium">Active Vehicles</p>
             <p className="text-2xl lg:text-3xl font-bold mt-2">{activeVehiclesDisplay}</p>
             <div className="mt-3 text-xs lg:text-sm space-y-1">
-              <div className="text-green-200">Own: {ownedCount}</div>
-              <div className="text-green-200">Hire: {hiredCount}</div>
+              <div className="text-green-200">Own: {displayOwnedCount}</div>
+              <div className="text-green-200">Hire: {displayHiredCount}</div>
             </div>
           </div>
           <div className="w-12 h-12 lg:w-16 lg:h-16 bg-green-400 bg-opacity-30 rounded-xl flex items-center justify-center ml-4">
@@ -449,12 +418,10 @@ const FDMSNew = () => {
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <p className="text-purple-100 text-sm font-medium">Total Transactions</p>
-            <p className="text-2xl lg:text-3xl font-bold mt-2">
-              {Number(totalsByTag.count || 0).toLocaleString()}
-            </p>
+            <p className="text-2xl lg:text-3xl font-bold mt-2">{Number(totalsByTag.count || 0).toLocaleString()}</p>
             <div className="mt-3 grid grid-cols-2 gap-2 text-xs lg:text-sm">
-              <div className="text-purple-200">RFID: {rfCount}</div>
-              <div className="text-purple-200">Master: {mcCount}</div>
+              <div className="text-purple-200">RFID: {displayRfCount.toLocaleString()}</div>
+              <div className="text-purple-200">Master: {displayMcCount.toLocaleString()}</div>
             </div>
           </div>
           <div className="w-12 h-12 lg:w-16 lg:h-16 bg-purple-400 bg-opacity-30 rounded-xl flex items-center justify-center ml-4">
@@ -465,38 +432,34 @@ const FDMSNew = () => {
     </div>
   );
 
-  // ---- Live Transactions Table (only on Dashboard) ----
+  // ---- Live Transactions (toolbar OUTSIDE card + table card) ----
   const TransactionsTable = () => {
-    // Local table filters (as requested)
-    const [pumpFilter, setPumpFilter] = useState('all');    // all | DT01 | DT02 | DT03 | DT04
-    const [cardLocal, setCardLocal] = useState('both');     // both | rfid | master
-    const [sortOrder, setSortOrder] = useState('desc');     // asc | desc
+    // Local filters
+    const [pumpFilter, setPumpFilter] = useState('all');
+    const [sortOrder, setSortOrder] = useState('desc');
     const [page, setPage] = useState(1);
-    const pageSize = 10; // fixed
+    const pageSize = 10;
 
-    const pumpOptions = ['all', 'DT01', 'DT02', 'DT03', 'DT04'];
+    // Export modal state
+    const [showExportModal, setShowExportModal] = useState(false);
+    const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
+    const [isExporting, setIsExporting] = useState(false);
 
-    // Apply table filters on top of global tag filter
+    // Pump options (All, DT01, DT02, …) — sorted
+    const pumpOptions = useMemo(() => {
+      const set = new Set();
+      globallyTagFilteredTx.forEach((r) => { if (r.pump) set.add(String(r.pump)); });
+      const arr = Array.from(set);
+      arr.sort();
+      return ['all', ...arr];
+    }, [globallyTagFilteredTx]);
+
     const tableFiltered = useMemo(() => {
       let rows = globallyTagFilteredTx;
-
-      if (pumpFilter !== 'all') {
-        rows = rows.filter(r => (r.pump || '').toUpperCase() === pumpFilter.toUpperCase());
-      }
-
-      if (cardLocal !== 'both') {
-        const target = cardLocal === 'rfid' ? 'RFID' : 'Master';
-        rows = rows.filter(r => r.card === target);
-      }
-
-      // Sort by fuel
-      rows = [...rows].sort((a, b) => {
-        const diff = (a.fuel || 0) - (b.fuel || 0);
-        return sortOrder === 'asc' ? diff : -diff;
-      });
-
+      if (pumpFilter !== 'all') rows = rows.filter((r) => (r.pump || '').toUpperCase() === pumpFilter.toUpperCase());
+      rows = [...rows].sort((a, b) => (sortOrder === 'asc' ? (a.fuel||0)-(b.fuel||0) : (b.fuel||0)-(a.fuel||0)));
       return rows;
-    }, [globallyTagFilteredTx, pumpFilter, cardLocal, sortOrder]);
+    }, [globallyTagFilteredTx, pumpFilter, sortOrder]);
 
     const totalRows = tableFiltered.length;
     const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
@@ -506,228 +469,340 @@ const FDMSNew = () => {
 
     const toggleSort = () => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'));
 
-    const exportCsv = () => {
-      const rowsForExport = tableFiltered; // export all filtered rows (not only current page)
-      const header = ['S.No', 'Vehicle Number', 'Pump', 'Card Used', 'Fuel Filled (L)'];
-      const csvRows = [header.join(',')];
-
-      rowsForExport.forEach((r, i) => {
-        const line = [
-          i + 1,
-          `"${String(r.vehicleNumber || 'N/A').replace(/"/g, '""')}"`,
-          `"${String(r.pump || 'N/A').replace(/"/g, '""')}"`,
-          r.card || 'N/A',
-          Number(r.fuel || 0),
-        ].join(',');
-        csvRows.push(line);
-      });
-
-      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    // --- Export helpers ---
+    const downloadFile = (blob, filename) => {
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `live-transactions_${effectiveFrom}_${effectiveTo}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
       URL.revokeObjectURL(url);
     };
 
-    return (
-      <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xl font-bold text-gray-900">Live Transaction Feed</h3>
-          <div className="flex items-center gap-2">
+    const exportToCSV = (data, filename) => {
+      const headers = ['S.No', 'Vehicle Number', 'Pump', 'Card Used', 'Fuel Filled (L)'];
+      const csvRows = [headers.join(',')];
+      data.forEach((item, i) => {
+        const row = [
+          i + 1,
+          `"${String(item.vehicleNumber || 'N/A').replace(/"/g, '""')}"`,
+          `"${String(item.pump || 'N/A').replace(/"/g, '""')}"`,
+          item.card || 'N/A',
+          Number(item.fuel || 0),
+        ];
+        csvRows.push(row.join(','));
+      });
+      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      downloadFile(blob, filename);
+    };
+
+    const exportToHTML = (data, filename) => {
+      const rowsHtml = data
+        .map(
+          (d, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${d.vehicleNumber || 'N/A'}</td>
+            <td>${d.pump || 'N/A'}</td>
+            <td>${d.card || 'N/A'}</td>
+            <td>${Number(d.fuel || 0).toLocaleString()}</td>
+          </tr>`
+        )
+        .join('');
+
+      const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>FDMS Transactions</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    h1 { color: #4f46e5; text-align: center; }
+    .header-info { background: #eef2ff; padding: 12px 16px; border: 1px solid #c7d2fe; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; }
+    th { background: #4f46e5; color: white; }
+    tr:nth-child(even) { background: #f9fafb; }
+  </style>
+</head>
+<body>
+  <h1>FDMS Transactions</h1>
+  <div class="header-info">
+    <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+    <p><strong>Date Range:</strong> ${effectiveFrom} to ${effectiveTo}</p>
+    <p><strong>Total Records:</strong> ${data.length}</p>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>S.No</th><th>Vehicle Number</th><th>Pump</th><th>Card Used</th><th>Fuel Filled (L)</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
+      downloadFile(blob, filename);
+    };
+
+    const exportToXLS = async (data, filename) => {
+      try {
+        const XLSX = await import('xlsx');
+        const sheet = [
+          ['FDMS Transactions'],
+          [`Report Generated: ${new Date().toLocaleString()}`],
+          [`Date Range: ${effectiveFrom} to ${effectiveTo}`],
+          [`Total Records: ${data.length}`],
+          [],
+          ['S.No', 'Vehicle Number', 'Pump', 'Card Used', 'Fuel Filled (L)'],
+          ...data.map((d, i) => [i + 1, d.vehicleNumber || 'N/A', d.pump || 'N/A', d.card || 'N/A', Number(d.fuel || 0)]),
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(sheet);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'FDMS');
+        XLSX.writeFile(wb, filename);
+      } catch (err) {
+        console.error('XLS export error:', err);
+        alert('XLS export failed. Please install: npm install xlsx');
+      }
+    };
+
+    const handleExport = async () => {
+      if (tableFiltered.length === 0) {
+        alert('No data available to export.');
+        return;
+      }
+      setIsExporting(true);
+      try {
+        const exportData = tableFiltered;
+        const ts = new Date().toISOString().split('T')[0];
+        let filename = `fdms-transactions_${effectiveFrom}_${effectiveTo}_${ts}`;
+        if (selectedExportFormat === 'csv') {
+          filename += '.csv';
+          exportToCSV(exportData, filename);
+        } else if (selectedExportFormat === 'html') {
+          filename += '.html';
+          exportToHTML(exportData, filename);
+        } else if (selectedExportFormat === 'xls') {
+          filename += '.xlsx';
+          await exportToXLS(exportData, filename);
+        }
+        alert(`Export completed successfully! File: ${filename}`);
+        setShowExportModal(false);
+      } catch (e) {
+        console.error('Export error:', e);
+        alert('Export failed: ' + e.message);
+      } finally {
+        setIsExporting(false);
+      }
+    };
+
+    const ExportModal = () => (
+      <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${
+        showExportModal ? 'block' : 'hidden'
+      }`}>
+        <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Select Export Format:</label>
+              <div className="space-y-2">
+                {[
+                  { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                  { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                  { value: 'html', label: 'HTML Report', icon: '🌐' },
+                ].map((format) => (
+                  <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                    <input
+                      type="radio"
+                      value={format.value}
+                      checked={selectedExportFormat === format.value}
+                      onChange={(e) => setSelectedExportFormat(e.target.value)}
+                      className="text-purple-600 focus:ring-purple-500"
+                    />
+                    <span className="text-sm">{format.icon} {format.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <p className="text-sm text-blue-700"><strong>Records to export:</strong> {tableFiltered.length}</p>
+              <p className="text-xs text-blue-600 mt-1">Date Range: {effectiveFrom} to {effectiveTo}</p>
+            </div>
+          </div>
+
+          <div className="flex space-x-3 mt-6">
             <button
-              onClick={exportCsv}
-              className="inline-flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+              onClick={handleExport}
+              disabled={isExporting}
+              className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
             >
-              <Download className="w-4 h-4" />
-              Export
-            </button>
-          </div>
-        </div>
-
-        {/* Table-level filters */}
-        <div className="flex flex-wrap items-center gap-3 mb-4">
-          {/* Pump filter */}
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-600">Pump:</span>
-            <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
-              {pumpOptions.map((opt) => (
-                <button
-                  key={opt}
-                  onClick={() => { setPumpFilter(opt); setPage(1); }}
-                  className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                    pumpFilter === opt ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  {opt === 'all' ? 'All' : opt}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Card filter */}
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-600">Card:</span>
-            <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
-              {['both', 'rfid', 'master'].map((v) => (
-                <button
-                  key={v}
-                  onClick={() => { setCardLocal(v); setPage(1); }}
-                  className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                    cardLocal === v ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  {v === 'both' ? 'Both' : v === 'rfid' ? 'RFID' : 'Master'}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Loading / Error */}
-        {(txLoading || statsLoading) && (
-          <div className="mb-4">
-            <LoadingSpinner label="Loading transactions..." />
-          </div>
-        )}
-        {txError && (
-          <div className="mb-4 p-3 rounded border border-red-200 text-red-700 bg-red-50">{txError}</div>
-        )}
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200 text-sm">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-4 py-3 text-left font-semibold text-gray-700">S.No</th>
-                <th className="px-4 py-3 text-left font-semibold text-gray-700">Vehicle Number</th>
-                <th className="px-4 py-3 text-left font-semibold text-gray-700">Pump</th>
-                <th className="px-4 py-3 text-left font-semibold text-gray-700">Card Used</th>
-                <th className="px-4 py-3 text-left font-semibold text-gray-700">
-                  <button
-                    onClick={toggleSort}
-                    className="inline-flex items-center gap-1 hover:underline"
-                    title="Sort by Fuel Filled"
-                  >
-                    Fuel Filled (L)
-                    <ArrowUpDown className="w-4 h-4 inline" />
-                    <span className="text-xs text-gray-500 ml-1">{sortOrder === 'asc' ? 'Asc' : 'Desc'}</span>
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-100">
-              {pagedRows.map((r, i) => (
-                <tr key={`${r._idx}-${i}`} className="hover:bg-gray-50">
-                  <td className="px-4 py-3">{startIdx + i + 1}</td>
-                  <td className="px-4 py-3 font-medium text-gray-900">{r.vehicleNumber || 'N/A'}</td>
-                  <td className="px-4 py-3">{r.pump || 'N/A'}</td>
-                  <td className="px-4 py-3">{r.card || 'N/A'}</td>
-                  <td className="px-4 py-3">{Number(r.fuel || 0).toLocaleString()}</td>
-                </tr>
-              ))}
-              {!txLoading && !txError && pagedRows.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-gray-600">
-                    No transactions for current filters.
-                  </td>
-                </tr>
+              {isExporting ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                  <span>Exporting...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  <span>Export</span>
+                </>
               )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        <div className="flex items-center justify-between mt-4">
-          <div className="text-sm text-gray-600">
-            Showing {pagedRows.length} of {totalRows} records
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1.5 border border-gray-300 rounded-md text-sm disabled:opacity-50"
-            >
-              Prev
             </button>
-            <span className="text-sm text-gray-700">
-              Page {currentPage} of {totalPages}
-            </span>
             <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="px-3 py-1.5 border border-gray-300 rounded-md text-sm disabled:opacity-50"
+              onClick={() => setShowExportModal(false)}
+              disabled={isExporting}
+              className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
             >
-              Next
+              Cancel
             </button>
           </div>
         </div>
       </div>
     );
+
+    return (
+      <>
+        {/* Toolbar OUTSIDE the table card */}
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1 overflow-x-auto">
+            {pumpOptions.map((opt) => (
+              <button
+                key={opt}
+                onClick={() => { setPumpFilter(opt); setPage(1); }}
+                className={`px-3 py-2 rounded-md text-sm font-medium flex-shrink-0 transition-colors ${pumpFilter === opt ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+              >
+                {opt === 'all' ? 'All' : opt}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => setShowExportModal(true)}
+            disabled={txLoading || tableFiltered.length === 0}
+            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export ({Math.min(tableFiltered.length, 1000)})</span>
+          </button>
+        </div>
+
+        {/* Table card (no toolbar in header) */}
+        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
+          <ExportModal />
+
+          {(txLoading || statsLoading) && (
+            <div className="p-4"><LoadingSpinner label="Loading transactions..." /></div>
+          )}
+          {txError && (
+            <div className="m-4 p-3 rounded border border-red-200 text-red-700 bg-red-50">{txError}</div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="bg-gray-50 border-b border-gray-200">
+                  <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">S.No</th>
+                  <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Vehicle Number</th>
+                  <th className="px-3 sm:px-6 py-4 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Pump</th>
+                  <th className="px-3 sm:px-6 py-4 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Card</th>
+                  <th
+                    className="px-3 sm:px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={toggleSort}
+                  >
+                    <div className="flex items-center justify-end space-x-1">
+                      <span>Fuel Filled (L)</span>
+                      <ArrowUpDown className="w-3 h-3" />
+                      <span className="text-[10px] text-gray-500">{sortOrder === 'asc' ? 'Asc' : 'Desc'}</span>
+                    </div>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {pagedRows.map((r, i) => (
+                  <tr key={`${r._idx}-${i}`} className="hover:bg-gray-50 transition-colors duration-150">
+                    <td className="px-3 sm:px-6 py-4">{startIdx + i + 1}</td>
+                    <td className="px-3 sm:px-6 py-4 text-gray-900 font-medium">{r.vehicleNumber || 'N/A'}</td>
+                    <td className="px-3 sm:px-6 py-4 text-center">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">{r.pump || 'N/A'}</span>
+                    </td>
+                    <td className="px-3 sm:px-6 py-4 text-center">
+                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${r.card === 'RFID' ? 'bg-indigo-100 text-indigo-800' : 'bg-purple-100 text-purple-800'}`}>{r.card || 'N/A'}</span>
+                    </td>
+                    <td className="px-3 sm:px-6 py-4 text-right"><div className="text-sm font-semibold text-gray-900">{Number(r.fuel || 0).toLocaleString()}</div></td>
+                  </tr>
+                ))}
+                {!txLoading && !txError && pagedRows.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-10 text-center text-sm text-gray-500">No transactions for current filters.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination */}
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+            <div className="text-xs text-gray-600">Showing {(pagedRows.length && startIdx + 1) || 0}–{Math.min(startIdx + pagedRows.length, totalRows)} of {totalRows}</div>
+            <div className="flex items-center space-x-2">
+              <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50">Prev</button>
+              <span className="text-sm text-gray-700">Page {currentPage} of {totalPages}</span>
+              <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50">Next</button>
+            </div>
+          </div>
+        </div>
+      </>
+    );
   };
 
-  // ---- Pump Status (no overview, only cards) ----
+  // ---- Pump Status (cards; removed explicit "Active" chip) ----
   const PumpStatus = () => (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {pumpLoading ? (
-          <div className="col-span-full">
-            <LoadingSpinner label="Loading pump status..." />
-          </div>
+          <div className="col-span-full"><LoadingSpinner label="Loading pump status..." /></div>
         ) : pumpError ? (
-          <div className="col-span-full p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">
-            {pumpError}
-          </div>
+          <div className="col-span-full p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">{pumpError}</div>
         ) : pumpList.length === 0 ? (
-          <div className="col-span-full p-8 text-center bg-white rounded-xl border border-gray-100">
-            <p className="text-gray-600">No data for the selected date range.</p>
-          </div>
+          <div className="col-span-full p-8 text-center bg-white rounded-xl border border-gray-100"><p className="text-gray-600">No data for the selected date range.</p></div>
         ) : (
           pumpList.map((pump) => (
-            <div
-              key={`${pump.pumpId}-${pump.pumpName}`}
-              className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 hover:shadow-xl transition-shadow"
-            >
-              <div className="text-center mb-4">
-                <h3 className="font-bold text-gray-900 text-lg">{pump.pumpId}</h3>
-                <p className="text-sm text-gray-600 font-medium">{pump.pumpName}</p>
-                <span
-                  className={`inline-block mt-2 px-3 py-1 text-sm font-medium rounded-full ${
-                    pump.status === 'Active' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
-                  }`}
-                >
-                  {pump.status}
-                </span>
+            <div key={`${pump.pumpId}-${pump.pumpName}`} className="rounded-2xl overflow-hidden border border-gray-200 bg-white shadow-sm hover:shadow-xl transition-shadow">
+              <div className="px-5 py-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-sm opacity-90">Pump</div>
+                    <div className="text-xl font-bold tracking-wide">{pump.pumpId}</div>
+                    <div className="text-xs opacity-90 mt-1">{pump.pumpName}</div>
+                  </div>
+                  {/* Status badge removed intentionally per request */}
+                </div>
               </div>
 
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Project:</span>
-                  <span className="font-medium text-right">{pump.project}</span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Dispensed (range):</span>
-                  <span className="font-bold text-blue-600">{(pump.todayDispensed || 0).toLocaleString()} L</span>
-                </div>
-
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Transactions:</span>
-                  <span className="font-medium">{pump.totalTransactions}</span>
-                </div>
-
-                <div className="pt-2 border-t">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Operator:</span>
-                    <span className="font-medium">{pump.operator}</span>
+              <div className="p-5">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3">
+                    <div className="text-xs text-indigo-700">Dispensed (range)</div>
+                    <div className="text-lg font-bold text-indigo-900 mt-1">{(pump.todayDispensed || 0).toLocaleString()} L</div>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Contact:</span>
-                    <span className="font-medium text-blue-600">{pump.operatorContact}</span>
+                  <div className="bg-purple-50 border border-purple-100 rounded-xl p-3">
+                    <div className="text-xs text-purple-700">Transactions</div>
+                    <div className="text-lg font-bold text-purple-900 mt-1">{pump.totalTransactions}</div>
                   </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-1 gap-2 text-sm">
+                  <div className="flex justify-between"><span className="text-gray-600">Project</span><span className="font-medium text-gray-900">{pump.project}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Operator</span><span className="font-medium text-gray-900">{pump.operator}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Contact</span><span className="font-medium text-blue-600">{pump.operatorContact}</span></div>
                 </div>
               </div>
             </div>
@@ -740,7 +815,7 @@ const FDMSNew = () => {
   return (
     <div className="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
       {/* Header with global filters & nav pills */}
-      <div className="max-w-7xl mx-auto px-6 pt-6">
+      <div className="max-w-8xl mx-auto px-5 pt-6">
         <Header />
         {(statsError || countsError) && (
           <div className="mb-4">
@@ -751,20 +826,14 @@ const FDMSNew = () => {
       </div>
 
       {/* Content */}
-      <div className="max-w-7xl mx-auto px-6 pb-10">
-        {selectedView === 'dashboard' && (
-          <>
-            {(statsLoading || countsLoading) ? <LoadingSpinner label="Loading summary..." /> : <Kpis />}
-            <TransactionsTable />
-          </>
-        )}
+      <div className="max-w-8xl mx-auto px-5 pb-10">
+        {(statsLoading || countsLoading) ? <LoadingSpinner label="Loading summary..." /> : <Kpis />}
 
-        {selectedView === 'pumps' && (
-          <PumpStatus />
-        )}
+        {selectedView === 'dashboard' && <TransactionsTable />}
+        {selectedView === 'pumps' && <PumpStatus />}
       </div>
     </div>
   );
 };
 
-export default FDMSNew
+export default FDMSNew;

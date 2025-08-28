@@ -20,6 +20,9 @@ const FuelLevelInTank = () => {
   const [rawData, setRawData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
+  const [isExporting, setIsExporting] = useState(false);
 
   // --- Helpers ---
   const parseNumber = (val) => {
@@ -71,6 +74,14 @@ const FuelLevelInTank = () => {
   const getOwnershipColor = (ownership) =>
     ownership === 'own' ? 'text-blue-600 bg-blue-100' : 'text-purple-600 bg-purple-100';
 
+  const utcToIST = (s) => {
+    if (!s) return '—';
+    const d = new Date(s);
+    if (isNaN(d)) return s;
+    const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000); // add +05:30
+    return ist.toISOString().slice(0, 16).replace('T', ' '); // e.g., 2025-08-28 14:10
+  };
+
   // --- Fetch live data (GET) ---
   useEffect(() => {
     let mounted = true;
@@ -108,7 +119,7 @@ const FuelLevelInTank = () => {
               currentLevel,
               maxCapacity,
               location: d.location || '—',
-              lastUpdated: d.lastUpdatedTime ? d.lastUpdatedTime : '—',
+              lastUpdated: d.lastUpdatedTime ? utcToIST(d.lastUpdatedTime) : '—',
               status,
               operator: 'Nil',                         // per requirement
               ownership: 'own',                        // placeholder to keep design
@@ -172,6 +183,167 @@ const FuelLevelInTank = () => {
     }),
     [filteredData]
   );
+  // ---------------- EXPORT helpers (ADD below helpers) ----------------
+  const downloadFile = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+  // Build rows directly from your filteredData for export
+  const exportRows = useMemo(() => {
+    return filteredData.map((eq, idx) => ({
+      serial: idx + 1,
+      id: eq.id,
+      vehicleType: eq.vehicleType,
+      name: eq.name,
+      currentLevel: Math.round(eq.currentLevel ?? 0),
+      maxCapacity: Math.round(eq.maxCapacity ?? 0),
+      percentage: toPercent(eq.currentLevel, eq.maxCapacity),
+      status: eq.status,
+      ownership: eq.ownership === 'own' ? 'Own' : 'Hired',
+      lastUpdated: eq.lastUpdated, // already IST
+    }));
+  }, [filteredData]);
+
+  const exportToCSV = (data, filename) => {
+    const headers = [
+      'Serial No',
+      'Equipment ID',
+      'Vehicle Type',
+      'Vehicle Name',
+      'Fuel Level (L)',
+      'Tank Capacity (L)',
+      'Fuel %',
+      'Status',
+      'Ownership',
+      'Last Updated (IST)',
+    ];
+    const csvData = data.map(r => [
+      r.serial,
+      r.id,
+      r.vehicleType,
+      r.name,
+      r.currentLevel,
+      r.maxCapacity,
+      r.percentage,
+      r.status,
+      r.ownership,
+      r.lastUpdated,
+    ]);
+    const csvContent = [headers, ...csvData]
+      .map(row => row.map(field => `"${field}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToHTML = (data, filename) => {
+    const tableRows = data.map(r => `
+      <tr>
+        <td>${r.serial}</td>
+        <td>${r.id}</td>
+        <td>${r.vehicleType}</td>
+        <td>${r.name}</td>
+        <td>${r.currentLevel}L</td>
+        <td>${r.maxCapacity}L</td>
+        <td>${r.percentage}%</td>
+        <td>${r.status}</td>
+        <td>${r.ownership}</td>
+        <td>${r.lastUpdated}</td>
+      </tr>`).join('');
+
+    const headCols = `
+      <th>Serial No</th><th>Equipment ID</th><th>Vehicle Type</th><th>Vehicle Name</th>
+      <th>Fuel Level (L)</th><th>Tank Capacity (L)</th><th>Fuel %</th>
+      <th>Status</th><th>Ownership</th><th>Last Updated (IST)</th>`;
+
+    const htmlContent = `
+      <!DOCTYPE html><html><head><meta charset="utf-8" />
+        <title>Fuel Level Report</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; }
+          h1 { color: #4f46e5; text-align: center; }
+          .header-info { background: #f3f4f6; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #4f46e5; color: white; }
+          tr:nth-child(even) { background-color: #f9f9f9; }
+        </style>
+      </head><body>
+        <h1>Fuel Level Report</h1>
+        <div class="header-info">
+          <p><strong>Report Generated:</strong> ${new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).replace(',', '')}</p>
+          <p><strong>Records:</strong> ${data.length}</p>
+        </div>
+        <table>
+          <thead><tr>${headCols}</tr></thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      </body></html>`;
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToXLS = async (data, filename) => {
+    try {
+      const XLSX = await import('xlsx');
+      const headerRow = [
+        'Serial No','Equipment ID','Vehicle Type','Vehicle Name',
+        'Fuel Level (L)','Tank Capacity (L)','Fuel %','Status','Ownership','Last Updated (IST)'
+      ];
+      const sheetRows = [
+        ['Fuel Level Report'],
+        ['Report Generated:', new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).replace(',', '')],
+        ['Records:', data.length],
+        [],
+        headerRow,
+        ...data.map(r => [r.serial, r.id, r.vehicleType, r.name, r.currentLevel, r.maxCapacity, r.percentage, r.status, r.ownership, r.lastUpdated])
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(sheetRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Report');
+      XLSX.writeFile(wb, filename);
+    } catch (err) {
+      console.error('XLS export error:', err);
+      alert('XLS export failed. Please install: npm install xlsx');
+    }
+  };
+
+  const handleExport = async () => {
+    if (!exportRows || exportRows.length === 0) {
+      alert('No data available to export.');
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const timestamp = new Date().toISOString().split('T');
+      let filename;
+      if (selectedExportFormat === 'csv') {
+        filename = `fuel-level-${timestamp}.csv`;
+        exportToCSV(exportRows, filename);
+      } else if (selectedExportFormat === 'html') {
+        filename = `fuel-level-${timestamp}.html`;
+        exportToHTML(exportRows, filename);
+      } else if (selectedExportFormat === 'xls') {
+        filename = `fuel-level-${timestamp}.xlsx`;
+        await exportToXLS(exportRows, filename);
+      } else {
+        throw new Error('Invalid export format selected');
+      }
+      alert(`Export completed successfully! File: ${filename}`);
+      setShowExportModal(false);
+    } catch (error) {
+      console.error('Export error:', error);
+      alert('Export failed: ' + error.message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -312,10 +484,14 @@ const FuelLevelInTank = () => {
             ))}
           </select>
 
-          <button className="flex items-center space-x-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
-            <Download className="w-4 h-4" />
-            <span className="text-sm font-medium">Export Report</span>
-          </button>
+         <button
+          onClick={() => setShowExportModal(true)}
+          disabled={!exportRows.length}
+          className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+         >
+          <Download className="w-4 h-4" />
+          <span className="text-sm font-medium">Export ({exportRows.length})</span>
+         </button>
         </div>
       </div>
 
@@ -411,6 +587,71 @@ const FuelLevelInTank = () => {
             No equipment found for the selected filters.
           </div>
         )}
+      </div>
+
+      {/* EXPORT MODAL (ADD near the end, before closing container div) */}
+      <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
+        <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Select Export Format:
+              </label>
+              <div className="space-y-2">
+                {[{ value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' }, { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' }, { value: 'html', label: 'HTML Report', icon: '🌐' }].map(format => (
+                  <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                    <input
+                      type="radio"
+                      value={format.value}
+                      checked={selectedExportFormat === format.value}
+                      onChange={(e) => setSelectedExportFormat(e.target.value)}
+                      className="text-purple-600 focus:ring-purple-500"
+                    />
+                    <span className="text-sm">{format.icon} {format.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <p className="text-sm text-blue-700">
+                <strong>Records to export:</strong> {exportRows.length}
+              </p>
+              <p className="text-xs text-blue-600 mt-1">
+                Report Generated: {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).replace(',', '')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex space-x-3 mt-6">
+            <button
+              onClick={handleExport}
+              disabled={isExporting}
+              className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+            >
+              {isExporting ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                  <span>Exporting...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  <span>Export</span>
+                </>
+              )}
+            </button>
+            <button
+              onClick={() => setShowExportModal(false)}
+              disabled={isExporting}
+              className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
