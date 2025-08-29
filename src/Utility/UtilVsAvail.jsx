@@ -1,14 +1,14 @@
-// src/pages/UtilVsAvail.jsx
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { RefreshCw, Search, Download } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { RefreshCw, Search, Download, BarChart3, AlertTriangle } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
-  PieChart, Pie, Legend,
+  PieChart, Pie, Legend, LabelList
 } from 'recharts';
 import {
   getUtilizationOverall,
   getUtilizationAvailabilityRange,
 } from '../Api/UtilityApi';
+import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 
 /* Date helpers */
 const formatDateForDisplay = (date) => date.toISOString().split('T')[0];
@@ -39,6 +39,62 @@ const DRIVERS = [
   'Rajesh Mehta', 'Sunil Desai', 'Karan Joshi', 'Manoj Nair', 'Deepak Choudhary'
 ];
 
+/* Pie Smart Label (adapted from consumption) */
+const RAD = Math.PI / 180;
+/* Pie Smart Label - FIXED: Remove arrows, keep labels outside for small segments */
+const PieSmartLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, value, name }) => {
+  const v = Number(value);
+  const labelText = `${name} ${Math.round(v)}%`;
+  
+  if (percent >= 0.09) {
+    // Large segments - show label inside
+    const r = (innerRadius + outerRadius) / 2;
+    const x = cx + r * Math.cos(-midAngle * RAD);
+    const y = cy + r * Math.sin(-midAngle * RAD);
+    return (
+      <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fill="#111827" fontSize={12} fontWeight="bold">
+        {labelText}
+      </text>
+    );
+  }
+  
+  // Small segments - show label outside WITHOUT arrows
+  const r1 = outerRadius + 26;
+  const ex = cx + r1 * Math.cos(-midAngle * RAD);
+  const ey = cy + r1 * Math.sin(-midAngle * RAD);
+  const rightSide = Math.cos(-midAngle * RAD) >= 0;
+  const tx = ex + (rightSide ? 10 : -10);
+  const ty = ey;
+  const anchor = rightSide ? 'start' : 'end';
+  
+  return (
+    <text x={tx} y={ty} textAnchor={anchor} dominantBaseline="central" fill="#111827" fontSize={12} fontWeight="bold">
+      {labelText}
+    </text>
+  );
+};
+
+/* Bar Smart Label (adapted from consumption) */
+const BarSmartLabel = ({ x, y, width, height, value }) => {
+  const v = Number(value);
+  if (!Number.isFinite(v) || v === 0) return null;
+  const cx = x + width / 2;
+  const isTall = height >= 26;
+  if (isTall) {
+    return (
+      <text x={cx} y={y + 14} textAnchor="middle" dominantBaseline="middle" fill="#ffffff" fontSize={12} fontWeight="bold">
+        {Math.round(v)}%
+      </text>
+    );
+  }
+  const ty = Math.max(y - 6, 12);
+  return (
+    <text x={cx} y={ty} textAnchor="middle" fill="#111827" fontSize={12} fontWeight="bold">
+      {Math.round(v)}%
+    </text>
+  );
+};
+
 /* FIXED: Default Pie Charts Component with Click Tracking */
 const DefaultPieCharts = ({ unitMode, summary, onClick }) => {
   const createPieData = (utilized, available) => [
@@ -62,7 +118,10 @@ const DefaultPieCharts = ({ unitMode, summary, onClick }) => {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <div className="bg-white rounded-2xl shadow-xl p-6">
-          <h3 className="text-xl font-bold mb-6 text-center text-emerald-700">Hours-based Equipment</h3>
+          <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+            <BarChart3 className="w-5 h-5 mr-2 text-purple-600" />
+            Hours-based Equipment
+          </h3>
           <ResponsiveContainer width="100%" height={350}>
             <PieChart>
               <Pie
@@ -75,20 +134,25 @@ const DefaultPieCharts = ({ unitMode, summary, onClick }) => {
                 dataKey="value"
                 onClick={handleHoursClick}
                 style={{ cursor: 'pointer' }}
+                label={<PieSmartLabel />}
               >
                 {hoursData.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={entry.fill} />
                 ))}
+                <LabelList content={<PieSmartLabel />} />
               </Pie>
               <Tooltip />
               <Legend />
             </PieChart>
           </ResponsiveContainer>
-          <p className="text-sm text-slate-500 mt-4 text-center">Click to drill down by ownership →</p>
+          <p className="text-sm text-gray-500 mt-4 text-center">Click to drill down by ownership →</p>
         </div>
         
         <div className="bg-white rounded-2xl shadow-xl p-6">
-          <h3 className="text-xl font-bold mb-6 text-center text-blue-700">Distance-based Equipment</h3>
+          <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+            <BarChart3 className="w-5 h-5 mr-2 text-purple-600" />
+            Distance-based Equipment
+          </h3>
           <ResponsiveContainer width="100%" height={350}>
             <PieChart>
               <Pie
@@ -101,16 +165,18 @@ const DefaultPieCharts = ({ unitMode, summary, onClick }) => {
                 dataKey="value"
                 onClick={handleKilometersClick}
                 style={{ cursor: 'pointer' }}
+                label={<PieSmartLabel />}
               >
                 {kmData.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={entry.fill} />
                 ))}
+                <LabelList content={<PieSmartLabel />} />
               </Pie>
               <Tooltip />
               <Legend />
             </PieChart>
           </ResponsiveContainer>
-          <p className="text-sm text-slate-500 mt-4 text-center">Click to drill down by ownership →</p>
+          <p className="text-sm text-gray-500 mt-4 text-center">Click to drill down by ownership →</p>
         </div>
       </div>
     );
@@ -125,7 +191,10 @@ const DefaultPieCharts = ({ unitMode, summary, onClick }) => {
     
     return (
       <div className="bg-white rounded-2xl shadow-xl p-6 mb-8">
-        <h3 className="text-xl font-bold mb-6 text-center text-emerald-700">{title}</h3>
+        <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+          <BarChart3 className="w-5 h-5 mr-2 text-purple-600" />
+          {title}
+        </h3>
         <ResponsiveContainer width="100%" height={350}>
           <PieChart>
             <Pie
@@ -138,16 +207,18 @@ const DefaultPieCharts = ({ unitMode, summary, onClick }) => {
               dataKey="value"
               onClick={handleSinglePieClick}
               style={{ cursor: 'pointer' }}
+              label={<PieSmartLabel />}
             >
               {pieData.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={entry.fill} />
               ))}
+              <LabelList content={<PieSmartLabel />} />
             </Pie>
             <Tooltip />
             <Legend />
           </PieChart>
         </ResponsiveContainer>
-        <p className="text-sm text-slate-500 mt-4 text-center">Click to drill down by ownership →</p>
+        <p className="text-sm text-gray-500 mt-4 text-center">Click to drill down by ownership →</p>
       </div>
     );
   }
@@ -161,30 +232,30 @@ const UtilizationCard = ({ unitMode, summary, onClick }) => {
         <div className="space-y-3">
           <div className="flex items-center justify-between p-3 bg-white rounded-lg">
             <div>
-              <span className="text-2xl font-bold text-emerald-800">
+              <span className="text-2xl sm:text-3xl font-bold text-purple-900">
                 {summary.utilizationTimeData.utilized.toFixed(1)}%
               </span>
-              <div className="text-xs text-emerald-600">Utilized (Hours)</div>
+              <div className="text-xs text-purple-600">Utilized (Hours)</div>
             </div>
             <div>
-              <span className="text-lg font-semibold text-blue-600">
+              <span className="text-2xl sm:text-3xl font-bold text-purple-900">
                 {summary.utilizationTimeData.available.toFixed(1)}%
               </span>
-              <div className="text-xs text-blue-500">Available (Hours)</div>
+              <div className="text-xs text-purple-600">Available (Hours)</div>
             </div>
           </div>
           <div className="flex items-center justify-between p-3 bg-white rounded-lg">
             <div>
-              <span className="text-2xl font-bold text-emerald-800">
+              <span className="text-2xl sm:text-3xl font-bold text-purple-900">
                 {summary.utilizationKmData.utilized.toFixed(1)}%
               </span>
-              <div className="text-xs text-emerald-600">Utilized (KM)</div>
+              <div className="text-xs text-purple-600">Utilized (KM)</div>
             </div>
             <div>
-              <span className="text-lg font-semibold text-blue-600">
+              <span className="text-2xl sm:text-3xl font-bold text-purple-900">
                 {summary.utilizationKmData.available.toFixed(1)}%
               </span>
-              <div className="text-xs text-blue-500">Available (KM)</div>
+              <div className="text-xs text-purple-600">Available (KM)</div>
             </div>
           </div>
         </div>
@@ -194,9 +265,9 @@ const UtilizationCard = ({ unitMode, summary, onClick }) => {
       const unit = unitMode === 'hour' ? 'Hours' : 'Kilometers';
       return (
         <div>
-          <p className="text-4xl font-bold text-emerald-800 mt-1">{data.utilized.toFixed(1)}%</p>
-          <p className="text-sm text-emerald-500">Fleet utilization ({unit})</p>
-          <div className="text-sm text-emerald-500 mt-2">
+          <p className="text-2xl sm:text-3xl font-bold text-purple-900 mt-1">{data.utilized.toFixed(1)}%</p>
+          <p className="text-sm text-gray-500">Fleet utilization ({unit})</p>
+          <div className="text-sm text-gray-500 mt-2">
             Available: <span className="font-bold">{data.available.toFixed(1)}%</span>
           </div>
         </div>
@@ -206,14 +277,14 @@ const UtilizationCard = ({ unitMode, summary, onClick }) => {
 
   return (
     <div 
-      className="bg-emerald-50 rounded-2xl shadow-xl p-6 text-left cursor-pointer hover:bg-emerald-100 hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1"
+      className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-4 sm:p-6 border border-purple-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
       onClick={onClick}
     >
-      <p className="text-lg font-medium text-emerald-600">Fleet Utilization</p>
+      <p className="text-sm font-medium text-purple-600">Fleet Utilization</p>
       {renderUtilizationData()}
-      <p className="text-xs text-emerald-400 mt-3 flex items-center gap-1">
+      <p className="text-xs text-purple-600 mt-3 flex items-center gap-1">
         <span>Click for detailed analytics</span>
-        <span className="text-emerald-600">→</span>
+        <span className="text-purple-600">→</span>
       </p>
     </div>
   );
@@ -236,7 +307,8 @@ const SeparateOwnershipCharts = ({ ownData, hiredData, onOwnClick, onHiredClick,
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="bg-white rounded-2xl shadow-xl p-6">
-        <h3 className="text-xl font-bold mb-6 text-center text-blue-800">
+        <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+          <BarChart3 className="w-5 h-5 mr-2 text-purple-600" />
           Own Equipment Utilization{unitLabel}
         </h3>
         <ResponsiveContainer width="100%" height={300}>
@@ -245,15 +317,20 @@ const SeparateOwnershipCharts = ({ ownData, hiredData, onOwnClick, onHiredClick,
             <XAxis dataKey="name" />
             <YAxis domain={[0, 100]} />
             <Tooltip />
-            <Bar dataKey="utilized" name="Utilized %" fill="#1e40af" onClick={onOwnClick} cursor="pointer" />
-            <Bar dataKey="available" name="Available %" fill="#60a5fa" onClick={onOwnClick} cursor="pointer" />
+            <Bar dataKey="utilized" name="Utilized %" fill="#1e40af" onClick={onOwnClick} cursor="pointer">
+              <LabelList dataKey="utilized" content={<BarSmartLabel />} />
+            </Bar>
+            <Bar dataKey="available" name="Available %" fill="#60a5fa" onClick={onOwnClick} cursor="pointer">
+              <LabelList dataKey="available" content={<BarSmartLabel />} />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
-        <p className="text-sm text-slate-500 mt-2 text-center">Click to drill down by categories →</p>
+        <p className="text-sm text-gray-500 mt-2 text-center">Click to drill down by categories →</p>
       </div>
 
       <div className="bg-white rounded-2xl shadow-xl p-6">
-        <h3 className="text-xl font-bold mb-6 text-center text-purple-800">
+        <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+          <BarChart3 className="w-5 h-5 mr-2 text-purple-600" />
           Hired Equipment Utilization{unitLabel}
         </h3>
         <ResponsiveContainer width="100%" height={300}>
@@ -262,11 +339,15 @@ const SeparateOwnershipCharts = ({ ownData, hiredData, onOwnClick, onHiredClick,
             <XAxis dataKey="name" />
             <YAxis domain={[0, 100]} />
             <Tooltip />
-            <Bar dataKey="utilized" name="Utilized %" fill="#7c3aed" onClick={onHiredClick} cursor="pointer" />
-            <Bar dataKey="available" name="Available %" fill="#a78bfa" onClick={onHiredClick} cursor="pointer" />
+            <Bar dataKey="utilized" name="Utilized %" fill="#7c3aed" onClick={onHiredClick} cursor="pointer">
+              <LabelList dataKey="utilized" content={<BarSmartLabel />} />
+            </Bar>
+            <Bar dataKey="available" name="Available %" fill="#a78bfa" onClick={onHiredClick} cursor="pointer">
+              <LabelList dataKey="available" content={<BarSmartLabel />} />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
-        <p className="text-sm text-slate-500 mt-2 text-center">Click to drill down by categories →</p>
+        <p className="text-sm text-gray-500 mt-2 text-center">Click to drill down by categories →</p>
       </div>
     </div>
   );
@@ -302,7 +383,10 @@ const CategoryChart = ({ data, selectedOwnership, onClick, title, selectedUnit, 
 
   return (
     <div className="bg-white rounded-2xl shadow-xl p-6">
-      <h3 className="text-xl font-bold mb-6 text-center">{title}{unitLabel}</h3>
+      <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+        <BarChart3 className="w-5 h-5 mr-2 text-purple-600" />
+        {title}{unitLabel}
+      </h3>
       <ResponsiveContainer width="100%" height={400}>
         <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
           <CartesianGrid strokeDasharray="3 3" />
@@ -323,17 +407,21 @@ const CategoryChart = ({ data, selectedOwnership, onClick, title, selectedUnit, 
             fill="#059669"
             onClick={onClick}
             cursor="pointer"
-          />
+          >
+            <LabelList dataKey="utilized" content={<BarSmartLabel />} />
+          </Bar>
           <Bar 
             dataKey="available" 
             name="Available %" 
             fill="#3b82f6"
             onClick={onClick}
             cursor="pointer"
-          />
+          >
+            <LabelList dataKey="available" content={<BarSmartLabel />} />
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
-      <p className="text-sm text-slate-500 mt-4 text-center">Click on category bars to see top/bottom performers →</p>
+      <p className="text-sm text-gray-500 mt-4 text-center">Click on category bars to see top/bottom performers →</p>
     </div>
   );
 };
@@ -359,7 +447,8 @@ const TopBottomCharts = ({ data, selectedCategory, selectedOwnership, onClick, s
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Top 5 Chart */}
       <div className="bg-white rounded-2xl shadow-xl p-6">
-        <h3 className="text-xl font-bold mb-6 text-center text-emerald-700">
+        <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+          <BarChart3 className="w-5 h-5 mr-2 text-purple-600" />
           Top 5 Performers - {selectedCategory} ({selectedOwnership}{unitLabel})
         </h3>
         <ResponsiveContainer width="100%" height={400}>
@@ -381,15 +470,18 @@ const TopBottomCharts = ({ data, selectedCategory, selectedOwnership, onClick, s
               fill="#059669"
               onClick={onClick}
               cursor="pointer"
-            />
+            >
+              <LabelList dataKey="utilized" content={<BarSmartLabel />} />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
-        <p className="text-sm text-slate-500 mt-4 text-center">Click on bars to filter table →</p>
+        <p className="text-sm text-gray-500 mt-4 text-center">Click on bars to filter table →</p>
       </div>
 
       {/* Bottom 5 Chart */}
       <div className="bg-white rounded-2xl shadow-xl p-6">
-        <h3 className="text-xl font-bold mb-6 text-center text-red-700">
+        <h3 className="text-lg font-semibold text-gray-900 flex items-center mb-6 text-center">
+          <AlertTriangle className="w-5 h-5 mr-2 text-red-600" />
           Bottom 5 Performers - {selectedCategory} ({selectedOwnership}{unitLabel})
         </h3>
         <ResponsiveContainer width="100%" height={400}>
@@ -411,10 +503,12 @@ const TopBottomCharts = ({ data, selectedCategory, selectedOwnership, onClick, s
               fill="#dc2626"
               onClick={onClick}
               cursor="pointer"
-            />
+            >
+              <LabelList dataKey="utilized" content={<BarSmartLabel />} />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
-        <p className="text-sm text-slate-500 mt-4 text-center">Click on bars to filter table →</p>
+        <p className="text-sm text-gray-500 mt-4 text-center">Click on bars to filter table →</p>
       </div>
     </div>
   );
@@ -448,7 +542,7 @@ const ExportModal = ({ show, onClose, onExport, filteredDataLength, dateRange, i
                     value={format.value}
                     checked={selectedFormat === format.value}
                     onChange={(e) => setSelectedFormat(e.target.value)}
-                    className="text-blue-600 focus:ring-blue-500"
+                    className="text-purple-600 focus:ring-purple-500"
                   />
                   <span className="text-sm">{format.icon} {format.label}</span>
                 </label>
@@ -470,7 +564,7 @@ const ExportModal = ({ show, onClose, onExport, filteredDataLength, dateRange, i
           <button
             onClick={() => onExport(selectedFormat)}
             disabled={isExporting}
-            className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+            className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
           >
             {isExporting ? (
               <>
@@ -583,179 +677,202 @@ const EnhancedVehicleTable = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-xl p-6">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h3 className="text-xl font-bold">Vehicle Details</h3>
-          {Object.keys(activeFilters).length > 0 && (
-            <div className="flex flex-wrap gap-2 mt-2">
-              <span className="text-sm text-slate-500">Active Filters:</span>
-              {Object.entries(activeFilters).map(([key, value]) => (
-                <span key={key} className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-800">
-                  {key === 'vehicleIds' ? `Selected: ${value.length} vehicles` : `${key}: ${value}`}
-                </span>
-              ))}
+    <div className="mb-8">
+      {/* Header and Controls - UPDATED SECTION */}
+      <div className="flex items-center justify-between mb-6">
+        {/* Left side - Vehicle Details + Search Bar */}
+        <div className="flex items-center gap-4">
+          <h3 className="text-xl font-semibold text-gray-900">Vehicle Details</h3>
+          
+          {/* Search Bar */}
+          <div className="w-64">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search vehicles..."
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                value={searchTerm}
+                onChange={(e) => onSearchChange(e.target.value)}
+              />
             </div>
-          )}
-        </div>
-      </div>
-
-      <div className="flex items-center gap-4 mb-6">
-        <div className="flex-1">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search vehicles..."
-              className="w-full pl-10 pr-4 py-2 border rounded-lg"
-              value={searchTerm}
-              onChange={(e) => onSearchChange(e.target.value)}
-            />
           </div>
         </div>
-        
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-slate-500">Show:</span>
+
+        {/* Right side - Records Filter + Export Button */}
+        <div className="flex items-center gap-4">
+          {/* Page Size Selector */}
           <select 
             value={pageSize} 
             onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
-            className="border rounded px-2 py-1"
+            className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
           >
-            {[5, 10, 25, 50].map(size => <option key={size} value={size}>{size}</option>)}
+            {[10, 20, 30].map(size => <option key={size} value={size}>{size} Records</option>)}
           </select>
+
+          {/* Export Button */}
+          <button 
+            onClick={onExport}
+            className="flex items-center justify-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            <span className="text-sm font-medium">Export ({filteredVehicles.length})</span>
+          </button>
         </div>
-
-        <button 
-          onClick={onExport}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-        >
-          <Download className="w-4 h-4" />
-          Export ({filteredVehicles.length})
-        </button>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200">
-          <thead className="bg-slate-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('name')}>
-                Vehicle Name {sortField === 'name' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('category')}>
-                Category {sortField === 'category' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('ownership')}>
-                Ownership {sortField === 'ownership' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Measuring Unit
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('utilized')}>
-                Utilization {sortField === 'utilized' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider cursor-pointer" onClick={() => handleSort('available')}>
-                Availability {sortField === 'available' && (sortDirection === 'asc' ? '↑' : '↓')}
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Shift
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Driver Assignment
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-slate-200">
-            {currentVehicles.map((vehicle, idx) => (
-              <tr key={vehicle.id} className={idx % 2 ? 'bg-slate-50' : 'bg-white'}>
-                <td className="px-6 py-4 text-sm font-medium">{vehicle.name}</td>
-                <td className="px-6 py-4 text-sm">{vehicle.category}</td>
-                <td className="px-6 py-4 text-sm">
-                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                    vehicle.ownership === 'Own' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
-                  }`}>
-                    {vehicle.ownership}
-                  </span>
-                </td>
-                <td className="px-6 py-4 text-sm font-mono">{unitMode === 'both' ? vehicle.unit : (unitMode === 'hour' ? 'hrs' : 'km')}</td>
-                <td className="px-6 py-4 text-sm">
-                  <span className="font-bold text-emerald-600">{vehicle.utilized.toFixed(1)}%</span>
-                  <div className="text-xs text-emerald-500">
-                    {vehicle.unit === 'hrs' ? `${vehicle.utilizedHours} hrs` : `${vehicle.utilizedKm} km`}
-                  </div>
-                </td>
-                <td className="px-6 py-4 text-sm">
-                  <span className="font-bold text-blue-600">{vehicle.available.toFixed(1)}%</span>
-                  <div className="text-xs text-blue-500">
-                    {vehicle.unit === 'hrs' ? `${vehicle.totalHours - vehicle.utilizedHours} hrs` : `${vehicle.totalKm - vehicle.utilizedKm} km`}
-                  </div>
-                </td>
-                <td className="px-6 py-4 text-sm">
-                  <select
-                    value={getVehicleAssignment(vehicle.id, 'shift', vehicle.shift)}
-                    onChange={(e) => handleAssignmentChange(vehicle.id, 'shift', e.target.value)}
-                    className="border rounded px-2 py-1 text-sm w-full"
-                  >
-                    {shifts.map(shift => (
-                      <option key={shift} value={shift}>{shift}</option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-6 py-4 text-sm">
-                  <select
-                    value={getVehicleAssignment(vehicle.id, 'driver', vehicle.driver)}
-                    onChange={(e) => handleAssignmentChange(vehicle.id, 'driver', e.target.value)}
-                    className="border rounded px-2 py-1 text-sm w-full"
-                  >
-                    {drivers.map(driver => (
-                      <option key={driver} value={driver}>{driver}</option>
-                    ))}
-                  </select>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between mt-6">
-          <div className="text-sm text-slate-500">
-            Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredVehicles.length)} of {filteredVehicles.length} vehicles
+        {/* Active Filters Display - REMOVED unit filter */}
+        {(activeFilters.ownership || activeFilters.category || activeFilters.vehicleIds) && (
+          <div className="flex flex-wrap gap-2 mb-6">
+            <span className="text-sm text-gray-500">Active Filters:</span>
+            {activeFilters.ownership && (
+              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-purple-100 text-purple-800">
+                ownership: {activeFilters.ownership}
+              </span>
+            )}
+            {activeFilters.category && (
+              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-purple-100 text-purple-800">
+                category: {activeFilters.category}
+              </span>
+            )}
+            {activeFilters.vehicleIds && (
+              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-purple-100 text-purple-800">
+                Selected: {activeFilters.vehicleIds.length} vehicles
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage(currentPage - 1)}
-              className="px-3 py-1 border rounded disabled:opacity-50"
-            >
-              Previous
-            </button>
-            
-            {[...Array(Math.min(5, totalPages))].map((_, i) => {
-              const pageNum = i + 1;
-              return (
-                <button
-                  key={pageNum}
-                  onClick={() => setCurrentPage(pageNum)}
-                  className={`px-3 py-1 border rounded ${
-                    currentPage === pageNum ? 'bg-blue-600 text-white' : ''
-                  }`}
+        )}
+
+      {/* Table Container - REMOVED background styling */}
+      <div className="border border-gray-200 rounded-lg overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="bg-gray-50 border-b border-gray-200">
+                <th 
+                  className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" 
+                  onClick={() => handleSort('name')}
                 >
-                  {pageNum}
-                </button>
-              );
-            })}
-            
-            <button
-              disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage(currentPage + 1)}
-              className="px-3 py-1 border rounded disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
+                  Vehicle Name {sortField === 'name' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </th>
+                <th 
+                  className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" 
+                  onClick={() => handleSort('category')}
+                >
+                  Category {sortField === 'category' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </th>
+                <th 
+                  className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" 
+                  onClick={() => handleSort('ownership')}
+                >
+                  Ownership {sortField === 'ownership' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </th>
+                <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                  Measuring Unit
+                </th>
+                <th 
+                  className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" 
+                  onClick={() => handleSort('utilized')}
+                >
+                  Utilization {sortField === 'utilized' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </th>
+                <th 
+                  className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" 
+                  onClick={() => handleSort('available')}
+                >
+                  Availability {sortField === 'available' && (sortDirection === 'asc' ? '↑' : '↓')}
+                </th>
+                <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                  Shift
+                </th>
+                <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                  Driver Assignment
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {currentVehicles.map((vehicle, idx) => (
+                <tr key={vehicle.id} className="hover:bg-gray-50 transition-colors duration-150">
+                  <td className="px-3 sm:px-6 py-4 text-sm font-semibold text-gray-900">{vehicle.name}</td>
+                  <td className="px-3 sm:px-6 py-4 text-sm text-gray-900">{vehicle.category}</td>
+                  <td className="px-3 sm:px-6 py-4 text-sm">
+                    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
+                      vehicle.ownership === 'Own' ? 'bg-purple-100 text-purple-800' : 'bg-cyan-100 text-cyan-800'
+                    }`}>
+                      {vehicle.ownership}
+                    </span>
+                  </td>
+                  <td className="px-3 sm:px-6 py-4 text-sm font-mono text-gray-900">{unitMode === 'both' ? vehicle.unit : (unitMode === 'hour' ? 'hrs' : 'km')}</td>
+                  <td className="px-3 sm:px-6 py-4 text-sm">
+                    <span className="font-bold text-purple-900">{vehicle.utilized.toFixed(1)}%</span>
+                    <div className="text-xs text-gray-500">
+                      {vehicle.unit === 'hrs' ? `${vehicle.utilizedHours} hrs` : `${vehicle.utilizedKm} km`}
+                    </div>
+                  </td>
+                  <td className="px-3 sm:px-6 py-4 text-sm">
+                    <span className="font-bold text-purple-900">{vehicle.available.toFixed(1)}%</span>
+                    <div className="text-xs text-gray-500">
+                      {vehicle.unit === 'hrs' ? `${vehicle.totalHours - vehicle.utilizedHours} hrs` : `${vehicle.totalKm - vehicle.utilizedKm} km`}
+                    </div>
+                  </td>
+                  <td className="px-3 sm:px-6 py-4 text-sm">
+                    <select
+                      value={getVehicleAssignment(vehicle.id, 'shift', vehicle.shift)}
+                      onChange={(e) => handleAssignmentChange(vehicle.id, 'shift', e.target.value)}
+                      className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent w-full"
+                    >
+                      {shifts.map(shift => (
+                        <option key={shift} value={shift}>{shift}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-3 sm:px-6 py-4 text-sm">
+                    <select
+                      value={getVehicleAssignment(vehicle.id, 'driver', vehicle.driver)}
+                      onChange={(e) => handleAssignmentChange(vehicle.id, 'driver', e.target.value)}
+                      className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent w-full"
+                    >
+                      {drivers.map(driver => (
+                        <option key={driver} value={driver}>{driver}</option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+            <div className="text-xs text-gray-600">
+              Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredVehicles.length)} of {filteredVehicles.length} vehicles
+            </div>
+            <div className="flex items-center space-x-2">
+              <button
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(currentPage - 1)}
+                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
+              >
+                Prev
+              </button>
+              
+              <span className="text-sm text-gray-700">
+                Page {currentPage} of {totalPages}
+              </span>
+              
+              <button
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage(currentPage + 1)}
+                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
@@ -766,6 +883,12 @@ const UtilVsAvail = () => {
   // drilled UI state (keep your existing defaults)
   const [selectedUnit, setSelectedUnit] = useState('hour');
   const [selectedPeriod, setSelectedPeriod] = useState('past7days');
+
+  const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
+  const [customFromDate, setCustomFromDate] = useState('');
+  const [customToDate, setCustomToDate] = useState('');
+  const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
+
   const [drilldownLevel, setDrilldownLevel] = useState(0);
   const [selectedOwnership, setSelectedOwnership] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -779,7 +902,65 @@ const UtilVsAvail = () => {
   const [loadingApi, setLoadingApi] = useState(false);
   const [apiError, setApiError] = useState('');
 
-  const { fromDate: effectiveFrom, toDate: effectiveTo } = getDateRange(selectedPeriod);
+  const onChangeDateRangeSelect = (val) => {
+    setSelectedPeriod(val);
+    if (val === 'custom') setShowCustomDatePicker(true);
+    else {
+      setShowCustomDatePicker(false);
+      setIsDateFilterApplied(false);
+    }
+  };
+
+  const handleDateRangeChange = (field, value) => {
+    if (field === 'from') setCustomFromDate(value);
+    if (field === 'to') setCustomToDate(value);
+    setIsDateFilterApplied(false);
+  };
+
+  const applyDateFilter = () => {
+    if (!customFromDate || !customToDate) return;
+    if (new Date(customFromDate) > new Date(customToDate)) return;
+    setIsDateFilterApplied(true);
+    setShowCustomDatePicker(false);
+  };
+
+  const clearDateFilter = () => {
+    setCustomFromDate('');
+    setCustomToDate('');
+    setIsDateFilterApplied(false);
+    setSelectedPeriod('past7days');
+    setShowCustomDatePicker(false);
+  };
+
+  // REPLACE the existing getDateRange usage with this:
+  const getEffectiveDateRange = () => {
+    if (selectedPeriod === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
+      return { fromDate: customFromDate, toDate: customToDate };
+    }
+    return getDateRange(selectedPeriod);
+  };
+
+  const { fromDate: effectiveFrom, toDate: effectiveTo } = getEffectiveDateRange();
+
+
+  // ADD THIS NEW HANDLER:
+  const handlePeriodChange = (newPeriod) => {
+    setSelectedPeriod(newPeriod);
+    if (newPeriod === 'custom') {
+      setShowCustomDatePicker(true);
+      // Set default custom dates to last 7 days if not set
+      if (!customFromDate || !customToDate) {
+        const today = new Date();
+        const weekAgo = new Date(today);
+        weekAgo.setDate(today.getDate() - 7);
+        setCustomFromDate(formatDateForDisplay(weekAgo));
+        setCustomToDate(formatDateForDisplay(today));
+      }
+    } else {
+      setShowCustomDatePicker(false);
+    }
+  };
+
 
   /** ---------- map backend -> UI shapes your charts expect ---------- **/
   const mapApiToUi = (overall, range) => {
@@ -907,7 +1088,7 @@ const UtilVsAvail = () => {
       setLoadingApi(true);
       setApiError('');
       try {
-        const { fromDate, toDate } = getDateRange(selectedPeriod);
+        const { fromDate, toDate } = getEffectiveDateRange(); // CHANGED THIS LINE
         const [overall, range] = await Promise.all([
           getUtilizationOverall(fromDate, toDate),
           getUtilizationAvailabilityRange(fromDate, toDate),
@@ -921,7 +1102,9 @@ const UtilVsAvail = () => {
       }
     })();
     return () => { mounted = false; };
-  }, [selectedPeriod]);
+  }, [selectedPeriod, isDateFilterApplied, customFromDate, customToDate]); // UPDATED DEPENDENCIES
+
+
 
   /** ---------- pick “active” data for charts & table ---------- **/
   const activeSummary = apiData?.summary ?? {
@@ -1119,58 +1302,123 @@ const UtilVsAvail = () => {
 
   /** ================== RENDER ================== **/
   return (
-    <div className="p-8 bg-slate-100 min-h-screen">
+    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-8 gap-4">
-        <div>
-          <h1 className="text-4xl font-extrabold text-slate-900">Fleet Utilization Analytics</h1>
-          <p className="text-slate-600 mt-1">Comprehensive vehicle performance and utilization insights</p>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 space-y-4 sm:space-y-0">
+        <div className="flex items-center space-x-3">
+          <div>
+            <h2 className="text-xl font-semibold text-gray-900">Fleet Utilization Analytics</h2>
+            <p className="text-sm text-gray-500">Comprehensive vehicle performance and utilization insights</p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <select value={selectedUnit} onChange={(e) => handleUnitChange(e.target.value)} className="px-4 py-2 border rounded-lg">
+          <select value={selectedUnit} onChange={(e) => handleUnitChange(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent">
             <option value="hour">Hours Only</option>
             <option value="km">Kilometers Only</option>
             <option value="both">Both (Hours & KM)</option>
           </select>
 
-          <select value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value)} className="px-3 py-2 border rounded-lg text-sm">
+          <select
+            value={selectedPeriod}
+            onChange={(e) => onChangeDateRangeSelect(e.target.value)}
+            className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+          >
             <option value="past7days">Past 7 days</option>
             <option value="past30days">Past 30 days</option>
             <option value="past90days">Past 90 days</option>
-            <option value="custom" disabled>Custom range…</option>
+            <option value="custom">Custom range…</option>
           </select>
+          {selectedPeriod === 'custom' && (
+            <button
+              onClick={() => setShowCustomDatePicker((s) => !s)}
+              className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+            >
+              {showCustomDatePicker ? 'Hide calendar' : (isDateFilterApplied ? 'Edit dates' : 'Pick dates')}
+            </button>
+          )}
 
-          <button onClick={() => window.location.reload()} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-            <RefreshCw className="w-4 h-4" /> Refresh
-          </button>
+          
+
+
         </div>
       </div>
+
+      {/* Custom Date Range Picker - EXACT COPY FROM CONSUMPTION PAGE */}
+{showCustomDatePicker && selectedPeriod === 'custom' && (
+  <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">From Date</label>
+        <input
+          type="date"
+          value={customFromDate}
+          onChange={(e) => handleDateRangeChange('from', e.target.value)}
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-2">To Date</label>
+        <input
+          type="date"
+          value={customToDate}
+          onChange={(e) => handleDateRangeChange('to', e.target.value)}
+          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+        />
+      </div>
+    </div>
+    <div className="flex items-center justify-between">
+      <div className="flex space-x-3">
+        <button
+          onClick={applyDateFilter}
+          disabled={
+            !customFromDate ||
+            !customToDate ||
+            new Date(customFromDate) > new Date(customToDate)
+          }
+          className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+        >
+          Apply Filter
+        </button>
+        <button
+          onClick={clearDateFilter}
+          className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
+        >
+          Clear
+        </button>
+      </div>
+      {isDateFilterApplied && (
+        <div className="flex items-center text-sm text-green-600 font-medium">
+          <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+          Filter Applied
+        </div>
+      )}
+    </div>
+  </div>
+)}
 
       {/* Date Range */}
       <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-        <span className="text-blue-700 font-medium">📅 Analysis Period: {effectiveFrom} to {effectiveTo}</span>
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-blue-700 font-medium">
+            📅 Current Range: {effectiveFrom} to {effectiveTo}
+          </span>
+        </div>
       </div>
 
       {/* Loading / Error */}
-      {loadingApi && (
-        <div className="mb-6 text-sm text-slate-700 bg-slate-100 border border-slate-300 rounded-md px-3 py-2">
-          Loading utilization data…
-        </div>
-      )}
+      {loadingApi && <LoadingSpinner label="Loading utilization data..." />}
       {apiError && (
-        <div className="mb-6 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-          {apiError}
-        </div>
+        <div className="mb-6 text-xs text-red-600">{apiError}</div>
       )}
 
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-        <div className="bg-blue-50 rounded-2xl shadow-xl p-6">
-          <p className="text-lg font-medium text-blue-600">Fleet Overview</p>
-          <p className="text-4xl font-bold text-blue-800 mt-1">{activeSummary.totalEquipment}</p>
-          <p className="text-sm text-blue-500">Total vehicles in fleet</p>
-          <div className="text-sm text-blue-500 mt-2">
+        <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-4 sm:p-6 border border-purple-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+          <p className="text-sm font-medium text-purple-600">Fleet Overview</p>
+          <p className="text-2xl sm:text-3xl font-bold text-purple-900 mt-1">{activeSummary.totalEquipment}</p>
+          <p className="text-sm text-gray-500">Total vehicles in fleet</p>
+          <div className="text-sm text-gray-500 mt-2">
             Own: <span className="font-bold">{activeSummary.ownEquipment}</span> •
             Hired: <span className="font-bold">{activeSummary.hireEquipment}</span>
           </div>
@@ -1199,15 +1447,15 @@ const UtilVsAvail = () => {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-4">
               {drilldownLevel > 1 && (
-                <button onClick={handleBackClick} className="flex items-center gap-2 px-3 py-2 bg-slate-200 rounded-lg hover:bg-slate-300">
+                <button onClick={handleBackClick} className="flex items-center gap-2 px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">
                   ← Back
                 </button>
               )}
               <nav className="flex items-center gap-2 text-sm">
-                <button onClick={resetDrilldown} className="text-blue-600 hover:underline">Fleet Overview</button>
-                {drilldownLevel >= 2 && (<><span className="text-slate-400">/</span><span className="text-slate-600">Ownership Analysis</span></>)}
-                {drilldownLevel >= 3 && (<><span className="text-slate-400">/</span><span className="text-slate-600">{selectedOwnership || 'All'} Categories</span></>)}
-                {drilldownLevel >= 4 && (<><span className="text-slate-400">/</span><span className="font-semibold">{selectedCategory} Performance</span></>)}
+                <button onClick={resetDrilldown} className="text-purple-600 hover:underline">Fleet Overview</button>
+                {drilldownLevel >= 2 && (<><span className="text-gray-400">/</span><span className="text-gray-600">Ownership Analysis</span></>)}
+                {drilldownLevel >= 3 && (<><span className="text-gray-400">/</span><span className="text-gray-600">{selectedOwnership || 'All'} Categories</span></>)}
+                {drilldownLevel >= 4 && (<><span className="text-gray-400">/</span><span className="font-semibold">{selectedCategory} Performance</span></>)}
               </nav>
             </div>
           </div>
