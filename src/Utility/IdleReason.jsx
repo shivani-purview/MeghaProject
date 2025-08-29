@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts"
-import { getIdlingHours } from '../Api/UtilityApi'
+import { fetchdailylogs, getIdlingHours } from '../Api/UtilityApi'
 import ApiService from '../Services/ApiService'
 
 // Enhanced SVG Icons including the ArrowUpDown fix
@@ -246,7 +246,7 @@ const IdleReason = () => {
   const [alertReasonAssignments, setAlertReasonAssignments] = useState({});
   const [expandedAlertRows, setExpandedAlertRows] = useState({});
 
-  const idleReasonOptions = ["No Work Front", "Operator Not Available", "Breakdown", "Maintenance", "Other"];
+  const idleReasonOptions = ["No Work Front", "Operator Not Available", "Breakdown", 'Surplus'];
   const surplusReasonOptions = ["Project Completion", "Contract Ended", "Equipment Upgrade", "Market Demand Low", "Other"];
 
   const DAILY_IDLE_THRESHOLD_HOURS = 6;
@@ -260,62 +260,74 @@ const IdleReason = () => {
   const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
   const [customExportCount, setCustomExportCount] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+const [idleReasonsSummary, setIdleReasonsSummary] = useState(null);
+const [loadingSummary, setLoadingSummary] = useState(false);
 
-  // Fetch data function
-  const fetchIdlingData = useCallback(async (date) => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const token = localStorage.getItem('accessToken');
-      if (!token) {
-        throw new Error('No authentication token found. Please login.');
-      }
+const fetchIdleReasonsSummary = async (selectedDate) => {
+  try {
+    const summaryData = await ApiService.getIdleReasonsSummary(selectedDate);
+    console.log('Idle reasons summary retrieved:', summaryData);
+    return summaryData;
+  } catch (error) {
+    console.error('Failed to fetch idle reasons summary:', error);
+    return null; 
+  }
+};
 
-      if (ApiService.isTokenExpired()) {
-        throw new Error('Authentication token expired. Please login again.');
-      }
-
-      console.log('🔄 Fetching idling data for date:', date);
-      const response = await getIdlingHours(date, date);
-      console.log('📊 Idling data retrieved:', response);
-      
-      const transformedData = response.map((item, index) => ({
-        id: `V${index + 1000}`,
-        equipmentNumber: item.vehicleName,
-        vehicleName: item.vehicleName,
-        type: item.vehicleCategory || "Unknown",
-        ownHire: item.ownedOrHired,
-        status: "Idle",
-        reason: "",
-        agingHours: parseIdlingHours(item.idlingHours),
-        idleSince: new Date().toISOString(),
-        project: item.project,
-        idlingHoursDisplay: item.idlingHours
-      }));
-
-      setIdlingData(transformedData);
-    } catch (error) {
-      console.error('❌ Failed to fetch idling data:', error);
-      
-      if (error.message.includes('No vehicle data found') || 
-          error.message.includes('HTTP 500')) {
-        setError(`No vehicle data available for ${date}. Please select a different date.`);
-        setIdlingData([]);
-      } else if (error.message.includes('401') || error.message.includes('403')) {
-        ApiService.clearAuthData();
-        window.location.href = '/login';
-        return;
-      } else {
-        setError(`API Error: ${error.message}`);
-        console.log('🔄 Using fallback mock data');
-        const mockData = generateMockData();
-        setIdlingData(mockData);
-      }
-    } finally {
-      setLoading(false);
+const fetchIdlingData = useCallback(async (date) => {
+  setLoading(true);
+  setError(null);
+  
+  try {
+    const token = localStorage.getItem('accessToken');
+    if (!token) {
+      throw new Error('No authentication token found. Please login.');
     }
-  }, []);
+
+    if (ApiService.isTokenExpired()) {
+      throw new Error('Authentication token expired. Please login again.');
+    }
+
+    console.log('🔄 Fetching idling data for date:', date);
+    const response = await getIdlingHours(date, date);
+    console.log('📊 Idling data retrieved:', response);
+    
+    const transformedData = response.map((item, index) => ({
+      id: `V${index + 1000}`,
+      equipmentNumber: item.vehicleName,
+      vehicleName: item.vehicleName,
+      type: item.vehicleCategory || "Unknown",
+      ownHire: item.ownedOrHired,
+      status: "Idle",
+      reason: item.assignedReason || "",
+      agingHours: parseIdlingHours(item.idlingHours),
+      idleSince: item.date ? new Date(item.date).toISOString() : new Date().toISOString(),
+      project: item.project,
+      idlingHoursDisplay: item.idlingHours,
+      originalData: item
+    }));
+
+    setIdlingData(transformedData);
+    
+    const initialAssignments = {};
+    response.forEach((item, index) => {
+      if (item.assignedReason && (item.assignedHours || item.assignedHours === 0) && item.date) {
+        const vehicleId = `V${index + 1000}`;
+        initialAssignments[vehicleId] = {
+          reason: item.assignedReason,
+          hours: parseInt(item.assignedHours) || 0,
+          date: item.date
+        };
+      }
+    });
+    setAlertReasonAssignments(initialAssignments);
+    
+  } catch (error) {
+    console.error('❌ Failed to fetch idling data:', error);
+  } finally {
+    setLoading(false);
+  }
+}, []);
 
   // Load data on component mount and when date changes
   useEffect(() => {
@@ -333,28 +345,25 @@ const IdleReason = () => {
     setCurrentPage(1);
   }, [sortField, sortDirection]);
 
-  // Enhanced data with reason assignments
-  const enhancedIdlingData = useMemo(() => {
-    return idlingData.map(vehicle => {
-      const assignment = alertReasonAssignments[vehicle.id];
-      if (assignment) {
-        return {
-          ...vehicle,
-          reason: assignment.reason,
-          idleSince: assignment.date + 'T' + String(assignment.hours).padStart(2, '0') + ':00:00.000Z'
-        };
-      }
-      return vehicle;
-    });
-  }, [idlingData, alertReasonAssignments]);
+const enhancedIdlingData = useMemo(() => {
+  return idlingData.map(vehicle => {
+    const assignment = alertReasonAssignments[vehicle.id];
+    if (assignment) {
+      return {
+        ...vehicle,
+        reason: assignment.reason,
+        idleSince: assignment.date + 'T' + String(assignment.hours).padStart(2, '0') + ':00:00.000Z'
+      };
+    }
+    return vehicle;
+  });
+}, [idlingData, alertReasonAssignments]);
 
-  // Dynamically get unique equipment types
   const uniqueEquipmentTypes = useMemo(() => {
     const types = new Set(enhancedIdlingData.map(v => v.type));
     return ["All", ...Array.from(types).sort()];
   }, [enhancedIdlingData]);
 
-  // UPDATED: Apply chart filters for new drill-down structure
   const chartFilteredData = useMemo(() => {
     let filtered = [...enhancedIdlingData];
 
@@ -435,55 +444,72 @@ const IdleReason = () => {
     return vehicles;
   }, [chartFilteredData, filterOwnership, equipmentTypeFilter, mainSearchTerm, filterTopLow, sortField, sortDirection]);
 
-  // UPDATED: Calculate comprehensive statistics using enhanced data (DYNAMIC TOTALS)
-  const stats = useMemo(() => {
-    const totalVehicles = enhancedIdlingData.length; // CHANGED: Use actual data length
-    const idle = enhancedIdlingData.filter(v => v.status === "Idle");
-    const noWork = enhancedIdlingData.filter(v => v.reason === "No Work Front");
-    const noOperator = enhancedIdlingData.filter(v => v.reason === "Operator Not Available");
-    const breakdown = enhancedIdlingData.filter(v => v.reason === "Breakdown");
-    const surplus = enhancedIdlingData.filter(v => v.reason === "Other");
+ const stats = useMemo(() => {
+  const totalVehicles = enhancedIdlingData.length;
+  const idle = enhancedIdlingData.filter(v => v.status === "Idle");
+  const noWork = idleReasonsSummary ? {
+    total: idleReasonsSummary.owned.noWorkFront + idleReasonsSummary.hired.noWorkFront,
+    owned: idleReasonsSummary.owned.noWorkFront,
+    hired: idleReasonsSummary.hired.noWorkFront
+  } : {
+    total: enhancedIdlingData.filter(v => v.reason === "No Work Front").length,
+    owned: enhancedIdlingData.filter(v => v.reason === "No Work Front" && v.ownHire === "Owned").length,
+    hired: enhancedIdlingData.filter(v => v.reason === "No Work Front" && v.ownHire === "Hired").length
+  };
+  
+  const noOperator = idleReasonsSummary ? {
+    total: idleReasonsSummary.owned.noOperator + idleReasonsSummary.hired.noOperator,
+    owned: idleReasonsSummary.owned.noOperator,
+    hired: idleReasonsSummary.hired.noOperator
+  } : {
+    total: enhancedIdlingData.filter(v => v.reason === "Operator Not Available").length,
+    owned: enhancedIdlingData.filter(v => v.reason === "Operator Not Available" && v.ownHire === "Owned").length,
+    hired: enhancedIdlingData.filter(v => v.reason === "Operator Not Available" && v.ownHire === "Hired").length
+  };
+  
+  const breakdown = idleReasonsSummary ? {
+    total: idleReasonsSummary.owned.breakdown + idleReasonsSummary.hired.breakdown,
+    owned: idleReasonsSummary.owned.breakdown,
+    hired: idleReasonsSummary.hired.breakdown
+  } : {
+    total: enhancedIdlingData.filter(v => v.reason === "Breakdown").length,
+    owned: enhancedIdlingData.filter(v => v.reason === "Breakdown" && v.ownHire === "Owned").length,
+    hired: enhancedIdlingData.filter(v => v.reason === "Breakdown" && v.ownHire === "Hired").length
+  };
+  
+  const surplus = idleReasonsSummary ? {
+    total: idleReasonsSummary.owned.surplus + idleReasonsSummary.hired.surplus,
+    owned: idleReasonsSummary.owned.surplus,
+    hired: idleReasonsSummary.hired.surplus
+  } : {
+    total: enhancedIdlingData.filter(v => v.reason === "Other").length,
+    owned: enhancedIdlingData.filter(v => v.reason === "Other" && v.ownHire === "Owned").length,
+    hired: enhancedIdlingData.filter(v => v.reason === "Other" && v.ownHire === "Hired").length
+  };
 
-    return {
+  return {
+    total: totalVehicles,
+    idle: {
+      total: idle.length,
+      owned: idle.filter(v => v.ownHire === "Owned").length,
+      hired: idle.filter(v => v.ownHire === "Hired").length,
+    },
+    surplus,
+    operational: {
       total: totalVehicles,
-      idle: {
-        total: idle.length,
-        owned: idle.filter(v => v.ownHire === "Owned").length,
-        hired: idle.filter(v => v.ownHire === "Hired").length,
-      },
-      surplus: {
-        total: surplus.length,
-        owned: surplus.filter(v => v.ownHire === "Owned").length,
-        hired: surplus.filter(v => v.ownHire === "Hired").length,
-      },
-      operational: {
-        total: totalVehicles, // CHANGED: Use actual total
-        owned: Math.round(totalVehicles * 0.5), // Approximate split
-        hired: totalVehicles - Math.round(totalVehicles * 0.5),
-        active: totalVehicles - idle.length // CHANGED: Calculate based on actual total
-      },
-      noWork: {
-        total: noWork.length,
-        owned: noWork.filter(v => v.ownHire === "Owned").length,
-        hired: noWork.filter(v => v.ownHire === "Hired").length,
-      },
-      noOperator: {
-        total: noOperator.length,
-        owned: noOperator.filter(v => v.ownHire === "Owned").length,
-        hired: noOperator.filter(v => v.ownHire === "Hired").length,
-      },
-      breakdown: {
-        total: breakdown.length,
-        owned: breakdown.filter(v => v.ownHire === "Owned").length,
-        hired: breakdown.filter(v => v.ownHire === "Hired").length,
-      },
-    };
-  }, [enhancedIdlingData]);
+      owned: Math.round(totalVehicles * 0.5),
+      hired: totalVehicles - Math.round(totalVehicles * 0.5),
+      active: totalVehicles - idle.length
+    },
+    noWork,
+    noOperator,
+    breakdown
+  };
+}, [enhancedIdlingData, idleReasonsSummary]);
 
-  // UPDATED: Chart data generator for new 4-level drill-down with descending sort
+
   const getChartData = useCallback(() => {
     if (chartLevel === 1) {
-      // Level 1: PIE CHART - Vehicles >=6 hrs vs <6 hrs (Dynamic Total) OR specific reason breakdown
       if (chartMode === 'overview') {
         const over6 = enhancedIdlingData.filter(v => v.agingHours >= 6).length;
         const under6 = stats.total - over6;
@@ -1141,20 +1167,122 @@ const IdleReason = () => {
     }));
   }, []);
 
-  const handleUpdateAlertReason = useCallback((vehicleId) => {
-    const { date, hours, reason } = alertReasonAssignments[vehicleId] || {};
-    if (!date || reason === undefined || hours === undefined) {
-      alert("Please select a date, hours, and a reason.");
+const refreshIdleReasonsSummary = useCallback(async () => {
+  setLoadingSummary(true);
+  try {
+    const token = localStorage.getItem('accessToken');
+    if (!token) {
+      setLoadingSummary(false);
+      return;
+    }
+    
+    if (ApiService.isTokenExpired()) {
+      ApiService.clearAuthData();
+      window.location.href = '/login';
+      setLoadingSummary(false);
       return;
     }
 
+    console.log('Refreshing idle reasons summary for date:', selectedDate);
+    const summaryData = await ApiService.getIdleReasonsSummary(selectedDate);
+    console.log('Idle reasons summary retrieved:', summaryData);
+    
+    setIdleReasonsSummary(summaryData);
+  } catch (error) {
+    console.error('Failed to fetch idle reasons summary:', error);
+    setIdleReasonsSummary(null);
+  } finally {
+    setLoadingSummary(false);
+  }
+}, [selectedDate]);
+
+const handleUpdateAlertReason = useCallback(async (vehicleId) => {
+  const { date, hours, reason } = alertReasonAssignments[vehicleId] || {};
+  if (!date || reason === undefined || hours === undefined) {
+    alert("Please select a date, hours, and a reason.");
+    return;
+  }
+
+  try {
+    const vehicle = idlingData.find(v => v.id === vehicleId);
+    if (!vehicle) {
+      alert("Vehicle not found!");
+      return;
+    }
+
+    const updateData = {
+      id: vehicle.originalData?.id,
+      createdAt: vehicle.originalData?.createdAt,
+      updatedAt: new Date().toISOString(),
+      isActive: true,
+      vehicleName: vehicle.vehicleName,
+      vehicleCategory: vehicle.type,
+      idlingHours: vehicle.idlingHoursDisplay,
+      project: vehicle.project || "",
+      ownedOrHired: vehicle.ownHire,
+      date: date,
+      assignedHours: hours.toString(),
+      assignedReason: reason,
+      clientId: vehicle.originalData?.clientId || "MEIL-5432"
+    };
+
+    console.log('Sending update data:', updateData);
+    
+    await ApiService.updateIdleReason(updateData);
+    
     setAlertReasonAssignments(prev => ({
       ...prev,
       [vehicleId]: { date, hours, reason }
     }));
 
-    alert("Reason assigned successfully!");
-  }, [alertReasonAssignments]);
+    const summaryData = await fetchIdleReasonsSummary(selectedDate);
+    setIdleReasonsSummary(summaryData);
+
+    fetchIdlingData(selectedDate);
+    
+    alert("Reason assigned successfully! Data refreshed.");
+    
+  } catch (error) {
+    console.error("Failed to update reason:", error);
+    alert("Failed to update reason. Please try again.");
+  }
+}, [alertReasonAssignments, idlingData, selectedDate]);
+useEffect(() => {
+
+}, [alertReasonAssignments]);
+
+
+useEffect(() => {
+  const loadSummary = async () => {
+    const summaryData = await fetchIdleReasonsSummary(selectedDate);
+    setIdleReasonsSummary(summaryData);
+  };
+  
+  loadSummary();
+}, [selectedDate]);
+
+const toDDMMYYYY = (dateString) => {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}${month}${year}`;
+};
+
+useEffect(() => {
+  const initialAssignments = {};
+  idlingData.forEach(vehicle => {
+    if (vehicle.assignedReason && vehicle.assignedHours && vehicle.date) {
+      initialAssignments[vehicle.id] = {
+        reason: vehicle.assignedReason,
+        hours: parseInt(vehicle.assignedHours) || 0,
+        date: vehicle.date
+      };
+    }
+  });
+  setAlertReasonAssignments(initialAssignments);
+}, [idlingData]);
 
   const toggleAlertRowExpand = useCallback((vehicleId) => {
     setExpandedAlertRows(prev => ({
@@ -1215,7 +1343,8 @@ const IdleReason = () => {
               type="date"
               id="selected-date"
               value={selectedDate}
-              max={formatDate(new Date())}
+              // max={formatDate(new Date())}
+              max={formatDate(new Date(Date.now() - 24 * 60 * 60 * 1000))}
               onChange={(e) => setSelectedDate(e.target.value)}
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
             />
@@ -1648,7 +1777,7 @@ const IdleReason = () => {
                         <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'ownHire' ? 'text-blue-600' : 'text-gray-400'}`} />
                       </div>
                     </th>
-                    <th 
+                    {/* <th 
                       className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
                       onClick={() => handleSort('status')}
                     >
@@ -1665,7 +1794,7 @@ const IdleReason = () => {
                         Reason
                         <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'reason' ? 'text-blue-600' : 'text-gray-400'}`} />
                       </div>
-                    </th>
+                    </th> */}
                     <th 
                       className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
                       onClick={() => handleSort('project')}
@@ -1708,7 +1837,7 @@ const IdleReason = () => {
                           {vehicle.ownHire}
                         </span>
                       </td>
-                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                      {/* <td className="px-5 py-5 border-b border-gray-200 text-sm">
                         <span className="relative inline-block px-3 py-1 font-semibold text-orange-900 leading-tight">
                           <span aria-hidden className="absolute inset-0 bg-orange-200 opacity-50 rounded-full"></span>
                           <span className="relative">{vehicle.status}</span>
@@ -1716,7 +1845,7 @@ const IdleReason = () => {
                       </td>
                       <td className="px-5 py-5 border-b border-gray-200 text-sm">
                         <p className="text-gray-900 whitespace-no-wrap">{vehicle.reason || "Unassigned"}</p>
-                      </td>
+                      </td> */}
                       <td className="px-5 py-5 border-b border-gray-200 text-sm">
                         <p className="text-gray-900 whitespace-no-wrap">{vehicle.project || "N/A"}</p>
                       </td>
@@ -1755,6 +1884,8 @@ const IdleReason = () => {
                               
                               <input
                                 type="date"
+                                 disabled
+                                 readOnly
                                 max={selectedDate}
                                 value={alertReasonAssignments[vehicle.id]?.date || selectedDate}
                                 onChange={(e) => handleAlertReasonAssignment(
@@ -1765,22 +1896,27 @@ const IdleReason = () => {
                                 )}
                                 className="border border-gray-300 rounded-md p-1 text-sm w-32"
                               />
-                              
-                              <input
-                                type="number"
-                                min="0"
-                                max="23"
-                                value={alertReasonAssignments[vehicle.id]?.hours ?? 0}
-                                onChange={(e) => handleAlertReasonAssignment(
-                                  vehicle.id,
-                                  alertReasonAssignments[vehicle.id]?.date || selectedDate,
-                                  Number(e.target.value),
-                                  alertReasonAssignments[vehicle.id]?.reason || ""
-                                )}
-                                className="border border-gray-300 rounded-md p-1 text-sm w-20"
-                                placeholder="Hrs"
-                              />
-
+      
+<input
+  type="number"
+  min="0"
+  max={Math.min(23, Math.floor(vehicle.agingHours))}
+  value={alertReasonAssignments[vehicle.id]?.hours ?? 0}
+  onChange={(e) => {
+    const inputHours = Math.max(0, Number(e.target.value));
+    const maxHours = Math.min(23, Math.floor(vehicle.agingHours));
+    const clampedHours = Math.min(inputHours, maxHours);
+    
+    handleAlertReasonAssignment(
+      vehicle.id,
+      alertReasonAssignments[vehicle.id]?.date || selectedDate,
+      clampedHours,
+      alertReasonAssignments[vehicle.id]?.reason || ""
+    );
+  }}
+  className="border border-gray-300 rounded-md p-1 text-sm w-20"
+  placeholder="Hrs"
+/>
                               <select
                                 value={alertReasonAssignments[vehicle.id]?.reason || ""}
                                 onChange={(e) => handleAlertReasonAssignment(

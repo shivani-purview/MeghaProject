@@ -42,33 +42,30 @@ const DRIVERS = [
 /* Pie Smart Label (adapted from consumption) */
 const RAD = Math.PI / 180;
 /* Pie Smart Label - FIXED: Remove arrows, keep labels outside for small segments */
+/* Pie Smart Label - COMPLETELY REMOVED arrows */
 const PieSmartLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, value, name }) => {
   const v = Number(value);
   const labelText = `${name} ${Math.round(v)}%`;
-  
-  if (percent >= 0.09) {
-    // Large segments - show label inside
-    const r = (innerRadius + outerRadius) / 2;
-    const x = cx + r * Math.cos(-midAngle * RAD);
-    const y = cy + r * Math.sin(-midAngle * RAD);
-    return (
-      <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fill="#111827" fontSize={12} fontWeight="bold">
-        {labelText}
-      </text>
-    );
-  }
-  
-  // Small segments - show label outside WITHOUT arrows
-  const r1 = outerRadius + 26;
+
+  // Position the label outside for both small and large segments
+  const r1 = outerRadius + 30; // Distance from the center (outside the pie)
   const ex = cx + r1 * Math.cos(-midAngle * RAD);
   const ey = cy + r1 * Math.sin(-midAngle * RAD);
   const rightSide = Math.cos(-midAngle * RAD) >= 0;
-  const tx = ex + (rightSide ? 10 : -10);
+  const tx = ex + (rightSide ? 5 : -5); // Adjust for label positioning
   const ty = ey;
   const anchor = rightSide ? 'start' : 'end';
-  
+
   return (
-    <text x={tx} y={ty} textAnchor={anchor} dominantBaseline="central" fill="#111827" fontSize={12} fontWeight="bold">
+    <text 
+      x={tx} 
+      y={ty} 
+      textAnchor={anchor} 
+      dominantBaseline="central" 
+      fill="#111827" 
+      fontSize={12} 
+      fontWeight="bold"
+    >
       {labelText}
     </text>
   );

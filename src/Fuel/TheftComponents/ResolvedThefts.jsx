@@ -19,6 +19,7 @@ const ResolvedThefts = ({
 
   // Export states
   const [showExportModal, setShowExportModal] = useState(false);
+  const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
   const [isExporting, setIsExporting] = useState(false);
 
   // Reset page when filters change
@@ -142,7 +143,7 @@ const ResolvedThefts = ({
     setExpandedIncident(expandedIncident === id ? null : id);
   };
 
-  // Export functions
+  // Export helper functions
   const downloadFile = (blob, filename) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -177,6 +178,108 @@ const ResolvedThefts = ({
     downloadFile(blob, filename);
   };
 
+  const exportToHTML = (data, filename) => {
+    const tableRows = data.map(item => `
+      <tr>
+        <td>${item.serialNumber}</td>
+        <td>${item.vehicleNumber}</td>
+        <td>${item.vehicleCategory}</td>
+        <td>${item.vehicleType}</td>
+        <td>${item.fuelTheft}L</td>
+        <td>${item.fuelType}</td>
+        <td>${convertUTCToIST(item.theftDate)}</td>
+        <td>${item.location}</td>
+        <td>Resolved</td>
+        <td>₹${item.estimatedValue.toLocaleString()}</td>
+        <td>${item.comments || 'N/A'}</td>
+        <td>${item.actionTaken || 'N/A'}</td>
+        <td>${item.reviewedBy || 'N/A'}</td>
+        <td>${item.reviewDate ? new Date(item.reviewDate).toLocaleDateString() : 'N/A'}</td>
+      </tr>`).join('');
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Resolved Thefts Report</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; }
+          h1 { color: #22c55e; text-align: center; }
+          .header-info { background: #f3f4f6; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #22c55e; color: white; }
+          tr:nth-child(even) { background-color: #f9f9f9; }
+          .summary { background: #dcfce7; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+        </style>
+      </head>
+      <body>
+        <h1>Resolved Thefts Report</h1>
+        <div class="header-info">
+          <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Total Records:</strong> ${data.length}</p>
+        </div>
+        <div class="summary">
+          <h3>Summary Statistics:</h3>
+          <p><strong>Total Resolved Thefts:</strong> ${data.length}</p>
+          <p><strong>Total Estimated Value:</strong> ₹${data.reduce((sum, item) => sum + (item.estimatedValue || 0), 0).toLocaleString()}</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Serial No</th><th>Vehicle Name</th><th>Vehicle Category</th><th>Vehicle Type</th>
+              <th>Fuel Lost (L)</th><th>Fuel Type</th><th>Detection Date</th><th>Location</th>
+              <th>Status</th><th>Estimated Value (₹)</th><th>Comments</th><th>Action Taken</th><th>Reviewed By</th><th>Review Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRows}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToXLS = async (data, filename) => {
+    try {
+      const XLSX = await import('xlsx');
+      
+      const worksheet_data = [
+        ['Resolved Thefts Report'],
+        [`Report Generated: ${new Date().toLocaleString()}`],
+        [`Total Records: ${data.length}`],
+        [],
+        ['Summary Statistics:'],
+        [`Total Resolved Thefts: ${data.length}`],
+        [`Total Estimated Value: ₹${data.reduce((sum, item) => sum + (item.estimatedValue || 0), 0).toLocaleString()}`],
+        [],
+        ['Serial No', 'Vehicle Name', 'Vehicle Category', 'Vehicle Type',
+         'Fuel Lost (L)', 'Fuel Type', 'Detection Date', 'Location', 'Status',
+         'Estimated Value (₹)', 'Comments', 'Action Taken', 'Reviewed By', 'Review Date'],
+        ...data.map(item => [
+          item.serialNumber, item.vehicleNumber, item.vehicleCategory, item.vehicleType,
+          item.fuelTheft, item.fuelType, item.theftDate, item.location,
+          'Resolved', item.estimatedValue, item.comments || 'N/A',
+          item.actionTaken || 'N/A', item.reviewedBy || 'N/A',
+          item.reviewDate ? new Date(item.reviewDate).toLocaleDateString() : 'N/A'
+        ])
+      ];
+
+      const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Resolved Thefts');
+      XLSX.writeFile(workbook, filename);
+      
+    } catch (error) {
+      console.error('XLS export error:', error);
+      window.alert('XLS export failed. Please ensure xlsx library is installed.');
+    }
+  };
+
   const handleExport = async () => {
     if (allFilteredThefts.length === 0) {
       window.alert('No data available to export.');
@@ -187,10 +290,28 @@ const ResolvedThefts = ({
     
     try {
       const timestamp = new Date().toISOString().split('T')[0];
-      const filename = `resolved-thefts-${timestamp}.csv`;
-      exportToCSV(allFilteredThefts, filename);
+      let filename;
+      
+      switch (selectedExportFormat) {
+        case 'csv':
+          filename = `resolved-thefts-${timestamp}.csv`;
+          exportToCSV(allFilteredThefts, filename);
+          break;
+        case 'html':
+          filename = `resolved-thefts-${timestamp}.html`;
+          exportToHTML(allFilteredThefts, filename);
+          break;
+        case 'xls':
+          filename = `resolved-thefts-${timestamp}.xlsx`;
+          await exportToXLS(allFilteredThefts, filename);
+          break;
+        default:
+          throw new Error('Invalid export format selected');
+      }
+      
       window.alert(`Export completed successfully! File: ${filename}`);
       setShowExportModal(false);
+      
     } catch (error) {
       console.error('Export error:', error);
       window.alert('Export failed: ' + error.message);
@@ -547,13 +668,39 @@ const ResolvedThefts = ({
           <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Resolved Thefts</h3>
             
-            <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-4">
-              <p className="text-sm text-green-700">
-                <strong>Records to export:</strong> {allFilteredThefts.length} resolved theft cases
-              </p>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Export Format:
+                </label>
+                <div className="space-y-2">
+                  {[
+                    { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                    { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                    { value: 'html', label: 'HTML Report', icon: '🌐' }
+                  ].map(format => (
+                    <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                      <input
+                        type="radio"
+                        value={format.value}
+                        checked={selectedExportFormat === format.value}
+                        onChange={(e) => setSelectedExportFormat(e.target.value)}
+                        className="text-blue-600 focus:ring-blue-500"
+                      />
+                      <span className="text-sm">{format.icon} {format.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              
+              <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                <p className="text-sm text-green-700">
+                  <strong>Records to export:</strong> {allFilteredThefts.length} resolved theft cases
+                </p>
+              </div>
             </div>
             
-            <div className="flex space-x-3">
+            <div className="flex space-x-3 mt-6">
               <button
                 onClick={handleExport}
                 disabled={isExporting}
@@ -567,7 +714,7 @@ const ResolvedThefts = ({
                 ) : (
                   <>
                     <Download className="w-4 h-4" />
-                    <span>Export CSV</span>
+                    <span>Export</span>
                   </>
                 )}
               </button>

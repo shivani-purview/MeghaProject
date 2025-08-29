@@ -7,6 +7,7 @@ import TheftGraph from './TheftComponents/TheftGraph';
 import TheftAlerts from './TheftComponents/TheftAlerts';
 import ConfirmedThefts from './TheftComponents/ConfirmedThefts';
 import ResolvedThefts from './TheftComponents/ResolvedThefts';
+import FalseAlerts from './TheftComponents/FalseAlerts';
 
 const Theft = () => {
   const [activeTab, setActiveTab] = useState('alerts');
@@ -23,6 +24,7 @@ const Theft = () => {
   const [alertsData, setAlertsData] = useState([]);
   const [confirmedData, setConfirmedData] = useState([]);
   const [resolvedData, setResolvedData] = useState([]);
+  const [falseAlertsData, setFalseAlertsData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -37,26 +39,29 @@ const Theft = () => {
 
   // Date range calculation
   const getDateRange = () => {
+    const now = new Date();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+
+    const formatDate = (date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
     if (selectedPeriod === 'custom' && isDateFilterApplied && customDateRange.from && customDateRange.to) {
       return {
         fromDate: customDateRange.from,
         toDate: customDateRange.to
       };
     } else {
-      const now = new Date();
       const daysBack = selectedPeriod === '7days' ? 7 : selectedPeriod === '30days' ? 30 : 90;
-      const fromDate = new Date(now.getTime() - (daysBack * 24 * 60 * 60 * 1000));
-      
-      const formatDate = (date) => {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-      };
+      const fromDate = new Date(yesterday.getTime() - ((daysBack - 1) * 24 * 60 * 60 * 1000));
       
       return {
         fromDate: formatDate(fromDate),
-        toDate: formatDate(now)
+        toDate: formatDate(yesterday)
       };
     }
   };
@@ -83,8 +88,6 @@ const Theft = () => {
 
   // Fetch confirmed and resolved theft logs
   const fetchConfirmedAndResolvedData = async () => {
-    if (activeTab === 'alerts') return;
-    
     setLoading(true);
     try {
       const { fromDate, toDate } = getDateRange();
@@ -101,7 +104,7 @@ const Theft = () => {
         fuelType: log.fuelType,
         theftDate: log.fuelTheftDate,
         location: log.fuelTheftLocation,
-        status: log.isResolved ? 'resolved' : 'action_pending',
+        status: log.isActualTheft ? (log.isResolved ? 'resolved' : 'action_pending') : 'false_alert',
         comments: log.investigationComments,
         actionTaken: log.confirmedComments,
         estimatedValue: (parseFloat(log.fuelTheft) || 0) * fuelCostPerLiter,
@@ -110,15 +113,18 @@ const Theft = () => {
         severity: 'medium',
         alertTriggered: 'Fuel theft confirmed by admin',
         evidence: ['fuel_sensor_data', 'manual_verification'],
+        isActualTheft: log.isActualTheft,
         originalBackendData: log
       }));
 
-      // Separate confirmed and resolved
+      // Separate confirmed, resolved, and false alerts
       const confirmed = transformedData.filter(item => item.status === 'action_pending');
       const resolved = transformedData.filter(item => item.status === 'resolved');
+      const falseAlerts = transformedData.filter(item => item.status === 'false_alert');
       
       setConfirmedData(confirmed);
       setResolvedData(resolved);
+      setFalseAlertsData(falseAlerts);
       
     } catch (error) {
       console.error('Failed to fetch theft logs:', error);
@@ -172,7 +178,7 @@ const Theft = () => {
     fetchTheftData();
   }, [selectedPeriod, isDateFilterApplied, ownedOrHired]);
 
-  // Fetch confirmed/resolved data when switching tabs
+  // Fetch confirmed/resolved/false data when switching tabs or filters change
   useEffect(() => {
     fetchConfirmedAndResolvedData();
   }, [activeTab, selectedPeriod, isDateFilterApplied, fuelCostPerLiter]);
@@ -193,24 +199,55 @@ const Theft = () => {
       ...theft,
       estimatedValue: theft.fuelTheft * fuelCostPerLiter
     })));
+
+    setFalseAlertsData(prev => prev.map(theft => ({
+      ...theft,
+      estimatedValue: theft.fuelTheft * fuelCostPerLiter
+    })));
   }, [fuelCostPerLiter]);
 
   // Calculate summary statistics (fixed names used in UI)
   const calculateSummaryStats = () => {
-    const totalAlerts = alertsData.length;
+    const alertsCount = alertsData.length;
+    const alertsFuel = alertsData.reduce((sum, alert) => sum + (parseFloat(alert.fuelTheft) || 0), 0);
+    const alertsValue = alertsFuel * fuelCostPerLiter;
+
+    const confirmedCount = confirmedData.length;
+    const confirmedFuel = confirmedData.reduce((sum, theft) => sum + (parseFloat(theft.fuelTheft) || 0), 0);
+    const confirmedValue = confirmedFuel * fuelCostPerLiter;
+
+    const resolvedCount = resolvedData.length;
+    const resolvedFuel = resolvedData.reduce((sum, theft) => sum + (parseFloat(theft.fuelTheft) || 0), 0);
+    const resolvedValue = resolvedFuel * fuelCostPerLiter;
+
+    const falseCount = falseAlertsData.length;
+    const falseFuel = falseAlertsData.reduce((sum, theft) => sum + (parseFloat(theft.fuelTheft) || 0), 0);
+    const falseValue = falseFuel * fuelCostPerLiter;
+
+    const totalAlerts = alertsCount;
     const pendingReview = alertsData.filter(a => a.status === 'pending_review').length;
-    const falseAlerts = alertsData.filter(a => a.status === 'false_alert').length;
-
-    const totalConfirmed = confirmedData.length; // action pending in Confirmed tab
-    const totalResolved = resolvedData.length;
+    const falseAlerts = falseCount;
+    const totalConfirmed = confirmedCount;
+    const totalResolved = resolvedCount;
     const actionPending = confirmedData.filter(t => t.status === 'action_pending').length;
-
-    const totalLossLiters = confirmedData.reduce((sum, theft) => sum + (parseFloat(theft.fuelTheft) || 0), 0);
-    const totalLossValue = confirmedData.reduce((sum, theft) => sum + (parseFloat(theft.estimatedValue) || 0), 0);
+    const totalLossLiters = confirmedFuel;
+    const totalLossValue = confirmedValue;
 
     const totalAllConfirmed = totalConfirmed + totalResolved;
 
     return {
+      alertsCount,
+      alertsFuel,
+      alertsValue,
+      confirmedCount,
+      confirmedFuel,
+      confirmedValue,
+      resolvedCount,
+      resolvedFuel,
+      resolvedValue,
+      falseCount,
+      falseFuel,
+      falseValue,
       totalAlerts,
       pendingReview,
       falseAlerts,
@@ -220,16 +257,19 @@ const Theft = () => {
       totalLossLiters,
       totalLossValue,
       totalAllConfirmed,
+      totalFalseAlerts: falseCount,
+      totalFalseLiters: falseFuel,
+      totalFalseValue: falseValue,
       allIncidents: [...alertsData, ...confirmedData]
     };
   };
 
-  // Generate chart data from confirmed and resolved thefts (confirmedData only)
-  const generateChartData = () => {
-    if (confirmedData.length === 0) return [];
+  // Generate chart data
+  const generateChartData = (data) => {
+    if (data.length === 0) return [];
 
     const vehicleTypeGroups = {};
-    confirmedData.forEach(theft => {
+    data.forEach(theft => {
       const vehicleType = theft.vehicleCategory;
       if (!vehicleTypeGroups[vehicleType]) {
         vehicleTypeGroups[vehicleType] = {
@@ -313,23 +353,24 @@ const Theft = () => {
         isActualTheft: false
       });
       
-      // Mark locally as false alert (still visible until filtered in child if needed)
-      setAlertsData(prev => prev.map(a => 
-        a.id === alertId 
-          ? { 
-              ...a, 
-              status: 'false_alert', 
-              comments: comment,
-              isProcessed: true,
-              reviewedBy: localStorage.getItem('userName') || 'Admin',
-              reviewDate: new Date().toISOString(),
-              // If desired, flip this to true to hide immediately from unconfirmed list:
-              // isFuelTheftConfirmed: true
-            }
-          : a
-      ));
+      const falseAlert = {
+        ...alert,
+        id: `false-${Date.now()}`,
+        serialNumber: `FA${String(falseAlertsData.length + 1).padStart(3, '0')}`,
+        status: 'false_alert',
+        comments: comment,
+        isProcessed: true,
+        reviewedBy: localStorage.getItem('userName') || 'Admin',
+        reviewDate: new Date().toISOString(),
+        estimatedValue: alert.fuelTheft * fuelCostPerLiter,
+        isActualTheft: false
+      };
       
-      window.alert(`Alert ${alert.serialNumber} has been marked as false alert.`);
+      setFalseAlertsData(prev => [...prev, falseAlert]);
+      // Remove from alerts
+      setAlertsData(prev => prev.filter(a => a.id !== alertId));
+      
+      window.alert(`Alert ${alert.serialNumber} has been marked as false alert and moved to False Alerts tab.`);
     } catch (error) {
       console.error('Failed to mark as false alert:', error);
       window.alert('Failed to mark as false alert. Please try again.');
@@ -445,8 +486,8 @@ const Theft = () => {
       return (
         <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-xl">
           <p className="font-semibold text-gray-900 mb-2">{`Vehicle Type: ${label}`}</p>
-          <p className="text-sm text-gray-600">{`Total Thefts: ${data.incidents}`}</p>
-          <p className="text-sm text-gray-600">{`Total Fuel Theft: ${data.totalFuelTheft}L`}</p>
+          <p className="text-sm text-gray-600">{`Total Incidents: ${data.incidents}`}</p>
+          <p className="text-sm text-gray-600">{`Total Fuel: ${data.totalFuelTheft}L`}</p>
           <p className="text-sm text-gray-600">{`Estimated Value: ₹${(data.totalFuelTheft * fuelCostPerLiter).toLocaleString()}`}</p>
         </div>
       );
@@ -455,7 +496,42 @@ const Theft = () => {
   };
 
   const summaryStats = calculateSummaryStats();
-  const chartData = generateChartData();
+
+  let chartData = [];
+  let chartTitle = '';
+  let noDataTitle = '';
+  let noDataMessage = '';
+  let dataForChart = [];
+
+  if (activeTab === 'false_alerts') {
+    dataForChart = falseAlertsData;
+    chartTitle = 'False Alerts by Vehicle Type';
+    noDataTitle = 'No False Alerts Yet';
+    noDataMessage = 'Chart will appear here once false alerts are marked.';
+  } else if (activeTab === 'confirmed') {
+    dataForChart = confirmedData;
+    chartTitle = 'Fuel Theft by Vehicle Type (Action Pending)';
+    noDataTitle = 'No Pending Thefts Yet';
+    noDataMessage = 'Chart will appear here once you confirm theft alerts.';
+  } else if (activeTab === 'resolved') {
+    dataForChart = resolvedData;
+    chartTitle = 'Fuel Theft by Vehicle Type (Resolved Cases)';
+    noDataTitle = 'No Resolved Thefts Yet';
+    noDataMessage = 'Chart will appear here once you resolve confirmed thefts.';
+  }
+  chartData = generateChartData(dataForChart);
+
+  const getYesterdayDate = () => {
+    const now = new Date();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const year = yesterday.getFullYear();
+    const month = String(yesterday.getMonth() + 1).padStart(2, '0');
+    const day = String(yesterday.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const yesterdayStr = getYesterdayDate();
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -551,6 +627,7 @@ const Theft = () => {
               <input
                 type="date"
                 value={customDateRange.from}
+                max={yesterdayStr}
                 onChange={(e) => handleDateRangeChange('from', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
               />
@@ -560,6 +637,7 @@ const Theft = () => {
               <input
                 type="date"
                 value={customDateRange.to}
+                max={yesterdayStr}
                 onChange={(e) => handleDateRangeChange('to', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
               />
@@ -636,131 +714,96 @@ const Theft = () => {
             >
               Resolved Cases ({summaryStats.totalResolved}) ✅
             </button>
+            <button
+              className={`px-4 py-2 text-sm font-medium ${activeTab === 'false_alerts' ? 'text-red-600 border-b-2 border-red-600' : 'text-gray-500 hover:text-gray-700'}`}
+              onClick={() => setActiveTab('false_alerts')}
+            >
+              False Alerts ({summaryStats.falseAlerts}) ❌
+            </button>
           </div>
 
           {/* Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            {activeTab === 'alerts' ? (
-              <>
-                <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-6 border border-purple-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-purple-600 mb-2">Total Alerts</p>
-                      <p className="text-3xl font-bold text-purple-900">{summaryStats.totalAlerts}</p>
-                      <p className="text-xs text-purple-600 mt-2 flex items-center">
-                        <AlertTriangle className="w-3 h-3 mr-1" />
-                        System detected
-                      </p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <AlertTriangle className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
+            {/* Theft Alerts Card */}
+            <div 
+              className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-xl p-6 border border-yellow-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+              onClick={() => setActiveTab('alerts')}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-yellow-600 mb-2">Theft Alerts</p>
+                  <p className="text-3xl font-bold text-yellow-900">{summaryStats.alertsCount}</p>
+                  <p className="text-sm text-yellow-700">{summaryStats.alertsFuel.toLocaleString()}L</p>
+                  <p className="text-xs text-yellow-600 mt-1">₹{summaryStats.alertsValue.toLocaleString()}</p>
                 </div>
+                <div className="w-14 h-14 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <AlertTriangle className="w-7 h-7 text-white" />
+                </div>
+              </div>
+            </div>
 
-                <div className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-xl p-6 border border-yellow-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-yellow-600 mb-2">Pending Review</p>
-                      <p className="text-3xl font-bold text-yellow-900">{summaryStats.pendingReview}</p>
-                      <p className="text-xs text-yellow-600 mt-2">Needs admin action</p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <AlertTriangle className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
+            {/* Confirmed Thefts Card */}
+            <div 
+              className="bg-gradient-to-br from-red-50 to-pink-50 rounded-xl p-6 border border-red-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+              onClick={() => setActiveTab('confirmed')}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-red-600 mb-2">Confirmed Thefts</p>
+                  <p className="text-3xl font-bold text-red-900">{summaryStats.confirmedCount}</p>
+                  <p className="text-sm text-red-700">{summaryStats.confirmedFuel.toLocaleString()}L</p>
+                  <p className="text-xs text-red-600 mt-1">₹{summaryStats.confirmedValue.toLocaleString()}</p>
                 </div>
+                <div className="w-14 h-14 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <Shield className="w-7 h-7 text-white" />
+                </div>
+              </div>
+            </div>
 
-                <div className="bg-gradient-to-br from-gray-50 to-slate-50 rounded-xl p-6 border border-gray-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-gray-600 mb-2">False Alerts</p>
-                      <p className="text-3xl font-bold text-gray-900">{summaryStats.falseAlerts}</p>
-                      <p className="text-xs text-gray-600 mt-2">Marked as false</p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-gray-500 to-gray-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <X className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
+            {/* Resolved Cases Card */}
+            <div 
+              className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+              onClick={() => setActiveTab('resolved')}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-green-600 mb-2">Resolved Cases</p>
+                  <p className="text-3xl font-bold text-green-900">{summaryStats.resolvedCount}</p>
+                  <p className="text-sm text-green-700">{summaryStats.resolvedFuel.toLocaleString()}L</p>
+                  <p className="text-xs text-green-600 mt-1">₹{summaryStats.resolvedValue.toLocaleString()}</p>
                 </div>
+                <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <Check className="w-7 h-7 text-white" />
+                </div>
+              </div>
+            </div>
 
-                <div className="bg-gradient-to-br from-green-50 to-teal-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-green-600 mb-2">Confirmed as Theft</p>
-                      <p className="text-3xl font-bold text-green-900">{summaryStats.totalAllConfirmed}</p>
-                      <p className="text-xs text-green-600 mt-2">Total confirmed</p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <Check className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
+            {/* False Alerts Card */}
+            <div 
+              className="bg-gradient-to-br from-gray-50 to-slate-50 rounded-xl p-6 border border-gray-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+              onClick={() => setActiveTab('false_alerts')}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-600 mb-2">False Alerts</p>
+                  <p className="text-3xl font-bold text-gray-900">{summaryStats.falseCount}</p>
+                  <p className="text-sm text-gray-700">{summaryStats.falseFuel.toLocaleString()}L</p>
+                  <p className="text-xs text-gray-600 mt-1">₹{summaryStats.falseValue.toLocaleString()}</p>
                 </div>
-              </>
-            ) : (
-              <>
-                <div className="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl p-6 border border-orange-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-orange-600 mb-2">Total Fuel Theft</p>
-                      <p className="text-3xl font-bold text-orange-900">{summaryStats.totalLossLiters.toLocaleString()}L</p>
-                      <p className="text-xs text-orange-600 mt-2">@ ₹{fuelCostPerLiter}/L</p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <TrendingUp className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
+                <div className="w-14 h-14 bg-gradient-to-br from-gray-500 to-gray-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <X className="w-7 h-7 text-white" />
                 </div>
-
-                <div className="bg-gradient-to-br from-red-50 to-pink-50 rounded-xl p-6 border border-red-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-red-600 mb-2">Total Cases</p>
-                      <p className="text-3xl font-bold text-red-900">{summaryStats.totalAllConfirmed}</p>
-                      <p className="text-xs text-red-600 mt-2">Confirmed + Resolved</p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <Shield className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-blue-600 mb-2">{activeTab === 'confirmed' ? 'Action Pending' : 'Resolved'}</p>
-                      <p className="text-3xl font-bold text-blue-900">{activeTab === 'confirmed' ? summaryStats.totalConfirmed : summaryStats.totalResolved}</p>
-                      <p className="text-xs text-blue-600 mt-2">{activeTab === 'confirmed' ? 'Awaiting action' : 'Cases closed'}</p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <Check className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-green-600 mb-2">Total Value Lost</p>
-                      <p className="text-3xl font-bold text-green-900">₹{summaryStats.totalLossValue.toLocaleString()}</p>
-                      <p className="text-xs text-green-600 mt-2">All confirmed thefts</p>
-                    </div>
-                    <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <DollarSign className="w-7 h-7 text-white" />
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
+              </div>
+            </div>
           </div>
 
           {/* Analytics Chart */}
-          {(activeTab === 'confirmed' || activeTab === 'resolved') && (
+          {(activeTab === 'confirmed' || activeTab === 'resolved' || activeTab === 'false_alerts') && (
             <div className="mb-8">
               <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
                 <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 lg:mb-0">
-                    Fuel Theft by Vehicle Type (All Confirmed Cases)
+                    {chartTitle}
                   </h3>
                 </div>
                 
@@ -768,9 +811,9 @@ const Theft = () => {
                   <div className="h-80 flex items-center justify-center">
                     <div className="text-center">
                       <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                      <h3 className="text-lg font-medium text-gray-900 mb-2">No Confirmed Thefts Yet</h3>
+                      <h3 className="text-lg font-medium text-gray-900 mb-2">{noDataTitle}</h3>
                       <p className="text-sm text-gray-500">
-                        Chart will appear here once you confirm theft alerts.
+                        {noDataMessage}
                       </p>
                     </div>
                   </div>
@@ -848,6 +891,26 @@ const Theft = () => {
           {activeTab === 'resolved' && (
             <ResolvedThefts
               resolvedData={resolvedData}
+              fuelCostPerLiter={fuelCostPerLiter}
+              onFuelGraphView={(incident) => {
+                setSelectedVehicleForGraph({
+                  vehicleNumber: incident.vehicleNumber,
+                  vehicleName: incident.vehicleNumber,
+                  vehicleCategory: incident.vehicleCategory,
+                  vehicleType: incident.vehicleType,
+                  theftDate: incident.theftDate,
+                  location: incident.location,
+                  fuelTheft: incident.fuelTheft,
+                  originalData: incident.originalBackendData || incident
+                });
+                setShowFuelGraph(true);
+              }}
+            />
+          )}
+
+          {activeTab === 'false_alerts' && (
+            <FalseAlerts
+              alertsData={falseAlertsData}
               fuelCostPerLiter={fuelCostPerLiter}
               onFuelGraphView={(incident) => {
                 setSelectedVehicleForGraph({

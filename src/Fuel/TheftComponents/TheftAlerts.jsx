@@ -1,4 +1,3 @@
-// src/components/TheftComponents/TheftAlerts.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { Shield, AlertTriangle, MapPin, Eye, Filter, ChevronDown, ChevronUp, Check, X, Search, ExternalLink, ArrowUpDown, ChevronLeft, ChevronRight, BarChart, Download } from 'lucide-react';
 
@@ -161,26 +160,82 @@ const TheftAlerts = ({
     setCommentTexts(prev => ({ ...prev, [alertId]: comment }));
   };
 
+  // ✅ UPDATED: Mark as Theft handler with isActualTheft: true
   const handleMarkAsTheftClick = async (alertId) => {
     const comment = commentTexts[alertId] || '';
     if (!comment.trim()) {
       window.alert('Please provide a comment before marking as theft.');
       return;
     }
-    await onMarkAsTheft(alertId, comment);
-    setCommentTexts(prev => ({ ...prev, [alertId]: '' }));
-    setExpandedIncident(null);
+    
+    // Find the alert data
+    const alert = pageAlerts.find(a => a.id === alertId);
+    if (!alert) {
+      console.error('Alert not found:', alertId);
+      return;
+    }
+    
+    // Prepare the payload with isActualTheft: true
+    const theftData = {
+      vehicleCategory: alert.vehicleCategory,
+      vehicleName: alert.vehicleNumber || alert.vehicleName, // Use appropriate field
+      vehicleType: alert.vehicleType,
+      fuelTheft: alert.fuelTheft,
+      fuelTheftDate: alert.theftDate,
+      fuelTheftLocation: alert.location,
+      fuelType: alert.fuelType || 'Diesel', // Default to Diesel if not specified
+      investigationComments: comment,
+      status: "Confirmed Theft",
+      isActualTheft: true // ✅ Set to true for confirmed theft
+    };
+    
+    try {
+      await onMarkAsTheft(alertId, comment, theftData);
+      setCommentTexts(prev => ({ ...prev, [alertId]: '' }));
+      setExpandedIncident(null);
+    } catch (error) {
+      console.error('Failed to mark as theft:', error);
+      window.alert('Failed to mark as theft: ' + error.message);
+    }
   };
 
+  // ✅ UPDATED: Mark as False Alert handler with isActualTheft: false
   const handleMarkAsFalseAlertClick = async (alertId) => {
     const comment = commentTexts[alertId] || '';
     if (!comment.trim()) {
       window.alert('Please provide a comment before marking as false alert.');
       return;
     }
-    await onMarkAsFalseAlert(alertId, comment);
-    setCommentTexts(prev => ({ ...prev, [alertId]: '' }));
-    setExpandedIncident(null);
+    
+    // Find the alert data
+    const alert = pageAlerts.find(a => a.id === alertId);
+    if (!alert) {
+      console.error('Alert not found:', alertId);
+      return;
+    }
+    
+    // Prepare the payload with isActualTheft: false
+    const falseAlertData = {
+      vehicleCategory: alert.vehicleCategory,
+      vehicleName: alert.vehicleNumber || alert.vehicleName, // Use appropriate field
+      vehicleType: alert.vehicleType,
+      fuelTheft: null, // ✅ Set to null for false alerts
+      fuelTheftDate: alert.theftDate,
+      fuelTheftLocation: alert.location,
+      fuelType: alert.fuelType || 'Diesel',
+      investigationComments: comment,
+      status: "False Alert",
+      isActualTheft: false // ✅ Set to false for false alerts
+    };
+    
+    try {
+      await onMarkAsFalseAlert(alertId, comment, falseAlertData);
+      setCommentTexts(prev => ({ ...prev, [alertId]: '' }));
+      setExpandedIncident(null);
+    } catch (error) {
+      console.error('Failed to mark as false alert:', error);
+      window.alert('Failed to mark as false alert: ' + error.message);
+    }
   };
 
   const toggleIncidentExpand = (id) => {
@@ -221,6 +276,106 @@ const TheftAlerts = ({
     downloadFile(blob, filename);
   };
 
+  const exportToHTML = (data, filename) => {
+    const tableRows = data.map(item => `
+      <tr>
+        <td>${item.serialNumber}</td>
+        <td>${item.vehicleNumber}</td>
+        <td>${item.vehicleCategory}</td>
+        <td>${item.vehicleType}</td>
+        <td>${item.fuelTheft}L</td>
+        <td>${item.fuelType}</td>
+        <td>${convertUTCToIST(item.theftDate)}</td>
+        <td>${item.location}</td>
+        <td>${item.status.replace('_', ' ')}</td>
+        <td>₹${item.estimatedValue?.toLocaleString?.() || item.estimatedValue}</td>
+        <td>${item.comments || 'N/A'}</td>
+        <td>${item.reviewedBy || 'N/A'}</td>
+        <td>${item.reviewDate ? new Date(item.reviewDate).toLocaleDateString() : 'N/A'}</td>
+      </tr>`).join('');
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Theft Alerts Report</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; }
+          h1 { color: #ef4444; text-align: center; }
+          .header-info { background: #f3f4f6; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #ef4444; color: white; }
+          tr:nth-child(even) { background-color: #f9f9f9; }
+          .summary { background: #fee2e2; padding: 15px; border-radius: 5px; margin-bottom: 20px; }
+        </style>
+      </head>
+      <body>
+        <h1>Theft Alerts Report</h1>
+        <div class="header-info">
+          <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Total Records:</strong> ${data.length}</p>
+        </div>
+        <div class="summary">
+          <h3>Summary Statistics:</h3>
+          <p><strong>Total Alerts:</strong> ${data.length}</p>
+          <p><strong>Total Estimated Value:</strong> ₹${data.reduce((sum, item) => sum + (item.estimatedValue || 0), 0).toLocaleString()}</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Serial No</th><th>Vehicle Name</th><th>Vehicle Category</th><th>Vehicle Type</th>
+              <th>Fuel Lost (L)</th><th>Fuel Type</th><th>Detection Date</th><th>Location</th>
+              <th>Status</th><th>Estimated Value (₹)</th><th>Comments</th><th>Reviewed By</th><th>Review Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tableRows}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+    downloadFile(blob, filename);
+  };
+
+  const exportToXLS = async (data, filename) => {
+    try {
+      const XLSX = await import('xlsx');
+      
+      const worksheet_data = [
+        ['Theft Alerts Report'],
+        [`Report Generated: ${new Date().toLocaleString()}`],
+        [`Total Records: ${data.length}`],
+        [],
+        ['Summary Statistics:'],
+        [`Total Alerts: ${data.length}`],
+        [`Total Estimated Value: ₹${data.reduce((sum, item) => sum + (item.estimatedValue || 0), 0).toLocaleString()}`],
+        [],
+        ['Serial No', 'Vehicle Name', 'Vehicle Category', 'Vehicle Type',
+         'Fuel Lost (L)', 'Fuel Type', 'Detection Date', 'Location', 'Status',
+         'Estimated Value (₹)', 'Comments', 'Reviewed By', 'Review Date'],
+        ...data.map(item => [
+          item.serialNumber, item.vehicleNumber, item.vehicleCategory, item.vehicleType,
+          item.fuelTheft, item.fuelType, item.theftDate, item.location,
+          item.status.replace('_', ' '), item.estimatedValue, item.comments || 'N/A',
+          item.reviewedBy || 'N/A', item.reviewDate ? new Date(item.reviewDate).toLocaleDateString() : 'N/A'
+        ])
+      ];
+
+      const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Theft Alerts');
+      XLSX.writeFile(workbook, filename);
+      
+    } catch (error) {
+      console.error('XLS export error:', error);
+      window.alert('XLS export failed. Please ensure xlsx library is installed.');
+    }
+  };
+
   const handleExport = async () => {
     if (allFilteredAlerts.length === 0) {
       window.alert('No data available to export.');
@@ -228,12 +383,31 @@ const TheftAlerts = ({
     }
 
     setIsExporting(true);
+    
     try {
       const timestamp = new Date().toISOString().split('T')[0];
-      const filename = `theft-alerts-${timestamp}.csv`;
-      exportToCSV(allFilteredAlerts, filename);
+      let filename;
+      
+      switch (selectedExportFormat) {
+        case 'csv':
+          filename = `theft-alerts-${timestamp}.csv`;
+          exportToCSV(allFilteredAlerts, filename);
+          break;
+        case 'html':
+          filename = `theft-alerts-${timestamp}.html`;
+          exportToHTML(allFilteredAlerts, filename);
+          break;
+        case 'xls':
+          filename = `theft-alerts-${timestamp}.xlsx`;
+          await exportToXLS(allFilteredAlerts, filename);
+          break;
+        default:
+          throw new Error('Invalid export format selected');
+      }
+      
       window.alert(`Export completed successfully! File: ${filename}`);
       setShowExportModal(false);
+      
     } catch (error) {
       console.error('Export error:', error);
       window.alert('Export failed: ' + error.message);
@@ -642,13 +816,39 @@ const TheftAlerts = ({
           <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Theft Alerts</h3>
             
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4">
-              <p className="text-sm text-blue-700">
-                <strong>Records to export:</strong> {allFilteredAlerts.length} theft alerts
-              </p>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Export Format:
+                </label>
+                <div className="space-y-2">
+                  {[
+                    { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                    { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                    { value: 'html', label: 'HTML Report', icon: '🌐' }
+                  ].map(format => (
+                    <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                      <input
+                        type="radio"
+                        value={format.value}
+                        checked={selectedExportFormat === format.value}
+                        onChange={(e) => setSelectedExportFormat(e.target.value)}
+                        className="text-blue-600 focus:ring-blue-500"
+                      />
+                      <span className="text-sm">{format.icon} {format.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <p className="text-sm text-blue-700">
+                  <strong>Records to export:</strong> {allFilteredAlerts.length} theft alerts
+                </p>
+              </div>
             </div>
             
-            <div className="flex space-x-3">
+            <div className="flex space-x-3 mt-6">
               <button
                 onClick={handleExport}
                 disabled={isExporting}
@@ -662,7 +862,7 @@ const TheftAlerts = ({
                 ) : (
                   <>
                     <Download className="w-4 h-4" />
-                    <span>Export CSV</span>
+                    <span>Export</span>
                   </>
                 )}
               </button>

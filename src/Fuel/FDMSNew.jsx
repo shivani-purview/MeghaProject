@@ -33,15 +33,49 @@ const FDMSNew = () => {
   // ---- Navigation ----
   const [selectedView, setSelectedView] = useState('dashboard'); // 'dashboard' | 'pumps'
 
+  // inside TransactionsTable component state
+  const [searchTerm, setSearchTerm] = useState('');
+
+
+  // IST formatter (UTC -> IST)
+  const toIst = (iso) => {
+    if (!iso) return 'N/A';
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+    } catch {
+      return 'N/A';
+    }
+  };
+
   // ---- Date range helpers ----
   const iso = (d) => d.toISOString().split('T')[0];
+
+  const getYesterdayIso = () => {
+    const now = new Date();
+    const end = new Date(now);
+    end.setDate(end.getDate() - 1);
+    return iso(end);
+  };
+  const yesterdayIso = getYesterdayIso();
+
   const pickPresetRange = (preset) => {
-    const today = new Date();
-    const start = new Date(today);
-    if (preset === 'past7days') start.setDate(start.getDate() - 7);
-    else if (preset === 'past30days') start.setDate(start.getDate() - 30);
-    else if (preset === 'past90days') start.setDate(start.getDate() - 90);
-    return { from: iso(start), to: iso(today) };
+    const end = new Date();        // now
+    end.setDate(end.getDate() - 1); // move to yesterday
+    const start = new Date(end);   // start from end for inclusive window
+    if (preset === 'past7days') start.setDate(end.getDate() - 6);   // 7 days inclusive
+    else if (preset === 'past30days') start.setDate(end.getDate() - 29);
+    else if (preset === 'past90days') start.setDate(end.getDate() - 89);
+    return { from: iso(start), to: iso(end) };
   };
   const getEffectiveRange = () => {
     if (dateRange === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
@@ -149,6 +183,10 @@ const FDMSNew = () => {
         const mapped = rows.map((r) => {
           const { pumpId, pumpName } = parseTerminalForCard(r.terminalDescription || '');
           const tx = Number(r.numberOfTransactions || 0);
+          const mcQty = Number(r.masterCardQuantity || 0);
+          const mcTx  = Number(r.masterCardTransactions || 0);
+          const rfQty = Number(r.rfidQuantity || 0);
+          const rfTx  = Number(r.rfidTransactions || 0);
           return {
             pumpId,
             pumpName,
@@ -157,6 +195,10 @@ const FDMSNew = () => {
             totalTransactions: tx,
             operator: r.operator || 'N/A',
             operatorContact: r.contact || 'N/A',
+            masterCardQuantity: mcQty,
+            masterCardTransactions: mcTx,
+            rfidQuantity: rfQty,
+            rfidTransactions: rfTx,
             status: tx > 0 ? 'Active' : 'Idle',
           };
         });
@@ -187,15 +229,22 @@ const FDMSNew = () => {
       const isMaster = String(r?.vehicleLicensePlate || '').toUpperCase() === 'MASTER CARD';
       const vehicleNo = isMaster ? String(r?.additionalEntry ?? 'N/A') : (r?.vehicleLicensePlate || 'N/A');
       const { pumpId } = parseTerminalForCard(r?.terminalDescription || '');
+      const utcIso = r?.transDateTime || null;
+
       return {
         _idx: idx,
         vehicleNumber: vehicleNo,
-        pump: pumpId,
+        pump: pumpId, // keep for pills (DT01/DT02/DT03…)
+        pumpFull: r?.terminalDescription || 'N/A', // show this in the table
         card: isMaster ? 'Master' : 'RFID',
         fuel: Number(r?.totalTransQuantity || 0),
+        txTimeUtc: utcIso,
+        txTimeIst: toIst(utcIso), // from the earlier IST helper
       };
     });
   }, [vehicleWiseRows]);
+
+
 
   // Apply global tag filter (affects KPIs & table)
   const globallyTagFilteredTx = useMemo(() => {
@@ -332,6 +381,7 @@ const FDMSNew = () => {
                   type="date"
                   value={customFromDate}
                   onChange={(e) => handleDateRangeChange('from', e.target.value)}
+                  max={yesterdayIso}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
               </div>
@@ -341,6 +391,7 @@ const FDMSNew = () => {
                   type="date"
                   value={customToDate}
                   onChange={(e) => handleDateRangeChange('to', e.target.value)}
+                  max={yesterdayIso}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
               </div>
@@ -349,7 +400,12 @@ const FDMSNew = () => {
               <div className="flex space-x-3">
                 <button
                   onClick={applyDateFilter}
-                  disabled={!customFromDate || !customToDate || new Date(customFromDate) > new Date(customToDate)}
+                  disabled={
+                    !customFromDate ||
+                    !customToDate ||
+                    new Date(customFromDate) > new Date(customToDate) ||
+                    new Date(customToDate) > new Date(yesterdayIso)
+                  }
                   className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
                 >
                   Apply Filter
@@ -456,10 +512,17 @@ const FDMSNew = () => {
 
     const tableFiltered = useMemo(() => {
       let rows = globallyTagFilteredTx;
-      if (pumpFilter !== 'all') rows = rows.filter((r) => (r.pump || '').toUpperCase() === pumpFilter.toUpperCase());
+      if (pumpFilter !== 'all') {
+        rows = rows.filter((r) => (r.pump || '').toUpperCase() === pumpFilter.toUpperCase());
+      }
+      if (searchTerm.trim()) {
+        const q = searchTerm.trim().toLowerCase();
+        rows = rows.filter((r) => String(r.vehicleNumber || '').toLowerCase().includes(q));
+      }
       rows = [...rows].sort((a, b) => (sortOrder === 'asc' ? (a.fuel||0)-(b.fuel||0) : (b.fuel||0)-(a.fuel||0)));
       return rows;
-    }, [globallyTagFilteredTx, pumpFilter, sortOrder]);
+    }, [globallyTagFilteredTx, pumpFilter, sortOrder, searchTerm]);
+
 
     const totalRows = tableFiltered.length;
     const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
@@ -482,13 +545,14 @@ const FDMSNew = () => {
     };
 
     const exportToCSV = (data, filename) => {
-      const headers = ['S.No', 'Vehicle Number', 'Pump', 'Card Used', 'Fuel Filled (L)'];
+      const headers = ['S.No', 'Vehicle Number', 'Date & Time (IST)', 'Pump', 'Card Used', 'Fuel Filled (L)'];
       const csvRows = [headers.join(',')];
       data.forEach((item, i) => {
         const row = [
           i + 1,
           `"${String(item.vehicleNumber || 'N/A').replace(/"/g, '""')}"`,
-          `"${String(item.pump || 'N/A').replace(/"/g, '""')}"`,
+          `"${String(item.txTimeIst || 'N/A').replace(/"/g, '""')}"`,
+          `"${String(item.pumpFull || 'N/A').replace(/"/g, '""')}"`,
           item.card || 'N/A',
           Number(item.fuel || 0),
         ];
@@ -505,12 +569,11 @@ const FDMSNew = () => {
           <tr>
             <td>${i + 1}</td>
             <td>${d.vehicleNumber || 'N/A'}</td>
-            <td>${d.pump || 'N/A'}</td>
+            <td>${d.txTimeIst || 'N/A'}</td>
+            <td>${d.pumpFull || 'N/A'}</td>
             <td>${d.card || 'N/A'}</td>
             <td>${Number(d.fuel || 0).toLocaleString()}</td>
-          </tr>`
-        )
-        .join('');
+          </tr>`).join('');
 
       const html = `<!DOCTYPE html>
 <html>
@@ -560,8 +623,15 @@ const FDMSNew = () => {
           [`Date Range: ${effectiveFrom} to ${effectiveTo}`],
           [`Total Records: ${data.length}`],
           [],
-          ['S.No', 'Vehicle Number', 'Pump', 'Card Used', 'Fuel Filled (L)'],
-          ...data.map((d, i) => [i + 1, d.vehicleNumber || 'N/A', d.pump || 'N/A', d.card || 'N/A', Number(d.fuel || 0)]),
+          ['S.No', 'Vehicle Number', 'Date & Time (IST)', 'Pump', 'Card Used', 'Fuel Filled (L)'],
+          ...data.map((d, i) => [
+            i + 1,
+            d.vehicleNumber || 'N/A',
+            d.txTimeIst || 'N/A',
+            d.pumpFull || 'N/A',
+            d.card || 'N/A',
+            Number(d.fuel || 0),
+          ]),
         ];
         const ws = XLSX.utils.aoa_to_sheet(sheet);
         const wb = XLSX.utils.book_new();
@@ -673,16 +743,34 @@ const FDMSNew = () => {
       <>
         {/* Toolbar OUTSIDE the table card */}
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1 overflow-x-auto">
-            {pumpOptions.map((opt) => (
-              <button
-                key={opt}
-                onClick={() => { setPumpFilter(opt); setPage(1); }}
-                className={`px-3 py-2 rounded-md text-sm font-medium flex-shrink-0 transition-colors ${pumpFilter === opt ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-              >
-                {opt === 'all' ? 'All' : opt}
-              </button>
-            ))}
+          <div className="flex items-center gap-3 flex-wrap">
+            <h3 className="text-base font-semibold text-gray-900">Live Transaction Feed</h3>
+
+            {/* Pump filter pills remain unchanged */}
+            <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1 overflow-x-auto">
+              {pumpOptions.map((opt) => (
+                <button
+                  key={opt}
+                  onClick={() => { setPumpFilter(opt); setPage(1); }}
+                  className={`px-3 py-2 rounded-md text-sm font-medium flex-shrink-0 transition-colors ${
+                    pumpFilter === opt ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  {opt === 'all' ? 'All' : opt}
+                </button>
+              ))}
+            </div>
+
+            {/* New vehicle-number search */}
+            <div className="flex items-center">
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
+                placeholder="Search vehicle number…"
+                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+              />
+            </div>
           </div>
 
           <button
@@ -694,6 +782,7 @@ const FDMSNew = () => {
             <span>Export ({Math.min(tableFiltered.length, 1000)})</span>
           </button>
         </div>
+
 
         {/* Table card (no toolbar in header) */}
         <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
@@ -712,7 +801,8 @@ const FDMSNew = () => {
                 <tr className="bg-gray-50 border-b border-gray-200">
                   <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">S.No</th>
                   <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Vehicle Number</th>
-                  <th className="px-3 sm:px-6 py-4 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Pump</th>
+                  <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Date &amp; Time (IST)</th>
+                  <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Pump</th>
                   <th className="px-3 sm:px-6 py-4 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Card</th>
                   <th
                     className="px-3 sm:px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
@@ -731,8 +821,9 @@ const FDMSNew = () => {
                   <tr key={`${r._idx}-${i}`} className="hover:bg-gray-50 transition-colors duration-150">
                     <td className="px-3 sm:px-6 py-4">{startIdx + i + 1}</td>
                     <td className="px-3 sm:px-6 py-4 text-gray-900 font-medium">{r.vehicleNumber || 'N/A'}</td>
-                    <td className="px-3 sm:px-6 py-4 text-center">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">{r.pump || 'N/A'}</span>
+                    <td className="px-3 sm:px-6 py-4 text-gray-700">{r.txTimeIst || 'N/A'}</td>
+                    <td className="px-3 sm:px-6 py-4 text-left">
+                      <span className="text-sm text-gray-900">{r.pumpFull || 'N/A'}</span>
                     </td>
                     <td className="px-3 sm:px-6 py-4 text-center">
                       <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${r.card === 'RFID' ? 'bg-indigo-100 text-indigo-800' : 'bg-purple-100 text-purple-800'}`}>{r.card || 'N/A'}</span>
@@ -742,7 +833,7 @@ const FDMSNew = () => {
                 ))}
                 {!txLoading && !txError && pagedRows.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-6 py-10 text-center text-sm text-gray-500">No transactions for current filters.</td>
+                    <td colSpan={6} className="px-6 py-10 text-center text-sm text-gray-500">No transactions for current filters.</td>
                   </tr>
                 )}
               </tbody>
@@ -763,54 +854,200 @@ const FDMSNew = () => {
     );
   };
 
-  // ---- Pump Status (cards; removed explicit "Active" chip) ----
-  const PumpStatus = () => (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        {pumpLoading ? (
-          <div className="col-span-full"><LoadingSpinner label="Loading pump status..." /></div>
-        ) : pumpError ? (
-          <div className="col-span-full p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">{pumpError}</div>
-        ) : pumpList.length === 0 ? (
-          <div className="col-span-full p-8 text-center bg-white rounded-xl border border-gray-100"><p className="text-gray-600">No data for the selected date range.</p></div>
-        ) : (
-          pumpList.map((pump) => (
-            <div key={`${pump.pumpId}-${pump.pumpName}`} className="rounded-2xl overflow-hidden border border-gray-200 bg-white shadow-sm hover:shadow-xl transition-shadow">
-              <div className="px-5 py-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-sm opacity-90">Pump</div>
-                    <div className="text-xl font-bold tracking-wide">{pump.pumpId}</div>
-                    <div className="text-xs opacity-90 mt-1">{pump.pumpName}</div>
-                  </div>
-                  {/* Status badge removed intentionally per request */}
+  // PumpStatus — updated with RFID/Master breakdowns + HTML export
+  const PumpStatus = () => {
+    // Small download helper using Blob + object URL + <a download>
+    const downloadFile = (blob, filename) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    };
+
+    const exportPumpsToHTML = () => {
+      if (!pumpList || pumpList.length === 0) {
+        alert('No pump data to export.');
+        return;
+      }
+
+      // Build each card in HTML, mirroring the on-screen card layout
+      const cardHtml = pumpList.map((pump) => `
+        <div style="border:1px solid #e5e7eb;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+          <div style="padding:16px 20px;background:linear-gradient(90deg,#6366f1,#8b5cf6);color:white;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:12px;opacity:.9;">Pump</div>
+                <div style="font-size:20px;font-weight:800;letter-spacing:.02em;">${pump.pumpId ?? ''}</div>
+                <div style="font-size:11px;opacity:.9;margin-top:4px;">${pump.pumpName ?? ''}</div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:20px;">
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;">
+              <div style="background:#eef2ff;border:1px solid #e0e7ff;border-radius:12px;padding:12px;">
+                <div style="font-size:12px;color:#3730a3;">Dispensed (range)</div>
+                <div style="font-size:18px;font-weight:800;color:#111827;margin-top:4px;">${Number(pump.todayDispensed||0).toLocaleString()} L</div>
+                <div style="margin-top:8px;font-size:12px;color:#1f2937;">
+                  <div style="display:flex;justify-content:space-between;"><span>RFID</span><span style="font-weight:600;">${Number(pump.rfidQuantity||0).toLocaleString()} L</span></div>
+                  <div style="display:flex;justify-content:space-between;"><span>Master</span><span style="font-weight:600;">${Number(pump.masterCardQuantity||0).toLocaleString()} L</span></div>
                 </div>
               </div>
-
-              <div className="p-5">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3">
-                    <div className="text-xs text-indigo-700">Dispensed (range)</div>
-                    <div className="text-lg font-bold text-indigo-900 mt-1">{(pump.todayDispensed || 0).toLocaleString()} L</div>
-                  </div>
-                  <div className="bg-purple-50 border border-purple-100 rounded-xl p-3">
-                    <div className="text-xs text-purple-700">Transactions</div>
-                    <div className="text-lg font-bold text-purple-900 mt-1">{pump.totalTransactions}</div>
-                  </div>
-                </div>
-
-                <div className="mt-4 grid grid-cols-1 gap-2 text-sm">
-                  <div className="flex justify-between"><span className="text-gray-600">Project</span><span className="font-medium text-gray-900">{pump.project}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-600">Operator</span><span className="font-medium text-gray-900">{pump.operator}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-600">Contact</span><span className="font-medium text-blue-600">{pump.operatorContact}</span></div>
+              <div style="background:#f3e8ff;border:1px solid #e9d5ff;border-radius:12px;padding:12px;">
+                <div style="font-size:12px;color:#6b21a8;">Transactions</div>
+                <div style="font-size:18px;font-weight:800;color:#111827;margin-top:4px;">${Number(pump.totalTransactions||0)}</div>
+                <div style="margin-top:8px;font-size:12px;color:#1f2937;">
+                  <div style="display:flex;justify-content:space-between;"><span>RFID</span><span style="font-weight:600;">${Number(pump.rfidTransactions||0)}</span></div>
+                  <div style="display:flex;justify-content:space-between;"><span>Master</span><span style="font-weight:600;">${Number(pump.masterCardTransactions||0)}</span></div>
                 </div>
               </div>
             </div>
-          ))
-        )}
-      </div>
+
+            <div style="margin-top:12px;font-size:13px;color:#374151;">
+              <div style="display:flex;justify-content:space-between;"><span>Project</span><span style="font-weight:600;color:#111827;">${pump.project ?? 'N/A'}</span></div>
+              <div style="display:flex;justify-content:space-between;"><span>Operator</span><span style="font-weight:600;color:#111827;">${pump.operator ?? 'N/A'}</span></div>
+              <div style="display:flex;justify-content:space-between;"><span>Contact</span><span style="font-weight:600;color:#1d4ed8;">${pump.operatorContact ?? 'N/A'}</span></div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      const html = `<!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8" />
+    <title>FDMS Pump Status</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body { font-family: Arial, sans-serif; margin: 20px; background:#f8fafc; }
+      h1 { color:#111827; font-size:22px; margin:0 0 8px 0; }
+      .sub { color:#4b5563; font-size:13px; }
+      .grid { display:grid; grid-template-columns:repeat(1,minmax(0,1fr)); gap:20px; margin-top:16px; }
+      @media(min-width:768px){ .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+      @media(min-width:1024px){ .grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+      @media(min-width:1280px){ .grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+      .header-info { background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; padding:10px 14px; display:flex; flex-wrap:wrap; gap:10px; }
+      .header-info span { margin-right:16px; color:#3730a3; font-size:12px; }
+    </style>
+  </head>
+  <body>
+    <h1>FDMS Pump Status</h1>
+    <div class="header-info">
+      <span><strong>Report Generated:</strong> ${new Date().toLocaleString()}</span>
+      <span><strong>Date Range:</strong> ${effectiveFrom} to ${effectiveTo}</span>
+      <span><strong>Total Pumps:</strong> ${pumpList.length}</span>
     </div>
-  );
+    <div class="grid">
+      ${cardHtml}
+    </div>
+  </body>
+  </html>`;
+
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
+      const ts = new Date().toISOString().split('T');
+      const filename = `fdms-pumps_${effectiveFrom}_${effectiveTo}_${ts}.html`;
+      downloadFile(blob, filename);
+    };
+
+    return (
+      <div className="space-y-6">
+        {/* Export button above grid */}
+        <div className="flex items-center justify-end">
+          <button
+            onClick={exportPumpsToHTML}
+            disabled={pumpLoading || (pumpList?.length ?? 0) === 0}
+            className="px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center"
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Export Pumps (HTML)
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          {pumpLoading ? (
+            <div className="col-span-full"><LoadingSpinner label="Loading pump status..." /></div>
+          ) : pumpError ? (
+            <div className="col-span-full p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">{pumpError}</div>
+          ) : (pumpList?.length ?? 0) === 0 ? (
+            <div className="col-span-full p-8 text-center bg-white rounded-xl border border-gray-100">
+              <p className="text-gray-600">No data for the selected date range.</p>
+            </div>
+          ) : (
+            pumpList.map((pump) => (
+              <div key={`${pump.pumpId}-${pump.pumpName}`} className="rounded-2xl overflow-hidden border border-gray-200 bg-white shadow-sm hover:shadow-xl transition-shadow">
+                <div className="px-5 py-4 bg-gradient-to-r from-indigo-500 to-purple-600 text-white">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm opacity-90">Pump</div>
+                      <div className="text-xl font-bold tracking-wide">{pump.pumpId}</div>
+                      <div className="text-xs opacity-90 mt-1">{pump.pumpName}</div>
+                    </div>
+                    {/* Status badge intentionally omitted */}
+                  </div>
+                </div>
+
+                <div className="p-5">
+                  <div className="grid grid-cols-2 gap-4">
+                    {/* Dispensed with RFID/Master breakdown */}
+                    <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3">
+                      <div className="text-xs text-indigo-700">Dispensed (range)</div>
+                      <div className="text-lg font-bold text-indigo-900 mt-1">{Number(pump.todayDispensed || 0).toLocaleString()} L</div>
+                      <div className="mt-2 text-xs text-indigo-800 space-y-1">
+                        <div className="flex justify-between">
+                          <span>RFID</span>
+                          <span className="font-medium">{Number(pump.rfidQuantity || 0).toLocaleString()} L</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Master</span>
+                          <span className="font-medium">{Number(pump.masterCardQuantity || 0).toLocaleString()} L</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Transactions with RFID/Master breakdown */}
+                    <div className="bg-purple-50 border border-purple-100 rounded-xl p-3">
+                      <div className="text-xs text-purple-700">Transactions</div>
+                      <div className="text-lg font-bold text-purple-900 mt-1">{Number(pump.totalTransactions || 0)}</div>
+                      <div className="mt-2 text-xs text-purple-800 space-y-1">
+                        <div className="flex justify-between">
+                          <span>RFID</span>
+                          <span className="font-medium">{Number(pump.rfidTransactions || 0)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Master</span>
+                          <span className="font-medium">{Number(pump.masterCardTransactions || 0)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Meta */}
+                  <div className="mt-4 grid grid-cols-1 gap-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Project</span>
+                      <span className="font-medium text-gray-900">{pump.project}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Operator</span>
+                      <span className="font-medium text-gray-900">{pump.operator}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Contact</span>
+                      <span className="font-medium text-blue-600">{pump.operatorContact}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  };
+
 
   return (
     <div className="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">

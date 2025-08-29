@@ -82,6 +82,38 @@ class ApiService {
     }
   }
 
+  async getIdleReasonsSummary(date) {
+    try {
+      const response = await this.request('/v1/util-log/idle-reasons/summary', {
+        method: 'POST',
+        body: JSON.stringify({
+          fromDate: formatDateForAPI(fromDate),
+          toDate: formatDateForAPI(toDate),
+          ownedOrHired
+        }),
+      });
+
+      console.log('Idle reasons summary retrieved:', response);
+      return response;
+    } catch (error) {
+      console.error('Failed to get idle reasons summary:', error);
+      throw error;
+    }
+  }
+
+  async updateIdleReason(vehicleData) {
+    try {
+      const response = await this.request('/v1/util-log', {
+        method: 'POST',
+        body: JSON.stringify(vehicleData),
+      });
+      return response;
+    } catch (error) {
+      console.error('Failed to update idle reason:', error);
+      throw error;
+    }
+  }
+
   async request(endpoint, options = {}) {
     const url = `${API_BASE_URL}${endpoint}`;
     const token = this.getToken();

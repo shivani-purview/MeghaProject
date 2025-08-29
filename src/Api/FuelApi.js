@@ -232,3 +232,17 @@ export async function exportFuelTheftData(fromDate, toDate, vehicleCategory = 'B
   });
   return blob; // Blob for download
 }
+
+export async function getNormsConsumption(fromDate, toDate, ownedOrHired = "Both") {
+  try {
+    const response = await apiService.post('/v1/norms-consumption', {
+      fromDate: toDDMMYYYY(fromDate),
+      toDate: toDDMMYYYY(toDate),
+      ownedOrHired: ownedOrHired
+    });
+    return response;
+  } catch (error) {
+    console.error('Error fetching norms consumption:', error);
+    throw error;
+  }
+}

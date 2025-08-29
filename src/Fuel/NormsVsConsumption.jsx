@@ -38,7 +38,7 @@ import {
   ThumbsDown,
   Minus
 } from 'lucide-react';
-import { getVarianceForVehicle } from '../Api/FuelApi';
+import { getNormsConsumption, getVarianceForVehicle } from '../Api/FuelApi';
 
 // Register Chart.js components
 ChartJS.register(
@@ -88,29 +88,58 @@ const NormsVsConsumption = () => {
   const [isExporting, setIsExporting] = useState(false);
 
   // Utility function to calculate date ranges
-  const getDateRange = (period) => {
-    const today = new Date();
-    const fromDate = new Date();
+  // const getDateRange = (period) => {
+  //   const today = new Date();
+  //   const fromDate = new Date();
     
-    switch(period) {
-      case 'past7days':
-        fromDate.setDate(today.getDate() - 7);
-        break;
-      case 'past30days':
-        fromDate.setDate(today.getDate() - 30);
-        break;
-      case 'past90days':
-        fromDate.setDate(today.getDate() - 90);
-        break;
-      default:
-        fromDate.setDate(today.getDate() - 7);
-    }
+  //   switch(period) {
+  //     case 'past7days':
+  //       fromDate.setDate(today.getDate() - 6);
+  //       break;
+  //     case 'past30days':
+  //       fromDate.setDate(today.getDate() - 30);
+  //       break;
+  //     case 'past90days':
+  //       fromDate.setDate(today.getDate() - 90);
+  //       break;
+  //     default:
+  //       fromDate.setDate(today.getDate() - 7);
+  //   }
     
-    return {
-      fromDate: formatDateForDisplay(fromDate),
-      toDate: formatDateForDisplay(today)
-    };
+  //   return {
+  //     fromDate: formatDateForDisplay(fromDate),
+  //     toDate: formatDateForDisplay(today)
+  //   };
+  // };
+
+const getDateRange = (period) => {
+  const today = new Date();
+  // Set toDate as yesterday
+  const toDate = new Date(today);
+  toDate.setDate(today.getDate() - 1);
+
+  const fromDate = new Date(toDate);
+  switch(period) {
+    case 'past7days':
+      fromDate.setDate(toDate.getDate() - 7);
+      break;
+    case 'past30days':
+      fromDate.setDate(toDate.getDate() - 30);
+      break;
+    case 'past90days':
+      fromDate.setDate(toDate.getDate() - 90);
+      break;
+    default:
+      fromDate.setDate(toDate.getDate() - 7);
+  }
+
+  return {
+    fromDate: formatDateForDisplay(fromDate),
+    toDate: formatDateForDisplay(toDate)
   };
+};
+
+
 
   const formatDateForDisplay = (date) => {
     return date.toISOString().split('T')[0];
@@ -319,138 +348,105 @@ const NormsVsConsumption = () => {
     }
   };
 
-  // Enhanced chart data processing
-  const processKMPLData = () => {
-    if (!varianceData.kmpl || varianceData.kmpl.length === 0) return null;
+const processKMPLData = () => {
+  const data = varianceData.chartKmpl || [];
+  if (!data.length) return null;
 
-    const categoryTotals = {};
-    
-    varianceData.kmpl.forEach(item => {
-      const category = item.vehicleCategory;
-      if (!categoryTotals[category]) {
-        categoryTotals[category] = {
-          norms: 0,
-          consumed: 0,
-          count: 0,
-          vehicles: []
-        };
+  const categories = data.map(item => item.name);
+  const normsData = data.map(item => parseFloat(item.norms) || 0);
+  const consumedData = data.map(item => parseFloat(item.consumption) || 0);
+
+  if (normsData.every(val => !val) && consumedData.every(val => !val)) return null;
+
+  return {
+    labels: categories,
+    datasets: [
+      {
+        label: 'Norms Value',
+        data: normsData,
+        backgroundColor: 'rgba(34, 197, 94, 0.8)',
+        borderColor: 'rgba(34, 197, 94, 1)',
+        borderWidth: 1,
+      },
+      {
+        label: 'Consumed Value',
+        data: consumedData,
+        backgroundColor: 'rgba(239, 68, 68, 0.8)',
+        borderColor: 'rgba(239, 68, 68, 1)',
+        borderWidth: 1,
       }
-      
-      categoryTotals[category].norms += parseFloat(item.normsValue || 0);
-      categoryTotals[category].consumed += parseFloat(item.consumedValue || 0);
-      categoryTotals[category].count += 1;
-      categoryTotals[category].vehicles.push(item);
-    });
-
-    const categories = Object.keys(categoryTotals);
-    const normsData = categories.map(cat => categoryTotals[cat].norms);
-    const consumedData = categories.map(cat => categoryTotals[cat].consumed);
-
-    return {
-      labels: categories,
-      datasets: [
-        {
-          label: 'Norms Value',
-          data: normsData,
-          backgroundColor: 'rgba(34, 197, 94, 0.8)',
-          borderColor: 'rgba(34, 197, 94, 1)',
-          borderWidth: 1,
-        },
-        {
-          label: 'Consumed Value',
-          data: consumedData,
-          backgroundColor: 'rgba(239, 68, 68, 0.8)',
-          borderColor: 'rgba(239, 68, 68, 1)',
-          borderWidth: 1,
-        }
-      ],
-      categoryTotals
-    };
+    ]
   };
+};
 
-  const processLPHData = () => {
-    if (!varianceData.lph || varianceData.lph.length === 0) return null;
+const processLPHData = () => {
+  const data = varianceData.chartLph || [];
+  if (!data.length) return null;
 
-    const categoryTotals = {};
-    
-    varianceData.lph.forEach(item => {
-      const category = item.vehicleCategory;
-      if (!categoryTotals[category]) {
-        categoryTotals[category] = {
-          norms: 0,
-          consumed: 0,
-          vehicles: []
-        };
+  const categories = data.map(item => item.name);
+  const normsData = data.map(item => parseFloat(item.norms) || 0);
+  const consumedData = data.map(item => parseFloat(item.consumption) || 0);
+
+  if (normsData.every(val => !val) && consumedData.every(val => !val)) return null;
+
+  return {
+    labels: categories,
+    datasets: [
+      {
+        label: 'Norms Value (LPH)',
+        data: normsData,
+        backgroundColor: 'rgba(34, 197, 94, 0.8)',
+        borderColor: 'rgba(34, 197, 94, 1)',
+        borderWidth: 1,
+      },
+      {
+        label: 'Consumed Value (LPH)',
+        data: consumedData,
+        backgroundColor: 'rgba(239, 68, 68, 0.8)',
+        borderColor: 'rgba(239, 68, 68, 1)',
+        borderWidth: 1,
       }
-      
-      categoryTotals[category].norms += parseFloat(item.normsValue || 0);
-      categoryTotals[category].consumed += parseFloat(item.consumedValue || 0);
-      categoryTotals[category].vehicles.push(item);
-    });
-
-    const categories = Object.keys(categoryTotals);
-    const normsData = categories.map(cat => categoryTotals[cat].norms);
-    const consumedData = categories.map(cat => categoryTotals[cat].consumed);
-
-    return {
-      labels: categories,
-      datasets: [
-        {
-          label: 'Norms Value (LPH)',
-          data: normsData,
-          backgroundColor: 'rgba(59, 130, 246, 0.8)',
-          borderColor: 'rgba(59, 130, 246, 1)',
-          borderWidth: 1,
-        },
-        {
-          label: 'Consumed Value (LPH)',
-          data: consumedData,
-          backgroundColor: 'rgba(245, 158, 11, 0.8)',
-          borderColor: 'rgba(245, 158, 11, 1)',
-          borderWidth: 1,
-        }
-      ],
-      categoryTotals
-    };
+    ]
   };
+};
 
-  // Enhanced drill-down data processing
   const getDrillDownData = (category, type) => {
     const dataSource = type === 'kmpl' ? varianceData.kmpl : varianceData.lph;
     const categoryData = dataSource?.filter(item => item.vehicleCategory === category) || [];
     
     // Sort by variance
     const sortedData = [...categoryData].sort((a, b) => {
-      return parseFloat(a.varianceValue) - parseFloat(b.varianceValue);
+        return parseFloat(a.varianceValue) - parseFloat(b.varianceValue);
     });
     
-    const underPerforming = sortedData.slice(0, 5);
-    const overPerforming = sortedData.slice(-5).reverse();
+    // Filter for underperforming (variance > 0) and overperforming (variance < 0)
+    const underPerforming = sortedData.filter(item => parseFloat(item.varianceValue) > 0).slice(0, 5);
+    const overPerforming = sortedData.filter(item => parseFloat(item.varianceValue) < 0).slice(-5).reverse();
     
     const createChartData = (vehicles, label) => ({
-      labels: vehicles.map(v => v.vehicleName),
-      datasets: [{
-        label: `${label} - Variance`,
-        data: vehicles.map(v => parseFloat(v.varianceValue)),
-        backgroundColor: vehicles.map(v => 
-          parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(34, 197, 94, 0.8)'
-        ),
-        borderColor: vehicles.map(v => 
-          parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 1)' : 'rgba(34, 197, 94, 1)'
-        ),
-        borderWidth: 1,
-      }]
+        labels: vehicles.map(v => v.vehicleName),
+        datasets: [{
+            label: `${label} - Variance`,
+            data: vehicles.map(v => parseFloat(v.varianceValue)),
+            backgroundColor: vehicles.map(v => 
+                parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(34, 197, 94, 0.8)'
+            ),
+            borderColor: vehicles.map(v => 
+                parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 1)' : 'rgba(34, 197, 94, 1)'
+            ),
+            borderWidth: 1,
+        }]
     });
 
     return {
-      underPerforming: createChartData(underPerforming, 'Under Performing'),
-      overPerforming: createChartData(overPerforming, 'Over Performing'),
-      underPerformingData: underPerforming,
-      overPerformingData: overPerforming,
-      allCategoryData: categoryData
+        underPerforming: createChartData(underPerforming, 'Under Performing'),
+        overPerforming: createChartData(overPerforming, 'Over Performing'),
+        underPerformingData: underPerforming,
+        overPerformingData: overPerforming,
+        allCategoryData: categoryData
     };
-  };
-
+};
+  
   // Calculate performance metrics for dynamic cards
   const getPerformanceMetrics = () => {
     let dataToAnalyze = [];
@@ -484,46 +480,46 @@ const NormsVsConsumption = () => {
     };
   };
 
-  const fetchVarianceData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const { fromDate, toDate } = getEffectiveDateRange();
-      
-      // Update current date range for display
-      setCurrentDateRange({ from: fromDate, to: toDate });
-      
-      if (!fromDate || !toDate) {
-        setError('Please select valid from and to dates');
-        return;
-      }
+const fetchVarianceData = async () => {
+  try {
+    setLoading(true);
+    setError(null);
 
-      console.log('📅 Fetching variance data for:', { fromDate, toDate, dateRange });
-      
-      const data = await getVarianceForVehicle(fromDate, toDate);
-      
-      console.log('📊 API Response:', data);
-      
-      // Only keep KMPL and LPH data, remove other
-      setVarianceData({
-        kmpl: data.kmpl || [],
-        lph: data.lph || []
-      });
-    } catch (err) {
-      console.error('❌ Error fetching variance data:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
     const { fromDate, toDate } = getEffectiveDateRange();
-    if (fromDate && toDate) {
-      fetchVarianceData();
+    setCurrentDateRange({ from: fromDate, to: toDate });
+
+    if (!fromDate || !toDate) {
+      setError('Please select valid from and to dates');
+      return;
     }
-  }, [dateRange, customFromDate, customToDate, isDateFilterApplied]);
+
+    const tableData = await getVarianceForVehicle(fromDate, toDate);
+
+    let chartData = {};
+    try {
+      chartData = await getNormsConsumption(fromDate, toDate);
+    } catch (e) {
+      chartData = {};
+    }
+
+    setVarianceData({
+      kmpl: tableData.kmpl || [],
+      lph: tableData.lph || [],
+      chartKmpl: chartData.kmpl || [],
+      chartLph: chartData.lph || [],
+    });
+  } catch (err) {
+    console.error('❌ Error fetching data:', err);
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
+
+useEffect(() => {
+  fetchVarianceData();
+  // eslint-disable-next-line
+}, [dateRange, customFromDate, customToDate, isDateFilterApplied]);
 
   // Enhanced filter and search data with drill-down support
   const getFilteredData = () => {
@@ -739,7 +735,7 @@ const NormsVsConsumption = () => {
               <strong>Records to export:</strong> {getFilteredData().length} variance records
             </p>
             <p className="text-xs text-blue-600 mt-1">
-              Date Range: {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
+              Date Range: {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)-1}
             </p>
           </div>
         </div>
@@ -984,7 +980,7 @@ const NormsVsConsumption = () => {
       {!loading && !error && (
         <>
           {/* Dynamic Responsive Summary Cards - Only KMPL, LPH, and Current View */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
             {/* KMPL Records Card */}
             {(chartType === 'both' || chartType === 'kmpl') && (
               <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
@@ -997,42 +993,7 @@ const NormsVsConsumption = () => {
                     <Truck className="w-7 h-7 text-white" />
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center text-red-600">
-                      <ThumbsDown className="w-3 h-3 mr-1" />
-                      Under Performing
-                    </span>
-                    <span className="font-semibold text-red-700">
-                      {chartType === 'kmpl' ? 
-                        (varianceData.kmpl || []).filter(item => parseFloat(item.varianceValue) < -0.5).length :
-                        performanceMetrics.underPerforming}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center text-gray-600">
-                      <Minus className="w-3 h-3 mr-1" />
-                      Well Performing
-                    </span>
-                    <span className="font-semibold text-gray-700">
-                      {chartType === 'kmpl' ? 
-                        (varianceData.kmpl || []).filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length :
-                        performanceMetrics.wellPerforming}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center text-green-600">
-                      <ThumbsUp className="w-3 h-3 mr-1" />
-                      Over Performing
-                    </span>
-                    <span className="font-semibold text-green-700">
-                      {chartType === 'kmpl' ? 
-                        (varianceData.kmpl || []).filter(item => parseFloat(item.varianceValue) > 0.5).length :
-                        performanceMetrics.overPerforming}
-                    </span>
-                  </div>
-                </div>
-              </div>
+                       </div>
             )}
 
             {/* LPH Records Card */}
@@ -1047,41 +1008,7 @@ const NormsVsConsumption = () => {
                     <Activity className="w-7 h-7 text-white" />
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center text-red-600">
-                      <ThumbsDown className="w-3 h-3 mr-1" />
-                      Under Performing
-                    </span>
-                    <span className="font-semibold text-red-700">
-                      {chartType === 'lph' ? 
-                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) < -0.5).length :
-                        performanceMetrics.underPerforming}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center text-gray-600">
-                      <Minus className="w-3 h-3 mr-1" />
-                      Well Performing
-                    </span>
-                    <span className="font-semibold text-gray-700">
-                      {chartType === 'lph' ? 
-                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length :
-                        performanceMetrics.wellPerforming}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center text-green-600">
-                      <ThumbsUp className="w-3 h-3 mr-1" />
-                      Over Performing
-                    </span>
-                    <span className="font-semibold text-green-700">
-                      {chartType === 'lph' ? 
-                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) > 0.5).length :
-                        performanceMetrics.overPerforming}
-                    </span>
-                  </div>
-                </div>
+                
               </div>
             )}
 
@@ -1101,6 +1028,45 @@ const NormsVsConsumption = () => {
                 </div>
               </div>
             </div>
+             {(chartType === 'both' || chartType === 'lph') && (
+              <div className="bg-yellow-50  rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-md font-medium">
+                    <span className="flex items-center text-red-600">
+                      <ThumbsDown className="w-4 h-4 mr-1" />
+                      Under Performing
+                    </span>
+                    <span className="font-semibold text-red-700">
+                      {chartType === 'lph' ? 
+                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) < -0.5).length :
+                        performanceMetrics.underPerforming}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-md font-medium">
+                    <span className="flex items-center text-gray-600">
+                      <Minus className="w-4 h-4 m-1" />
+                      Well Performing
+                    </span>
+                    <span className="font-semibold text-gray-700">
+                      {chartType === 'lph' ? 
+                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length :
+                        performanceMetrics.wellPerforming}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-md font-medium">
+                    <span className="flex items-center text-green-600">
+                      <ThumbsUp className="w-4 h-4 m-1" />
+                      Over Performing
+                    </span>
+                    <span className="font-semibold text-green-700">
+                      {chartType === 'lph' ? 
+                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) > 0.5).length :
+                        performanceMetrics.overPerforming}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Enhanced Navigation and Filter Status - Moved after cards */}
@@ -1216,25 +1182,7 @@ const NormsVsConsumption = () => {
                 const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
                 return (
                   <>
-                    {/* Under Performing Chart */}
-                    <div className="bg-white p-6 rounded-xl border border-red-200 shadow-lg">
-                      <h3 className="text-lg font-semibold text-red-800 mb-4 flex items-center">
-                        <AlertTriangle className="w-5 h-5 mr-2 text-red-600" />
-                        Top 5 Under Performing
-                        <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
-                      </h3>
-                      <div className="h-80">
-                        <Bar 
-                          data={drillDownData.underPerforming} 
-                          options={{
-                            ...drillDownChartOptions,
-                            onClick: (event, elements) => handleVehicleClick(event, elements, drillDownData.underPerformingData)
-                          }} 
-                        />
-                      </div>
-                    </div>
-
-                    {/* Over Performing Chart */}
+                   {/* Over Performing Chart */}
                     <div className="bg-white p-6 rounded-xl border border-green-200 shadow-lg">
                       <h3 className="text-lg font-semibold text-green-800 mb-4 flex items-center">
                         <TrendingUp className="w-5 h-5 mr-2 text-green-600" />
@@ -1251,6 +1199,24 @@ const NormsVsConsumption = () => {
                         />
                       </div>
                     </div>
+                    {/* Under Performing Chart */}
+                    <div className="bg-white p-6 rounded-xl border border-red-200 shadow-lg">
+                      <h3 className="text-lg font-semibold text-red-800 mb-4 flex items-center">
+                        <AlertTriangle className="w-5 h-5 mr-2 text-red-600" />
+                        Top 5 Under Performing
+                        <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
+                      </h3>
+                      
+                      <div className="h-80">
+                        <Bar 
+                          data={drillDownData.underPerforming} 
+                          options={{
+                            ...drillDownChartOptions,
+                            onClick: (event, elements) => handleVehicleClick(event, elements, drillDownData.underPerformingData)
+                          }} 
+                        />
+                      </div>
+                    </div>                   
                   </>
                 );
               })()}

@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from "react"
+import React, { useState, useEffect } from "react"
 import {
     Clock,
     Download,
+    Filter,
     AlertTriangle,
     CheckCircle,
     Activity,
@@ -49,47 +50,6 @@ const getDateRange = (period) => {
 
 const DailyLogs = () => {
     const [dateRange, setDateRange] = useState('past7days');
-    const [showCustomCalendar, setShowCustomCalendar] = useState(false);
-    const [customFromDate, setCustomFromDate] = useState('');
-    const [customToDate, setCustomToDate] = useState('');
-    const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
-
-    const onChangeDateRangeSelect = (val) => {
-        setDateRange(val);
-        if (val === 'custom') setShowCustomCalendar(true);
-        else {
-            setShowCustomCalendar(false);
-            setIsDateFilterApplied(false);
-        }
-    };
-    const handleDateRangeChange = (field, value) => {
-        if (field === 'from') setCustomFromDate(value);
-        if (field === 'to') setCustomToDate(value);
-        setIsDateFilterApplied(false);
-    };
-    const applyDateFilter = () => {
-        if (!customFromDate || !customToDate) return;
-        if (new Date(customFromDate) > new Date(customToDate)) return;
-        setIsDateFilterApplied(true);
-        setShowCustomCalendar(false);
-    };
-    const clearDateFilter = () => {
-        setCustomFromDate('');
-        setCustomToDate('');
-        setIsDateFilterApplied(false);
-        setDateRange('past7days');
-        setShowCustomCalendar(false);
-    };
-
-    const getEffectiveDateRange = () => {
-        if (dateRange === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
-            return { fromDate: customFromDate, toDate: customToDate };
-        }
-        return getDateRange(dateRange);
-    };
-
-    const { fromDate: effectiveFrom, toDate: effectiveTo } = getEffectiveDateRange();
-
     const [ownedOrHiredFilter, setOwnedOrHiredFilter] = useState("Both");
     const [selectedEquipmentType, setSelectedEquipmentType] = useState("all");
     const [dailyLogs, setDailyLogs] = useState([]);
@@ -99,8 +59,6 @@ const DailyLogs = () => {
     const [uniqueEquipmentTypes, setUniqueEquipmentTypes] = useState([]);
 
     const [currentPage, setCurrentPage] = useState(1);
-    const [sortBy, setSortBy] = useState('kmsDriven');
-    const [sortOrder, setSortOrder] = useState('desc');
     const recordsPerPage = 10; 
     const pageNumbersToShow = 5;
 
@@ -108,6 +66,8 @@ const DailyLogs = () => {
     const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
     const [customExportCount, setCustomExportCount] = useState('');
     const [isExporting, setIsExporting] = useState(false);
+
+    const { fromDate: effectiveFrom, toDate: effectiveTo } = getDateRange(dateRange);
 
     const getDailyLogs = async () => {
         setLoading(true);
@@ -178,14 +138,13 @@ const DailyLogs = () => {
 
     useEffect(() => {
         getDailyLogs();
-    }, [dateRange, ownedOrHiredFilter, isDateFilterApplied, customFromDate, customToDate]);
+    }, [dateRange, ownedOrHiredFilter]);
 
     useEffect(() => {
         if (allLogs.length > 0) {
             applyEquipmentTypeFilter(allLogs, selectedEquipmentType);
         }
     }, [selectedEquipmentType, ownedOrHiredFilter]);
-
     const getStatusColor = (status) => {
         return status.toLowerCase() !== "operational" ? 
             "text-red-600 bg-red-100 border-red-200" : 
@@ -197,19 +156,6 @@ const DailyLogs = () => {
             ? "text-green-600 bg-green-100 border-green-200"
             : "text-purple-600 bg-purple-100 border-purple-200";
     }
-
-    const filteredSummaryData = useMemo(() => {
-        let filtered = allLogs;
-        if (ownedOrHiredFilter !== "Both") {
-            filtered = filtered.filter(log => log.ownership.toLowerCase() === ownedOrHiredFilter.toLowerCase());
-        }
-        if (selectedEquipmentType !== "all") {
-            filtered = filtered.filter(log => log.vehicleCategory?.toLowerCase() === selectedEquipmentType.toLowerCase());
-        }
-        return filtered;
-    }, [allLogs, ownedOrHiredFilter, selectedEquipmentType]);
-
-    const summaryTitle = selectedEquipmentType !== "all" ? `(${selectedEquipmentType.toUpperCase()})` : "";
 
     // Export functions
     const getExportData = () => {
@@ -511,13 +457,7 @@ const DailyLogs = () => {
 
     const indexOfLastRecord = currentPage * recordsPerPage;
     const indexOfFirstRecord = indexOfLastRecord - recordsPerPage;
-    const sortedRecords = useMemo(() => {
-        return [...dailyLogs].sort((a, b) => {
-            const av = a[sortBy], bv = b[sortBy];
-            return sortOrder === 'asc' ? av - bv : bv - av;
-        });
-    }, [dailyLogs, sortBy, sortOrder]);
-    const currentRecords = sortedRecords.slice(indexOfFirstRecord, indexOfLastRecord);
+    const currentRecords = dailyLogs.slice(indexOfFirstRecord, indexOfLastRecord);
     const nPages = Math.ceil(dailyLogs.length / recordsPerPage);
 
     const startPage = Math.floor((currentPage - 1) / pageNumbersToShow) * pageNumbersToShow + 1;
@@ -541,15 +481,6 @@ const DailyLogs = () => {
         const prevStart = startPage - pageNumbersToShow;
         if (prevStart > 0) setCurrentPage(prevStart);
         else setCurrentPage(1);
-    };
-
-    const handleSort = (field) => {
-        if (sortBy === field) {
-            setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
-        } else {
-            setSortBy(field);
-            setSortOrder('desc');
-        }
     };
 
     return (
@@ -578,7 +509,7 @@ const DailyLogs = () => {
                 </div>
                 <select
                     value={dateRange}
-                    onChange={(e) => onChangeDateRangeSelect(e.target.value)}
+                    onChange={(e) => setDateRange(e.target.value)}
                     className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                 >
                     <option value="past7days">Past 7 days</option>
@@ -587,74 +518,21 @@ const DailyLogs = () => {
                     <option value="custom">Custom range…</option>
                 </select>
             </div>
-
-            {/* Custom Date Range Picker */}
-            {showCustomCalendar && dateRange === 'custom' && (
-                <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">From Date</label>
-                            <input
-                                type="date"
-                                value={customFromDate}
-                                onChange={(e) => handleDateRangeChange('from', e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">To Date</label>
-                            <input
-                                type="date"
-                                value={customToDate}
-                                onChange={(e) => handleDateRangeChange('to', e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                            />
-                        </div>
-                    </div>
-                    <div className="flex items-center justify-between">
-                        <div className="flex space-x-3">
-                            <button
-                                onClick={applyDateFilter}
-                                disabled={
-                                    !customFromDate ||
-                                    !customToDate ||
-                                    new Date(customFromDate) > new Date(customToDate)
-                                }
-                                className="px-4 py-2 bg-purple-500 hover:bg-purple-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
-                            >
-                                Apply Filter
-                            </button>
-                            <button
-                                onClick={clearDateFilter}
-                                className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
-                            >
-                                Clear
-                            </button>
-                        </div>
-                        {isDateFilterApplied && (
-                            <div className="flex items-center text-sm text-green-600 font-medium">
-                                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
-                                Filter Applied
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
-
+            
             {loading && <LoadingSpinner label="Loading daily logs..." />}
 
             {error && (
                 <div className="text-xs text-red-600">{error}</div>
             )}
 
-            {!loading && !error && filteredSummaryData.length > 0 && (
+            {!loading && !error && dailyLogs.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                     <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-4 sm:p-6 border border-purple-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                         <div className="flex items-center justify-between">
                             <div className="flex-1">
-                                <p className="text-sm font-medium text-purple-600 mb-2">Total Working Hours {summaryTitle}</p>
+                                <p className="text-sm font-medium text-purple-600 mb-2">Total Working Hours</p>
                                 <p className="text-2xl sm:text-3xl font-bold text-purple-900">
-                                    {filteredSummaryData.reduce((sum, log) => sum + log.workingHours, 0).toFixed(1)}hrs
+                                    {dailyLogs.reduce((sum, log) => sum + log.workingHours, 0).toFixed(1)}hrs
                                 </p>
                             </div>
                             <div className="w-10 h-10 sm:w-14 sm:h-14 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg ml-3">
@@ -665,9 +543,9 @@ const DailyLogs = () => {
                     <div className="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl p-4 sm:p-6 border border-orange-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                         <div className="flex items-center justify-between">
                             <div className="flex-1">
-                                <p className="text-sm font-medium text-orange-600 mb-2">Total Idle Hours {summaryTitle}</p>
+                                <p className="text-sm font-medium text-orange-600 mb-2">Total Idle Hours</p>
                                 <p className="text-2xl sm:text-3xl font-bold text-orange-900">
-                                    {filteredSummaryData.reduce((sum, log) => sum + log.idleHours, 0).toFixed(1)}hrs
+                                    {dailyLogs.reduce((sum, log) => sum + log.idleHours, 0).toFixed(1)}hrs
                                 </p>
                             </div>
                             <div className="w-10 h-10 sm:w-14 sm:h-14 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg ml-3">
@@ -678,9 +556,9 @@ const DailyLogs = () => {
                     <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-4 sm:p-6 border border-purple-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                         <div className="flex items-center justify-between">
                             <div className="flex-1">
-                                <p className="text-sm font-medium text-purple-600 mb-2">Total KMs Driven {summaryTitle}</p>
+                                <p className="text-sm font-medium text-purple-600 mb-2">Total KMs Driven</p>
                                 <p className="text-2xl sm:text-3xl font-bold text-purple-900">
-                                    {filteredSummaryData.reduce((sum, log) => {
+                                    {dailyLogs.reduce((sum, log) => {
                                         const kmValue = parseFloat(log.kmsDriven) || 0;
                                         return sum + kmValue;
                                     }, 0).toFixed(1)}km
@@ -695,8 +573,8 @@ const DailyLogs = () => {
             )}
             
             {!loading && !error && dailyLogs.length > 0 && (
-                <div className="mb-8">
-                    <div className="flex items-center justify-between mb-4">
+                <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
+                    <div className="flex items-center justify-between px-3 sm:px-6 py-4 border-b border-gray-200">
                         <h3 className="text-xl font-semibold text-gray-900">Vehicle Tracking Summary</h3>
                         <div className="flex items-center space-x-3">
                             <select
@@ -719,124 +597,119 @@ const DailyLogs = () => {
                             </button>
                         </div>
                     </div>
-                    <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table id="vehicleTrackingTable" className="w-full">
-                                <thead className="bg-gray-50 border-b border-gray-200">
-                                    <tr>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-12">
-                                            S.No.
-                                        </th>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                            Vehicle No.
-                                        </th>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                            Vehicle Type
-                                        </th>
-                                         <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onClick={() => handleSort('kmsDriven')}>
-                                            KMs Driven
-                                            <ArrowUpDown className="w-3 h-3 inline ml-1" />
-                                        </th>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onClick={() => handleSort('workingHours')}>
-                                            Working Hours
-                                            <ArrowUpDown className="w-3 h-3 inline ml-1" />
-                                        </th>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onClick={() => handleSort('idleHours')}>
-                                            Idle Hours
-                                            <ArrowUpDown className="w-3 h-3 inline ml-1" />
-                                        </th>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                            Breakdown Hours
-                                        </th>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                             No Work Front
-                                        </th>
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                             Operator Not Available
-                                        </th>
+                    <div className="overflow-x-auto">
+                        <table id="vehicleTrackingTable" className="w-full">
+                            <thead className="bg-gray-50 border-b border-gray-200">
+                                <tr>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-12">
+                                        S.No.
+                                    </th>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        Vehicle No.
+                                    </th>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        Vehicle Type
+                                    </th>
+                                     <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        KMs Driven
+                                    </th>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        Working Hours
+                                    </th>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        Idle Hours
+                                    </th>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        Breakdown Hours
+                                    </th>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                         No Work Front
+                                    </th>
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                         Operator Not Available
+                                    </th>
+                                   
+                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                        Status
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {currentRecords.map((log) => (
+                                    <tr key={`${log.vehicleNo}-${log.sno}`} className="hover:bg-gray-50 transition-colors duration-150">
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900">{log.sno}</td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-gray-900">{log.vehicleNo}</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm text-gray-900">{log.vehicleCategory}</div>
+                                            <span
+                                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getCategoryColor(log.ownership)}`}
+                                            >
+                                                {log.ownership}
+                                            </span>
+                                        </td>
+                                         <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">
+                                                {log.kmsDriven}
+                                            </div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{log.workingHours} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{log.idleHours} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{log.breakdownHours} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{log.noFrontWorkHours} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{log.operatorNotAvailableHours} hrs</div>
+                                        </td>
                                        
-                                        <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                            Status
-                                        </th>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(log.status)}`}>
+                                                {log.status}
+                                            </span>
+                                        </td>
                                     </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {currentRecords.map((log) => (
-                                        <tr key={`${log.vehicleNo}-${log.sno}`} className="hover:bg-gray-50 transition-colors duration-150">
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900">{log.sno}</td>
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-semibold text-gray-900">{log.vehicleNo}</div>
-                                            </td>
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm text-gray-900">{log.vehicleCategory}</div>
-                                                <span
-                                                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getCategoryColor(log.ownership)}`}
-                                                >
-                                                    {log.ownership}
-                                                </span>
-                                            </td>
-                                             <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-semibold text-purple-900">
-                                                    {log.kmsDriven}
-                                                </div>
-                                            </td>
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-semibold text-purple-900">{log.workingHours} hrs</div>
-                                            </td>
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-semibold text-purple-900">{log.idleHours} hrs</div>
-                                            </td>
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-semibold text-purple-900">{log.breakdownHours} hrs</div>
-                                            </td>
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-semibold text-purple-900">{log.noFrontWorkHours} hrs</div>
-                                            </td>
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-semibold text-purple-900">{log.operatorNotAvailableHours} hrs</div>
-                                            </td>
-                                           
-                                            <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(log.status)}`}>
-                                                    {log.status}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        <div className="flex items-center justify-between px-3 sm:px-6 py-3 border-t border-gray-100">
-                            <div className="text-xs text-gray-600">
-                                Showing {indexOfFirstRecord + 1}–{Math.min(indexOfLastRecord, dailyLogs.length)} of {dailyLogs.length}
-                            </div>
-                            <div className="flex items-center space-x-2">
-                                {startPage > 1 && (
-                                    <button
-                                        onClick={prevBlock}
-                                        className="px-3 py-1.5 text-sm rounded-md border bg-white hover:bg-gray-50 disabled:opacity-50"
-                                    >
-                                        Prev
-                                    </button>
-                                )}
-                                {pageNumbers.map(number => (
-                                    <button
-                                        key={number}
-                                        onClick={() => setCurrentPage(number)}
-                                        className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === number ? 'bg-purple-600 text-white' : 'bg-white hover:bg-gray-50'}`}
-                                    >
-                                        {number}
-                                    </button>
                                 ))}
-                                {endPage < nPages && (
-                                    <button
-                                        onClick={nextBlock}
-                                        className="px-3 py-1.5 text-sm rounded-md border bg-white hover:bg-gray-50 disabled:opacity-50"
-                                    >
-                                        Next
-                                    </button>
-                                )}
-                            </div>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div className="flex items-center justify-between px-3 sm:px-6 py-3 border-t border-gray-100">
+                        <div className="text-xs text-gray-600">
+                            Showing {indexOfFirstRecord + 1}–{Math.min(indexOfLastRecord, dailyLogs.length)} of {dailyLogs.length}
+                        </div>
+                        <div className="flex items-center space-x-2">
+                            {startPage > 1 && (
+                                <button
+                                    onClick={prevBlock}
+                                    className="px-3 py-1.5 text-sm rounded-md border bg-white hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Prev
+                                </button>
+                            )}
+                            {pageNumbers.map(number => (
+                                <button
+                                    key={number}
+                                    onClick={() => setCurrentPage(number)}
+                                    className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === number ? 'bg-purple-600 text-white' : 'bg-white hover:bg-gray-50'}`}
+                                >
+                                    {number}
+                                </button>
+                            ))}
+                            {endPage < nPages && (
+                                <button
+                                    onClick={nextBlock}
+                                    className="px-3 py-1.5 text-sm rounded-md border bg-white hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Next
+                                </button>
+                            )}
                         </div>
                     </div>
                 </div>
