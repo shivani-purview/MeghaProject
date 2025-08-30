@@ -13,16 +13,28 @@ import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 /* Date helpers */
 const formatDateForDisplay = (date) => date.toISOString().split('T')[0];
 
+// Add this new function
+const getYesterday = () => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  return formatDateForDisplay(yesterday);
+};
+
 const getDateRange = (period) => {
-  const today = new Date();
-  const fromDate = new Date(today);
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1); // Set to yesterday
+  
+  const fromDate = new Date(yesterday);
   switch (period) {
-    case 'past7days': fromDate.setDate(today.getDate() - 7); break;
-    case 'past30days': fromDate.setDate(today.getDate() - 30); break;
-    case 'past90days': fromDate.setDate(today.getDate() - 90); break;
-    default: fromDate.setDate(today.getDate() - 7);
+    case 'past7days': fromDate.setDate(yesterday.getDate() - 7); break;
+    case 'past30days': fromDate.setDate(yesterday.getDate() - 30); break;
+    case 'past90days': fromDate.setDate(yesterday.getDate() - 90); break;
+    default: fromDate.setDate(yesterday.getDate() - 7);
   }
-  return { fromDate: formatDateForDisplay(fromDate), toDate: formatDateForDisplay(today) };
+  return { 
+    fromDate: formatDateForDisplay(fromDate), 
+    toDate: formatDateForDisplay(yesterday) // Use yesterday instead of today
+  };
 };
 
 /* Simple helpers */
@@ -35,8 +47,7 @@ const OWN = 'Own';
 const HIRED = 'Hired';
 const SHIFTS = ['Single Shift', 'Double Shift'];
 const DRIVERS = [
-  'Arjun Singh', 'Rohan Sharma', 'Vikram Patel', 'Amit Kumar', 'Suresh Reddy',
-  'Rajesh Mehta', 'Sunil Desai', 'Karan Joshi', 'Manoj Nair', 'Deepak Choudhary'
+  "-- None --",
 ];
 
 /* Pie Smart Label (adapted from consumption) */
@@ -901,14 +912,34 @@ const UtilVsAvail = () => {
 
   const onChangeDateRangeSelect = (val) => {
     setSelectedPeriod(val);
-    if (val === 'custom') setShowCustomDatePicker(true);
-    else {
+    if (val === 'custom') {
+      setShowCustomDatePicker(true);
+      // Set default custom dates to last 7 days if not set, but ensure they don't exceed yesterday
+      if (!customFromDate || !customToDate) {
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        const weekAgo = new Date(yesterday);
+        weekAgo.setDate(yesterday.getDate() - 7);
+        setCustomFromDate(formatDateForDisplay(weekAgo));
+        setCustomToDate(formatDateForDisplay(yesterday)); // Use yesterday instead of today
+      }
+    } else {
       setShowCustomDatePicker(false);
       setIsDateFilterApplied(false);
     }
   };
 
   const handleDateRangeChange = (field, value) => {
+    const selectedDate = new Date(value);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    
+    // Prevent selection of dates after yesterday
+    if (selectedDate > yesterday) {
+      alert('Please select a date up to yesterday only.');
+      return;
+    }
+    
     if (field === 'from') setCustomFromDate(value);
     if (field === 'to') setCustomToDate(value);
     setIsDateFilterApplied(false);
@@ -938,26 +969,6 @@ const UtilVsAvail = () => {
   };
 
   const { fromDate: effectiveFrom, toDate: effectiveTo } = getEffectiveDateRange();
-
-
-  // ADD THIS NEW HANDLER:
-  const handlePeriodChange = (newPeriod) => {
-    setSelectedPeriod(newPeriod);
-    if (newPeriod === 'custom') {
-      setShowCustomDatePicker(true);
-      // Set default custom dates to last 7 days if not set
-      if (!customFromDate || !customToDate) {
-        const today = new Date();
-        const weekAgo = new Date(today);
-        weekAgo.setDate(today.getDate() - 7);
-        setCustomFromDate(formatDateForDisplay(weekAgo));
-        setCustomToDate(formatDateForDisplay(today));
-      }
-    } else {
-      setShowCustomDatePicker(false);
-    }
-  };
-
 
   /** ---------- map backend -> UI shapes your charts expect ---------- **/
   const mapApiToUi = (overall, range) => {
@@ -1341,58 +1352,61 @@ const UtilVsAvail = () => {
         </div>
       </div>
 
-      {/* Custom Date Range Picker - EXACT COPY FROM CONSUMPTION PAGE */}
-{showCustomDatePicker && selectedPeriod === 'custom' && (
-  <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">From Date</label>
-        <input
-          type="date"
-          value={customFromDate}
-          onChange={(e) => handleDateRangeChange('from', e.target.value)}
-          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-        />
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">To Date</label>
-        <input
-          type="date"
-          value={customToDate}
-          onChange={(e) => handleDateRangeChange('to', e.target.value)}
-          className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-        />
-      </div>
-    </div>
-    <div className="flex items-center justify-between">
-      <div className="flex space-x-3">
-        <button
-          onClick={applyDateFilter}
-          disabled={
-            !customFromDate ||
-            !customToDate ||
-            new Date(customFromDate) > new Date(customToDate)
-          }
-          className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
-        >
-          Apply Filter
-        </button>
-        <button
-          onClick={clearDateFilter}
-          className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
-        >
-          Clear
-        </button>
-      </div>
-      {isDateFilterApplied && (
-        <div className="flex items-center text-sm text-green-600 font-medium">
-          <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
-          Filter Applied
+      {/* Custom Date Range Picker - Updated with max date restriction */}
+      {showCustomDatePicker && selectedPeriod === 'custom' && (
+        <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">From Date</label>
+              <input
+                type="date"
+                value={customFromDate}
+                max={getYesterday()} // Restrict to yesterday
+                onChange={(e) => handleDateRangeChange('from', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">To Date</label>
+              <input
+                type="date"
+                value={customToDate}
+                max={getYesterday()} // Restrict to yesterday
+                onChange={(e) => handleDateRangeChange('to', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="flex space-x-3">
+              <button
+                onClick={applyDateFilter}
+                disabled={
+                  !customFromDate ||
+                  !customToDate ||
+                  new Date(customFromDate) > new Date(customToDate)
+                }
+                className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Apply Filter
+              </button>
+              <button
+                onClick={clearDateFilter}
+                className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Clear
+              </button>
+            </div>
+            {isDateFilterApplied && (
+              <div className="flex items-center text-sm text-green-600 font-medium">
+                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                Filter Applied
+              </div>
+            )}
+          </div>
         </div>
       )}
-    </div>
-  </div>
-)}
+
 
       {/* Date Range */}
       <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">

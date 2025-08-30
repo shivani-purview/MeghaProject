@@ -9,14 +9,12 @@ import {
   Legend,
   ArcElement
 } from 'chart.js';
-import { Bar, Pie } from 'react-chartjs-2';
+import { Bar } from 'react-chartjs-2';
 import { 
   TrendingUp, 
   Calendar, 
-  DollarSign, 
   BarChart3, 
   Activity, 
-  Fuel, 
   Truck, 
   AlertTriangle,
   RefreshCw,
@@ -27,17 +25,17 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowLeft,
-  FileText,
   CheckSquare,
   Square,
   ChevronLeft,
   ChevronRight,
-  X,
   FilterX,
   ThumbsUp,
   ThumbsDown,
-  Minus
+  Minus,
+  Check
 } from 'lucide-react';
+import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 import { getNormsConsumption, getVarianceForVehicle } from '../Api/FuelApi';
 
 // Register Chart.js components
@@ -58,94 +56,44 @@ const NormsVsConsumption = () => {
   const [varianceData, setVarianceData] = useState({ kmpl: [], lph: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [showCustomCalendar, setShowCustomCalendar] = useState(false);
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
   const [expandedRow, setExpandedRow] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [sortField, setSortField] = useState('');
   const [sortDirection, setSortDirection] = useState('asc');
-  
-  // Enhanced states for drill-down functionality
+
+  // Drill-down
   const [chartType, setChartType] = useState('both');
   const [selectedCategoryForDrillDown, setSelectedCategoryForDrillDown] = useState(null);
   const [drillDownType, setDrillDownType] = useState('');
   const [selectedVehicleForFilter, setSelectedVehicleForFilter] = useState(null);
   const [showTopPerformers, setShowTopPerformers] = useState(false);
+
+  // Selection & pagination
   const [selectedRowsForExport, setSelectedRowsForExport] = useState(new Set());
   const [selectAllRows, setSelectAllRows] = useState(false);
-  
-  // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
   const [recordsPerPage, setRecordsPerPage] = useState(10);
 
   // Date range display
   const [currentDateRange, setCurrentDateRange] = useState({ from: '', to: '' });
 
-  // Export states (following Theft page pattern)
+  // Export
   const [showExportModal, setShowExportModal] = useState(false);
   const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
   const [isExporting, setIsExporting] = useState(false);
 
-  // Utility function to calculate date ranges
-  // const getDateRange = (period) => {
-  //   const today = new Date();
-  //   const fromDate = new Date();
-    
-  //   switch(period) {
-  //     case 'past7days':
-  //       fromDate.setDate(today.getDate() - 6);
-  //       break;
-  //     case 'past30days':
-  //       fromDate.setDate(today.getDate() - 30);
-  //       break;
-  //     case 'past90days':
-  //       fromDate.setDate(today.getDate() - 90);
-  //       break;
-  //     default:
-  //       fromDate.setDate(today.getDate() - 7);
-  //   }
-    
-  //   return {
-  //     fromDate: formatDateForDisplay(fromDate),
-  //     toDate: formatDateForDisplay(today)
-  //   };
-  // };
-
-const getDateRange = (period) => {
-  const today = new Date();
-  // Set toDate as yesterday
-  const toDate = new Date(today);
-  toDate.setDate(today.getDate() - 1);
-
-  const fromDate = new Date(toDate);
-  switch(period) {
-    case 'past7days':
-      fromDate.setDate(toDate.getDate() - 7);
-      break;
-    case 'past30days':
-      fromDate.setDate(toDate.getDate() - 30);
-      break;
-    case 'past90days':
-      fromDate.setDate(toDate.getDate() - 90);
-      break;
-    default:
-      fromDate.setDate(toDate.getDate() - 7);
-  }
-
-  return {
-    fromDate: formatDateForDisplay(fromDate),
-    toDate: formatDateForDisplay(toDate)
+  // Helpers
+  const formatDateForInput = (date) => date.toISOString().split('T')[0];
+  const getYesterdayISO = () => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return formatDateForInput(d);
   };
-};
+  const yesterdayISO = getYesterdayISO();
 
-
-
-  const formatDateForDisplay = (date) => {
-    return date.toISOString().split('T')[0];
-  };
-
-  const formatDate = (dateStr) => {
+  const formatDateForDisplay = (dateStr) => {
     if (!dateStr || dateStr === 'NA') return 'NA';
     try {
       const date = new Date(dateStr);
@@ -154,22 +102,394 @@ const getDateRange = (period) => {
         month: '2-digit',
         year: 'numeric'
       });
-    } catch (error) {
+    } catch {
       return dateStr;
     }
   };
 
+  // Inclusive “days” count for banner
+  const daysBetweenInclusive = (from, to) => {
+    if (!from || !to) return '';
+    const start = new Date(from);
+    const end = new Date(to);
+    const ms = end.setHours(0,0,0,0) - start.setHours(0,0,0,0);
+    if (ms < 0) return '';
+    return Math.floor(ms / (1000 * 60 * 60 * 24)) + 1;
+  };
+
+  // Date range util: toDate = yesterday; fromDate = inclusive span: 7/30/90 days
+  const getDateRange = (period) => {
+    const today = new Date();
+    const toDate = new Date(today);
+    toDate.setDate(today.getDate() - 1); // yesterday
+
+    const fromDate = new Date(toDate);
+    switch(period) {
+      case 'past7days':
+        fromDate.setDate(toDate.getDate() - 6); // inclusive 7 days
+        break;
+      case 'past30days':
+        fromDate.setDate(toDate.getDate() - 29); // inclusive 30 days
+        break;
+      case 'past90days':
+        fromDate.setDate(toDate.getDate() - 89); // inclusive 90 days
+        break;
+      default:
+        fromDate.setDate(toDate.getDate() - 6);
+    }
+
+    return {
+      fromDate: formatDateForInput(fromDate),
+      toDate: formatDateForInput(toDate)
+    };
+  };
+
   const getEffectiveDateRange = () => {
     if (dateRange === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
-      return {
-        fromDate: customFromDate,
-        toDate: customToDate
-      };
+      return { fromDate: customFromDate, toDate: customToDate };
     }
     return getDateRange(dateRange);
   };
 
-  // Export helper functions (following Theft page pattern)
+  // Prefill custom range with last 7 days (up to yesterday) when switching to custom
+  useEffect(() => {
+    if (dateRange === 'custom') {
+      const { fromDate, toDate } = getDateRange('past7days');
+      setCustomFromDate(fromDate);
+      setCustomToDate(toDate);
+      setIsDateFilterApplied(false);
+    }
+    // eslint-disable-next-line
+  }, [dateRange]);
+
+  // Fetch data — do NOT fetch when switching to 'custom' until filter applied
+  const fetchVarianceData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const { fromDate, toDate } = getEffectiveDateRange();
+      setCurrentDateRange({ from: fromDate, to: toDate });
+
+      if (!fromDate || !toDate) {
+        setError('Please select valid from and to dates');
+        return;
+      }
+
+      const tableData = await getVarianceForVehicle(fromDate, toDate);
+      let chartData = {};
+      try {
+        chartData = await getNormsConsumption(fromDate, toDate);
+      } catch {
+        chartData = {};
+      }
+
+      setVarianceData({
+        kmpl: tableData.kmpl || [],
+        lph: tableData.lph || [],
+        chartKmpl: chartData.kmpl || [],
+        chartLph: chartData.lph || [],
+      });
+    } catch (err) {
+      console.error('❌ Error fetching data:', err);
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Only fetch when:
+  // - dateRange is NOT custom (preset quick filters), or
+  // - custom range has been applied
+  useEffect(() => {
+    if (dateRange !== 'custom' || (dateRange === 'custom' && isDateFilterApplied)) {
+      fetchVarianceData();
+    }
+    // eslint-disable-next-line
+  }, [dateRange, isDateFilterApplied]);
+
+  // Charts prep
+  const processKMPLData = () => {
+    const data = varianceData.chartKmpl || [];
+    if (!data.length) return null;
+    const categories = data.map(item => item.name);
+    const normsData = data.map(item => parseFloat(item.norms) || 0);
+    const consumedData = data.map(item => parseFloat(item.consumption) || 0);
+    if (normsData.every(val => !val) && consumedData.every(val => !val)) return null;
+    return {
+      labels: categories,
+      datasets: [
+        {
+          label: 'Norms Value',
+          data: normsData,
+          backgroundColor: 'rgba(34, 197, 94, 0.8)',
+          borderColor: 'rgba(34, 197, 94, 1)',
+          borderWidth: 1,
+        },
+        {
+          label: 'Consumed Value',
+          data: consumedData,
+          backgroundColor: 'rgba(239, 68, 68, 0.8)',
+          borderColor: 'rgba(239, 68, 68, 1)',
+          borderWidth: 1,
+        }
+      ]
+    };
+  };
+
+  const processLPHData = () => {
+    const data = varianceData.chartLph || [];
+    if (!data.length) return null;
+    const categories = data.map(item => item.name);
+    const normsData = data.map(item => parseFloat(item.norms) || 0);
+    const consumedData = data.map(item => parseFloat(item.consumption) || 0);
+    if (normsData.every(val => !val) && consumedData.every(val => !val)) return null;
+    return {
+      labels: categories,
+      datasets: [
+        {
+          label: 'Norms Value (LPH)',
+          data: normsData,
+          backgroundColor: 'rgba(34, 197, 94, 0.8)',
+          borderColor: 'rgba(34, 197, 94, 1)',
+          borderWidth: 1,
+        },
+        {
+          label: 'Consumed Value (LPH)',
+          data: consumedData,
+          backgroundColor: 'rgba(239, 68, 68, 0.8)',
+          borderColor: 'rgba(239, 68, 68, 1)',
+          borderWidth: 1,
+        }
+      ]
+    };
+  };
+
+  const getDrillDownData = (category, type) => {
+    const dataSource = type === 'kmpl' ? varianceData.kmpl : varianceData.lph;
+    const categoryData = dataSource?.filter(item => item.vehicleCategory === category) || [];
+    const sortedData = [...categoryData].sort((a, b) => parseFloat(a.varianceValue) - parseFloat(b.varianceValue));
+    const underPerforming = sortedData.filter(item => parseFloat(item.varianceValue) > 0).slice(0, 5);
+    const overPerforming = sortedData.filter(item => parseFloat(item.varianceValue) < 0).slice(-5).reverse();
+
+    const createChartData = (vehicles, label) => ({
+      labels: vehicles.map(v => v.vehicleName),
+      datasets: [{
+        label: `${label} - Variance`,
+        data: vehicles.map(v => parseFloat(v.varianceValue)),
+        backgroundColor: vehicles.map(v => 
+          parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(34, 197, 94, 0.8)'
+        ),
+        borderColor: vehicles.map(v => 
+          parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 1)' : 'rgba(34, 197, 94, 1)'
+        ),
+        borderWidth: 1,
+      }]
+    });
+
+    return {
+      underPerforming: createChartData(underPerforming, 'Under Performing'),
+      overPerforming: createChartData(overPerforming, 'Over Performing'),
+      underPerformingData: underPerforming,
+      overPerformingData: overPerforming,
+      allCategoryData: categoryData
+    };
+  };
+
+  const getPerformanceMetrics = () => {
+    let dataToAnalyze = [];
+    if (chartType === 'both') dataToAnalyze = [...(varianceData.kmpl || []), ...(varianceData.lph || [])];
+    else if (chartType === 'kmpl') dataToAnalyze = varianceData.kmpl || [];
+    else if (chartType === 'lph') dataToAnalyze = varianceData.lph || [];
+
+    const underPerforming = dataToAnalyze.filter(item => parseFloat(item.varianceValue) < -0.5);
+    const overPerforming = dataToAnalyze.filter(item => parseFloat(item.varianceValue) > 0.5);
+    const wellPerforming = dataToAnalyze.filter(item => 
+      parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5
+    );
+
+    return {
+      total: dataToAnalyze.length,
+      underPerforming: underPerforming.length,
+      overPerforming: overPerforming.length,
+      wellPerforming: wellPerforming.length,
+      kmplTotal: varianceData.kmpl?.length || 0,
+      lphTotal: varianceData.lph?.length || 0,
+      filteredTotal: dataToAnalyze.length
+    };
+  };
+
+  // Filters/search/sort/pagination
+  const getFilteredData = () => {
+    let allData = [...(varianceData.kmpl || []), ...(varianceData.lph || [])];
+
+    if (selectedVehicleForFilter) {
+      allData = allData.filter(item => item.vehicleName === selectedVehicleForFilter);
+    } else if (selectedCategoryForDrillDown && showTopPerformers) {
+      const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
+      const topPerformers = [...drillDownData.underPerformingData, ...drillDownData.overPerformingData];
+      allData = allData.filter(item => 
+        topPerformers.some(topItem => topItem.vehicleName === item.vehicleName)
+      );
+    }
+
+    if (selectedCategory !== 'all') {
+      allData = allData.filter(item => item.vehicleCategory === selectedCategory);
+    }
+
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      allData = allData.filter(item => 
+        item.vehicleName?.toLowerCase().includes(q) || item.vehicleCategory?.toLowerCase().includes(q)
+      );
+    }
+
+    if (sortField) {
+      allData.sort((a, b) => {
+        let aVal = a[sortField];
+        let bVal = b[sortField];
+        if (typeof aVal === 'string') {
+          aVal = aVal.toLowerCase();
+          bVal = bVal.toLowerCase();
+        } else {
+          aVal = parseFloat(aVal) || 0;
+          bVal = parseFloat(bVal) || 0;
+        }
+        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+      });
+    }
+
+    return allData;
+  };
+
+  const paginatedData = useMemo(() => {
+    const filtered = getFilteredData();
+    const startIndex = (currentPage - 1) * recordsPerPage;
+    const endIndex = startIndex + recordsPerPage;
+    return filtered.slice(startIndex, endIndex);
+  }, [varianceData, selectedCategory, searchQuery, sortField, sortDirection, currentPage, recordsPerPage, selectedCategoryForDrillDown, showTopPerformers, selectedVehicleForFilter]);
+
+  const totalPages = Math.ceil(getFilteredData().length / recordsPerPage);
+
+  // Chart clicks
+  const handleChartClick = (event, elements, type) => {
+    if (elements.length > 0) {
+      const clickedIndex = elements[0].index;
+      const chartData = type === 'kmpl' ? processKMPLData() : processLPHData();
+      const category = chartData.labels[clickedIndex];
+      setSelectedCategoryForDrillDown(category);
+      setDrillDownType(type);
+      setShowTopPerformers(true);
+      setSelectedVehicleForFilter(null);
+      setCurrentPage(1);
+    }
+  };
+
+  const handleVehicleClick = (event, elements) => {
+    if (elements.length > 0) {
+      const clickedIndex = elements[0].index;
+      const vehicleName = event.chart.data.labels[clickedIndex];
+      setSelectedVehicleForFilter(vehicleName);
+      setShowTopPerformers(false);
+      setSearchQuery('');
+      setCurrentPage(1);
+    }
+  };
+
+  const backToCategoryView = () => {
+    setSelectedVehicleForFilter(null);
+    setShowTopPerformers(true);
+    setCurrentPage(1);
+  };
+
+  const backToOverview = () => {
+    setSelectedCategoryForDrillDown(null);
+    setDrillDownType('');
+    setShowTopPerformers(false);
+    setSelectedVehicleForFilter(null);
+    setCurrentPage(1);
+  };
+
+  const clearAllFilters = () => {
+    setSelectedCategoryForDrillDown(null);
+    setDrillDownType('');
+    setShowTopPerformers(false);
+    setSelectedVehicleForFilter(null);
+    setSelectedCategory('all');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
+
+  const clearTableFilters = () => {
+    setSelectedCategory('all');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
+
+  // Row selection
+  const handleRowSelect = (vehicleName, isSelected) => {
+    const newSelection = new Set(selectedRowsForExport);
+    if (isSelected) newSelection.add(vehicleName);
+    else newSelection.delete(vehicleName);
+    setSelectedRowsForExport(newSelection);
+    setSelectAllRows(false);
+  };
+
+  const handleSelectAll = () => {
+    if (selectAllRows) {
+      setSelectedRowsForExport(new Set());
+    } else {
+      const allVehicleNames = new Set(paginatedData.map(item => item.vehicleName));
+      setSelectedRowsForExport(allVehicleNames);
+    }
+    setSelectAllRows(!selectAllRows);
+  };
+
+  // Sorting
+  const handleSort = (field) => {
+    if (sortField === field) setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    else { setSortField(field); setSortDirection('asc'); }
+  };
+
+  // Custom date handlers
+  const handleDateRangeChange = (field, value) => {
+    if (!value) return;
+    // Prevent selecting future/today
+    if (value > yesterdayISO) return;
+    if (field === 'from') {
+      setCustomFromDate(value);
+      if (customToDate && value > customToDate) {
+        setCustomToDate(value);
+      }
+    }
+    if (field === 'to') {
+      setCustomToDate(value);
+    }
+    setIsDateFilterApplied(false);
+  };
+
+  const applyDateFilter = (e) => {
+    e?.preventDefault?.();
+    // validate
+    if (!customFromDate || !customToDate) return;
+    if (customFromDate > customToDate) {
+      alert('From Date cannot be after To Date.');
+      return;
+    }
+    setIsDateFilterApplied(true); // triggers fetch via effect
+  };
+
+  const clearDateFilter = (e) => {
+    e?.preventDefault?.();
+    setCustomFromDate('');
+    setCustomToDate('');
+    setIsDateFilterApplied(false);
+    setDateRange('past7days'); // switches back to preset (auto-fetch)
+  };
+
+  // Export helpers
   const downloadFile = (blob, filename) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -239,7 +559,7 @@ const getDateRange = (period) => {
         <h1>Norms vs Consumption Report</h1>
         <div class="header-info">
           <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
-          <p><strong>Date Range:</strong> ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}</p>
+          <p><strong>Date Range:</strong> ${formatDateForDisplay(currentDateRange.from)} to ${formatDateForDisplay(currentDateRange.to)}</p>
           <p><strong>Total Records:</strong> ${data.length}</p>
           <p><strong>KMPL Records:</strong> ${varianceData.kmpl?.length || 0}</p>
           <p><strong>LPH Records:</strong> ${varianceData.lph?.length || 0}</p>
@@ -264,7 +584,6 @@ const getDateRange = (period) => {
       </body>
       </html>
     `;
-
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
     downloadFile(blob, filename);
   };
@@ -272,11 +591,10 @@ const getDateRange = (period) => {
   const exportToXLS = async (data, filename) => {
     try {
       const XLSX = await import('xlsx');
-      
       const worksheet_data = [
         ['Norms vs Consumption Report'],
         [`Report Generated: ${new Date().toLocaleString()}`],
-        [`Date Range: ${formatDate(currentDateRange.from)} to ${formatDate(currentDateRange.to)}`],
+        [`Date Range: ${formatDateForDisplay(currentDateRange.from)} to ${formatDateForDisplay(currentDateRange.to)}`],
         [`Total Records: ${data.length}`],
         [`KMPL Records: ${varianceData.kmpl?.length || 0}`],
         [`LPH Records: ${varianceData.lph?.length || 0}`],
@@ -294,12 +612,10 @@ const getDateRange = (period) => {
           parseFloat(item.varianceValue) > 0.5 ? 'Over-performing' : 'Well-performing'
         ])
       ];
-
       const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Norms vs Consumption');
       XLSX.writeFile(workbook, filename);
-      
     } catch (error) {
       console.error('XLS export error:', error);
       alert('XLS export failed. Please install: npm install xlsx');
@@ -311,15 +627,11 @@ const getDateRange = (period) => {
       alert('No data available to export.');
       return;
     }
-
     setIsExporting(true);
-    
     try {
       const exportData = getFilteredData();
       const timestamp = new Date().toISOString().split('T')[0];
-      
       let filename;
-      
       switch (selectedExportFormat) {
         case 'csv':
           filename = `norms-vs-consumption-${timestamp}.csv`;
@@ -336,10 +648,8 @@ const getDateRange = (period) => {
         default:
           throw new Error('Invalid export format selected');
       }
-      
       alert(`Export completed successfully! File: ${filename}`);
       setShowExportModal(false);
-      
     } catch (error) {
       console.error('Export error:', error);
       alert('Export failed: ' + error.message);
@@ -348,497 +658,50 @@ const getDateRange = (period) => {
     }
   };
 
-const processKMPLData = () => {
-  const data = varianceData.chartKmpl || [];
-  if (!data.length) return null;
-
-  const categories = data.map(item => item.name);
-  const normsData = data.map(item => parseFloat(item.norms) || 0);
-  const consumedData = data.map(item => parseFloat(item.consumption) || 0);
-
-  if (normsData.every(val => !val) && consumedData.every(val => !val)) return null;
-
-  return {
-    labels: categories,
-    datasets: [
-      {
-        label: 'Norms Value',
-        data: normsData,
-        backgroundColor: 'rgba(34, 197, 94, 0.8)',
-        borderColor: 'rgba(34, 197, 94, 1)',
-        borderWidth: 1,
-      },
-      {
-        label: 'Consumed Value',
-        data: consumedData,
-        backgroundColor: 'rgba(239, 68, 68, 0.8)',
-        borderColor: 'rgba(239, 68, 68, 1)',
-        borderWidth: 1,
-      }
-    ]
-  };
-};
-
-const processLPHData = () => {
-  const data = varianceData.chartLph || [];
-  if (!data.length) return null;
-
-  const categories = data.map(item => item.name);
-  const normsData = data.map(item => parseFloat(item.norms) || 0);
-  const consumedData = data.map(item => parseFloat(item.consumption) || 0);
-
-  if (normsData.every(val => !val) && consumedData.every(val => !val)) return null;
-
-  return {
-    labels: categories,
-    datasets: [
-      {
-        label: 'Norms Value (LPH)',
-        data: normsData,
-        backgroundColor: 'rgba(34, 197, 94, 0.8)',
-        borderColor: 'rgba(34, 197, 94, 1)',
-        borderWidth: 1,
-      },
-      {
-        label: 'Consumed Value (LPH)',
-        data: consumedData,
-        backgroundColor: 'rgba(239, 68, 68, 0.8)',
-        borderColor: 'rgba(239, 68, 68, 1)',
-        borderWidth: 1,
-      }
-    ]
-  };
-};
-
-  const getDrillDownData = (category, type) => {
-    const dataSource = type === 'kmpl' ? varianceData.kmpl : varianceData.lph;
-    const categoryData = dataSource?.filter(item => item.vehicleCategory === category) || [];
-    
-    // Sort by variance
-    const sortedData = [...categoryData].sort((a, b) => {
-        return parseFloat(a.varianceValue) - parseFloat(b.varianceValue);
-    });
-    
-    // Filter for underperforming (variance > 0) and overperforming (variance < 0)
-    const underPerforming = sortedData.filter(item => parseFloat(item.varianceValue) > 0).slice(0, 5);
-    const overPerforming = sortedData.filter(item => parseFloat(item.varianceValue) < 0).slice(-5).reverse();
-    
-    const createChartData = (vehicles, label) => ({
-        labels: vehicles.map(v => v.vehicleName),
-        datasets: [{
-            label: `${label} - Variance`,
-            data: vehicles.map(v => parseFloat(v.varianceValue)),
-            backgroundColor: vehicles.map(v => 
-                parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(34, 197, 94, 0.8)'
-            ),
-            borderColor: vehicles.map(v => 
-                parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 1)' : 'rgba(34, 197, 94, 1)'
-            ),
-            borderWidth: 1,
-        }]
-    });
-
-    return {
-        underPerforming: createChartData(underPerforming, 'Under Performing'),
-        overPerforming: createChartData(overPerforming, 'Over Performing'),
-        underPerformingData: underPerforming,
-        overPerformingData: overPerforming,
-        allCategoryData: categoryData
-    };
-};
-  
-  // Calculate performance metrics for dynamic cards
-  const getPerformanceMetrics = () => {
-    let dataToAnalyze = [];
-    
-    // Get the appropriate data based on chart type
-    if (chartType === 'both') {
-      dataToAnalyze = [...(varianceData.kmpl || []), ...(varianceData.lph || [])];
-    } else if (chartType === 'kmpl') {
-      dataToAnalyze = varianceData.kmpl || [];
-    } else if (chartType === 'lph') {
-      dataToAnalyze = varianceData.lph || [];
-    }
-
-    // Categorize performance based on the filtered data
-    const underPerforming = dataToAnalyze.filter(item => parseFloat(item.varianceValue) < -0.5);
-    const overPerforming = dataToAnalyze.filter(item => parseFloat(item.varianceValue) > 0.5);
-    const wellPerforming = dataToAnalyze.filter(item => 
-      parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5
-    );
-
-    return {
-      total: dataToAnalyze.length,
-      underPerforming: underPerforming.length,
-      overPerforming: overPerforming.length,
-      wellPerforming: wellPerforming.length,
-      // These should show individual totals regardless of chart type selection
-      kmplTotal: varianceData.kmpl?.length || 0,
-      lphTotal: varianceData.lph?.length || 0,
-      // For the performance breakdown in cards, use the filtered data
-      filteredTotal: dataToAnalyze.length
-    };
-  };
-
-const fetchVarianceData = async () => {
-  try {
-    setLoading(true);
-    setError(null);
-
-    const { fromDate, toDate } = getEffectiveDateRange();
-    setCurrentDateRange({ from: fromDate, to: toDate });
-
-    if (!fromDate || !toDate) {
-      setError('Please select valid from and to dates');
-      return;
-    }
-
-    const tableData = await getVarianceForVehicle(fromDate, toDate);
-
-    let chartData = {};
-    try {
-      chartData = await getNormsConsumption(fromDate, toDate);
-    } catch (e) {
-      chartData = {};
-    }
-
-    setVarianceData({
-      kmpl: tableData.kmpl || [],
-      lph: tableData.lph || [],
-      chartKmpl: chartData.kmpl || [],
-      chartLph: chartData.lph || [],
-    });
-  } catch (err) {
-    console.error('❌ Error fetching data:', err);
-    setError(err.message);
-  } finally {
-    setLoading(false);
-  }
-};
-
-useEffect(() => {
-  fetchVarianceData();
-  // eslint-disable-next-line
-}, [dateRange, customFromDate, customToDate, isDateFilterApplied]);
-
-  // Enhanced filter and search data with drill-down support
-  const getFilteredData = () => {
-    // Only use KMPL and LPH data, exclude other
-    let allData = [...(varianceData.kmpl || []), ...(varianceData.lph || [])];
-    
-    // Apply drill-down filters first
-    if (selectedVehicleForFilter) {
-      // If a specific vehicle is selected, show only that vehicle
-      allData = allData.filter(item => item.vehicleName === selectedVehicleForFilter);
-    } else if (selectedCategoryForDrillDown && showTopPerformers) {
-      // If showing top performers, show top 5 under and over performing vehicles
-      const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
-      const topPerformers = [...drillDownData.underPerformingData, ...drillDownData.overPerformingData];
-      allData = allData.filter(item => 
-        topPerformers.some(topItem => topItem.vehicleName === item.vehicleName)
-      );
-    }
-    
-    // Apply category filter (this should work independently)
-    if (selectedCategory !== 'all') {
-      allData = allData.filter(item => item.vehicleCategory === selectedCategory);
-    }
-    
-    // Apply search filter
-    if (searchQuery) {
-      allData = allData.filter(item => 
-        item.vehicleName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.vehicleCategory?.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-
-    // Apply sorting
-    if (sortField) {
-      allData.sort((a, b) => {
-        let aVal = a[sortField];
-        let bVal = b[sortField];
-        
-        if (typeof aVal === 'string') {
-          aVal = aVal.toLowerCase();
-          bVal = bVal.toLowerCase();
-        } else {
-          aVal = parseFloat(aVal) || 0;
-          bVal = parseFloat(bVal) || 0;
-        }
-        
-        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
-
-    return allData;
-  };
-
-  // Pagination logic
-  const paginatedData = useMemo(() => {
-    const filtered = getFilteredData();
-    const startIndex = (currentPage - 1) * recordsPerPage;
-    const endIndex = startIndex + recordsPerPage;
-    return filtered.slice(startIndex, endIndex);
-  }, [varianceData, selectedCategory, searchQuery, sortField, sortDirection, currentPage, recordsPerPage, selectedCategoryForDrillDown, showTopPerformers, selectedVehicleForFilter]);
-
-  const totalPages = Math.ceil(getFilteredData().length / recordsPerPage);
-
-  // Enhanced chart click handlers
-  const handleChartClick = (event, elements, type) => {
-    if (elements.length > 0) {
-      const clickedIndex = elements[0].index;
-      const chartData = type === 'kmpl' ? processKMPLData() : processLPHData();
-      const category = chartData.labels[clickedIndex];
-      
-      setSelectedCategoryForDrillDown(category);
-      setDrillDownType(type);
-      setShowTopPerformers(true);
-      setSelectedVehicleForFilter(null);
-      setCurrentPage(1);
-    }
-  };
-
-  // Handle vehicle selection from drill-down charts
-  const handleVehicleClick = (event, elements, performanceData) => {
-    if (elements.length > 0) {
-      const clickedIndex = elements[0].index;
-      const vehicleName = event.chart.data.labels[clickedIndex];
-      
-      setSelectedVehicleForFilter(vehicleName);
-      setShowTopPerformers(false);
-      setSearchQuery('');
-      setCurrentPage(1);
-    }
-  };
-
-  // Navigate back to category view from vehicle view
-  const backToCategoryView = () => {
-    setSelectedVehicleForFilter(null);
-    setShowTopPerformers(true);
-    setCurrentPage(1);
-  };
-
-  // Navigate back to overview from drill-down
-  const backToOverview = () => {
-    setSelectedCategoryForDrillDown(null);
-    setDrillDownType('');
-    setShowTopPerformers(false);
-    setSelectedVehicleForFilter(null);
-    setCurrentPage(1);
-  };
-
-  // Clear all filters
-  const clearAllFilters = () => {
-    setSelectedCategoryForDrillDown(null);
-    setDrillDownType('');
-    setShowTopPerformers(false);
-    setSelectedVehicleForFilter(null);
-    setSelectedCategory('all');
-    setSearchQuery('');
-    setCurrentPage(1);
-  };
-
-  // Clear table filters only (keep chart drill-down state)
-  const clearTableFilters = () => {
-    setSelectedCategory('all');
-    setSearchQuery('');
-    setCurrentPage(1);
-  };
-
-  // Row selection handlers
-  const handleRowSelect = (vehicleName, isSelected) => {
-    const newSelection = new Set(selectedRowsForExport);
-    if (isSelected) {
-      newSelection.add(vehicleName);
-    } else {
-      newSelection.delete(vehicleName);
-    }
-    setSelectedRowsForExport(newSelection);
-    setSelectAllRows(false);
-  };
-
-  const handleSelectAll = () => {
-    if (selectAllRows) {
-      setSelectedRowsForExport(new Set());
-    } else {
-      const allVehicleNames = new Set(paginatedData.map(item => item.vehicleName));
-      setSelectedRowsForExport(allVehicleNames);
-    }
-    setSelectAllRows(!selectAllRows);
-  };
-
-  const handleSort = (field) => {
-    if (sortField === field) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
-  };
-
-  const handleDateRangeChange = (field, value) => {
-    if (field === 'from') setCustomFromDate(value);
-    if (field === 'to') setCustomToDate(value);
-    setIsDateFilterApplied(false);
-  };
-
-  const applyDateFilter = () => {
-    if (customFromDate && customToDate) {
-      setIsDateFilterApplied(true);
-      setShowCustomCalendar(false);
-    }
-  };
-
-  const clearDateFilter = () => {
-    setCustomFromDate('');
-    setCustomToDate('');
-    setIsDateFilterApplied(false);
-    setDateRange('past7days');
-    setShowCustomCalendar(false);
-  };
-
-  // Export Modal Component (following Theft page pattern)
-  const ExportModal = () => (
-    <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
-      <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
-        
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Select Export Format:
-            </label>
-            <div className="space-y-2">
-              {[
-                { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
-                { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
-                { value: 'html', label: 'HTML Report', icon: '🌐' }
-              ].map(format => (
-                <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
-                  <input
-                    type="radio"
-                    value={format.value}
-                    checked={selectedExportFormat === format.value}
-                    onChange={(e) => setSelectedExportFormat(e.target.value)}
-                    className="text-blue-600 focus:ring-blue-500"
-                  />
-                  <span className="text-sm">{format.icon} {format.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-            <p className="text-sm text-blue-700">
-              <strong>Records to export:</strong> {getFilteredData().length} variance records
-            </p>
-            <p className="text-xs text-blue-600 mt-1">
-              Date Range: {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)-1}
-            </p>
-          </div>
-        </div>
-        
-        <div className="flex space-x-3 mt-6">
-          <button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
-          >
-            {isExporting ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                <span>Exporting...</span>
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4" />
-                <span>Export</span>
-              </>
-            )}
-          </button>
-          <button
-            onClick={() => setShowExportModal(false)}
-            disabled={isExporting}
-            className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
   const kmplChartData = processKMPLData();
   const lphChartData = processLPHData();
   const filteredData = getFilteredData();
   const performanceMetrics = getPerformanceMetrics();
-  
-  // All categories for dropdown (only from KMPL and LPH data)
+
   const allCategories = [...new Set([...(varianceData.kmpl || []), ...(varianceData.lph || [])]
     .map(item => item.vehicleCategory).filter(Boolean))];
 
   const chartOptions = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'top',
-      },
-      title: {
-        display: true,
-        text: 'Norms vs Consumption Analysis'
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-      },
-    }
+    plugins: { legend: { position: 'top' }, title: { display: true, text: 'Norms vs Consumption Analysis' } },
+    scales: { y: { beginAtZero: true } }
   };
 
   const drillDownChartOptions = {
     responsive: true,
     maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        position: 'top',
-      },
-      title: {
-        display: true,
-        text: `Top 5 Vehicles Performance - ${selectedCategoryForDrillDown}`
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-      },
-    }
+    plugins: { legend: { position: 'top' }, title: { display: true, text: `Top 5 Vehicles Performance - ${selectedCategoryForDrillDown}` } },
+    scales: { y: { beginAtZero: true } }
   };
+
+  // Days label for the banner (match Consumption page style)
+  const daysLabel = (() => {
+    const { from, to } = currentDateRange;
+    const n = daysBetweenInclusive(from, to);
+    return n ? `(${n} days)` : '';
+  })();
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6 space-y-4 lg:space-y-0">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-            <BarChart3 className="w-6 h-6 text-white" />
-          </div>
           <div>
             <h2 className="text-xl font-semibold text-gray-900">Norms vs Consumption Dashboard</h2>
             <div className="text-sm text-gray-500 flex items-center">
               <span>Real-time fuel efficiency monitoring</span>
-              <span className="ml-2 inline-flex items-center">
-                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-1 inline-block"></span>
-                <span>Live</span>
-              </span>
             </div>
           </div>
         </div>
-        
+
         <div className="flex flex-wrap items-center gap-3">
-          {/* Chart Type Selector */}
+          {/* Chart Type */}
           <select 
             value={chartType}
             onChange={(e) => {
@@ -852,13 +715,14 @@ useEffect(() => {
             <option value="lph">LPH Only</option>
           </select>
 
+          {/* Date Range Selector */}
           <select 
             value={dateRange}
             onChange={(e) => {
-              setDateRange(e.target.value);
-              if (e.target.value !== 'custom') {
-                setShowCustomCalendar(false);
-                setIsDateFilterApplied(false);
+              const val = e.target.value;
+              setDateRange(val);
+              if (val !== 'custom') {
+                setIsDateFilterApplied(false); // preset fetch handled by effect
               }
             }}
             className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -868,46 +732,22 @@ useEffect(() => {
             <option value="past90days">Past 90 days</option>
             <option value="custom">Custom Range</option>
           </select>
-          
-          {dateRange === 'custom' && (
-            <button 
-              onClick={() => setShowCustomCalendar(!showCustomCalendar)}
-              className="flex items-center space-x-1 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 transition-colors"
-            >
-              <Calendar className="w-4 h-4" />
-              <span>Select Dates</span>
-            </button>
-          )}
-          
-          <button 
-            onClick={fetchVarianceData}
-            disabled={loading}
-            className="flex items-center space-x-1 px-3 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white rounded-lg text-sm font-medium transition-colors"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
         </div>
       </div>
 
-      {/* Date Range Display (following Theft page pattern) */}
+      {/* Date Range Banner (match Consumption page style) */}
       {currentDateRange.from && currentDateRange.to && (
-        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-          <div className="flex items-center space-x-2">
-            <Calendar className="w-4 h-4 text-blue-600" />
-            <span className="text-sm font-medium text-blue-700">Date Range:</span>
-            <span className="text-sm font-bold text-blue-900">
-              {formatDate(currentDateRange.from)} to {formatDate(currentDateRange.to)}
-            </span>
-            <span className="text-xs text-blue-600">
-              ({dateRange === 'custom' ? 'Custom Range' : dateRange.replace('past', '').replace('days', ' days')})
+        <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-blue-700 font-medium">
+              📅 Current Range: {currentDateRange.from} to {currentDateRange.to}
             </span>
           </div>
         </div>
       )}
 
-      {/* Custom Date Range Picker */}
-      {showCustomCalendar && dateRange === 'custom' && (
+      {/* Custom Date Range Picker — visible immediately when 'custom' */}
+      {dateRange === 'custom' && (
         <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             <div>
@@ -915,6 +755,7 @@ useEffect(() => {
               <input
                 type="date"
                 value={customFromDate}
+                max={customToDate || yesterdayISO}      // cannot go beyond 'to' or yesterday
                 onChange={(e) => handleDateRangeChange('from', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
@@ -924,6 +765,8 @@ useEffect(() => {
               <input
                 type="date"
                 value={customToDate}
+                min={customFromDate || undefined}        // cannot be before 'from'
+                max={yesterdayISO}                       // up to yesterday only
                 onChange={(e) => handleDateRangeChange('to', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
@@ -932,6 +775,7 @@ useEffect(() => {
           <div className="flex items-center justify-between">
             <div className="flex space-x-3">
               <button
+                type="button"
                 onClick={applyDateFilter}
                 disabled={!customFromDate || !customToDate}
                 className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
@@ -939,6 +783,7 @@ useEffect(() => {
                 Apply Filter
               </button>
               <button
+                type="button"
                 onClick={clearDateFilter}
                 className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
               >
@@ -955,11 +800,10 @@ useEffect(() => {
         </div>
       )}
 
-      {/* Loading and Error States */}
+      {/* Loading & Error */}
       {loading && (
-        <div className="flex justify-center items-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-          <span className="ml-3 text-gray-600">Loading variance data...</span>
+        <div className="py-10">
+          <LoadingSpinner label="Loading variance data..." /> {/* common spinner */}
         </div>
       )}
 
@@ -968,6 +812,7 @@ useEffect(() => {
           <div className="flex items-center justify-between">
             <span>❌ Error: {error}</span>
             <button 
+              type="button"
               onClick={fetchVarianceData}
               className="ml-4 px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition-colors"
             >
@@ -979,9 +824,8 @@ useEffect(() => {
 
       {!loading && !error && (
         <>
-          {/* Dynamic Responsive Summary Cards - Only KMPL, LPH, and Current View */}
+          {/* Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            {/* KMPL Records Card */}
             {(chartType === 'both' || chartType === 'kmpl') && (
               <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                 <div className="flex items-center justify-between mb-4">
@@ -993,10 +837,9 @@ useEffect(() => {
                     <Truck className="w-7 h-7 text-white" />
                   </div>
                 </div>
-                       </div>
+              </div>
             )}
 
-            {/* LPH Records Card */}
             {(chartType === 'both' || chartType === 'lph') && (
               <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                 <div className="flex items-center justify-between mb-4">
@@ -1008,11 +851,9 @@ useEffect(() => {
                     <Activity className="w-7 h-7 text-white" />
                   </div>
                 </div>
-                
               </div>
             )}
 
-            {/* Current View Card */}
             <div className="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl p-6 border border-orange-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
               <div className="flex items-center justify-between">
                 <div>
@@ -1028,7 +869,8 @@ useEffect(() => {
                 </div>
               </div>
             </div>
-             {(chartType === 'both' || chartType === 'lph') && (
+
+            {(chartType === 'both' || chartType === 'lph') && (
               <div className="bg-yellow-50  rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-md font-medium">
@@ -1069,14 +911,12 @@ useEffect(() => {
             )}
           </div>
 
-          {/* Enhanced Navigation and Filter Status - Moved after cards */}
+          {/* Filters banner */}
           {(selectedCategoryForDrillDown || selectedVehicleForFilter || searchQuery || selectedCategory !== 'all') && (
             <div className="mb-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-lg">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center space-x-3">
-                  <div className="text-lg font-semibold text-indigo-800">
-                    🔍 Current View:
-                  </div>
+                  <div className="text-lg font-semibold text-indigo-800">🔍 Current View:</div>
                   <div className="flex flex-wrap items-center gap-2">
                     {selectedVehicleForFilter && (
                       <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
@@ -1101,9 +941,9 @@ useEffect(() => {
                   </div>
                 </div>
                 <div className="flex items-center space-x-2">
-                  {/* Navigation buttons */}
                   {selectedVehicleForFilter && selectedCategoryForDrillDown && (
                     <button 
+                      type="button"
                       onClick={backToCategoryView}
                       className="flex items-center space-x-1 px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
                     >
@@ -1113,6 +953,7 @@ useEffect(() => {
                   )}
                   {selectedCategoryForDrillDown && (
                     <button 
+                      type="button"
                       onClick={backToOverview}
                       className="flex items-center space-x-1 px-3 py-2 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-medium rounded-lg transition-colors"
                     >
@@ -1121,6 +962,7 @@ useEffect(() => {
                     </button>
                   )}
                   <button 
+                    type="button"
                     onClick={clearAllFilters}
                     className="flex items-center space-x-1 px-3 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded-lg transition-colors"
                   >
@@ -1132,10 +974,9 @@ useEffect(() => {
             </div>
           )}
 
-          {/* Charts Section */}
+          {/* Charts */}
           {!selectedCategoryForDrillDown ? (
             <div className={`grid grid-cols-1 ${(chartType === 'both' && kmplChartData && lphChartData) ? 'lg:grid-cols-2' : ''} gap-8 mb-8`}>
-              {/* KMPL Chart */}
               {(chartType === 'both' || chartType === 'kmpl') && kmplChartData && (
                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
@@ -1155,7 +996,6 @@ useEffect(() => {
                 </div>
               )}
 
-              {/* LPH Chart */}
               {(chartType === 'both' || chartType === 'lph') && lphChartData && (
                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
@@ -1176,13 +1016,11 @@ useEffect(() => {
               )}
             </div>
           ) : (
-            /* Drill-down Charts */
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
               {(() => {
                 const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
                 return (
                   <>
-                   {/* Over Performing Chart */}
                     <div className="bg-white p-6 rounded-xl border border-green-200 shadow-lg">
                       <h3 className="text-lg font-semibold text-green-800 mb-4 flex items-center">
                         <TrendingUp className="w-5 h-5 mr-2 text-green-600" />
@@ -1194,25 +1032,24 @@ useEffect(() => {
                           data={drillDownData.overPerforming} 
                           options={{
                             ...drillDownChartOptions,
-                            onClick: (event, elements) => handleVehicleClick(event, elements, drillDownData.overPerformingData)
+                            onClick: (event, elements) => handleVehicleClick(event, elements)
                           }} 
                         />
                       </div>
                     </div>
-                    {/* Under Performing Chart */}
+
                     <div className="bg-white p-6 rounded-xl border border-red-200 shadow-lg">
                       <h3 className="text-lg font-semibold text-red-800 mb-4 flex items-center">
                         <AlertTriangle className="w-5 h-5 mr-2 text-red-600" />
                         Top 5 Under Performing
                         <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
                       </h3>
-                      
                       <div className="h-80">
                         <Bar 
                           data={drillDownData.underPerforming} 
                           options={{
                             ...drillDownChartOptions,
-                            onClick: (event, elements) => handleVehicleClick(event, elements, drillDownData.underPerformingData)
+                            onClick: (event, elements) => handleVehicleClick(event, elements)
                           }} 
                         />
                       </div>
@@ -1287,9 +1124,9 @@ useEffect(() => {
                 </select>
               </div>
 
-              {/* Clear Table Filters Button */}
               {(selectedCategory !== 'all' || searchQuery) && (
                 <button 
+                  type="button"
                   onClick={clearTableFilters}
                   className="flex items-center space-x-1 px-3 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg transition-colors"
                 >
@@ -1301,6 +1138,7 @@ useEffect(() => {
             
             <div className="flex items-center space-x-4">
               <button
+                type="button"
                 onClick={() => setShowExportModal(true)}
                 disabled={loading || filteredData.length === 0}
                 className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
@@ -1332,6 +1170,7 @@ useEffect(() => {
                     <tr>
                       <th className="px-6 py-4 text-left">
                         <button
+                          type="button"
                           onClick={handleSelectAll}
                           className="flex items-center space-x-2 hover:text-gray-800"
                         >
@@ -1340,6 +1179,7 @@ useEffect(() => {
                       </th>
                       <th className="px-6 py-4 text-left">
                         <button 
+                          type="button"
                           onClick={() => handleSort('vehicleName')}
                           className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
                         >
@@ -1352,6 +1192,7 @@ useEffect(() => {
                       </th>
                       <th className="px-6 py-4 text-left">
                         <button 
+                          type="button"
                           onClick={() => handleSort('normsValue')}
                           className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
                         >
@@ -1361,6 +1202,7 @@ useEffect(() => {
                       </th>
                       <th className="px-6 py-4 text-left">
                         <button 
+                          type="button"
                           onClick={() => handleSort('consumedValue')}
                           className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
                         >
@@ -1370,6 +1212,7 @@ useEffect(() => {
                       </th>
                       <th className="px-6 py-4 text-left">
                         <button 
+                          type="button"
                           onClick={() => handleSort('varianceValue')}
                           className="flex items-center space-x-1 text-xs font-bold text-gray-600 uppercase tracking-wider hover:text-gray-800"
                         >
@@ -1388,6 +1231,7 @@ useEffect(() => {
                         }`}>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <button
+                              type="button"
                               onClick={() => handleRowSelect(item.vehicleName, !selectedRowsForExport.has(item.vehicleName))}
                               className="hover:text-gray-800"
                             >
@@ -1442,6 +1286,7 @@ useEffect(() => {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-right">
                             <button 
+                              type="button"
                               onClick={() => setExpandedRow(expandedRow === index ? null : index)}
                               className="text-gray-500 hover:text-gray-700 transition-colors"
                             >
@@ -1501,6 +1346,7 @@ useEffect(() => {
               
               <div className="flex items-center space-x-2">
                 <button
+                  type="button"
                   onClick={() => setCurrentPage(currentPage - 1)}
                   disabled={currentPage === 1}
                   className="flex items-center px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -1512,18 +1358,14 @@ useEffect(() => {
                 <div className="flex items-center space-x-1">
                   {[...Array(Math.min(5, totalPages))].map((_, i) => {
                     let pageNum;
-                    if (totalPages <= 5) {
-                      pageNum = i + 1;
-                    } else if (currentPage <= 3) {
-                      pageNum = i + 1;
-                    } else if (currentPage >= totalPages - 2) {
-                      pageNum = totalPages - 4 + i;
-                    } else {
-                      pageNum = currentPage - 2 + i;
-                    }
+                    if (totalPages <= 5) pageNum = i + 1;
+                    else if (currentPage <= 3) pageNum = i + 1;
+                    else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
+                    else pageNum = currentPage - 2 + i;
                     
                     return (
                       <button
+                        type="button"
                         key={pageNum}
                         onClick={() => setCurrentPage(pageNum)}
                         className={`px-3 py-2 text-sm rounded-lg transition-colors ${
@@ -1539,6 +1381,7 @@ useEffect(() => {
                 </div>
                 
                 <button
+                  type="button"
                   onClick={() => setCurrentPage(currentPage + 1)}
                   disabled={currentPage === totalPages}
                   className="flex items-center px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -1551,7 +1394,77 @@ useEffect(() => {
           )}
 
           {/* Export Modal */}
-          {showExportModal && <ExportModal />}
+          {showExportModal && (
+            <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50`}>
+              <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+                <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+                
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Select Export Format:
+                    </label>
+                    <div className="space-y-2">
+                      {[
+                        { value: 'csv', label: 'CSV (Excel Compatible)', icon: '📊' },
+                        { value: 'xls', label: 'Excel (.xlsx)', icon: '📈' },
+                        { value: 'html', label: 'HTML Report', icon: '🌐' }
+                      ].map(format => (
+                        <label key={format.value} className="flex items-center space-x-3 cursor-pointer">
+                          <input
+                            type="radio"
+                            value={format.value}
+                            checked={selectedExportFormat === format.value}
+                            onChange={(e) => setSelectedExportFormat(e.target.value)}
+                            className="text-blue-600 focus:ring-blue-500"
+                          />
+                          <span className="text-sm">{format.icon} {format.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                    <p className="text-sm text-blue-700">
+                      <strong>Records to export:</strong> {getFilteredData().length} variance records
+                    </p>
+                    <p className="text-xs text-blue-600 mt-1">
+                      Date Range: {formatDateForDisplay(currentDateRange.from)} to {formatDateForDisplay(currentDateRange.to)}
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="flex space-x-3 mt-6">
+                  <button
+                    type="button"
+                    onClick={handleExport}
+                    disabled={isExporting}
+                    className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+                  >
+                    {isExporting ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                        <span>Exporting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="w-4 h-4" />
+                        <span>Export</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowExportModal(false)}
+                    disabled={isExporting}
+                    className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Footer */}
           <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">

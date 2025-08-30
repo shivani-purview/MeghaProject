@@ -37,9 +37,6 @@ const Navbar = () => {
         <div className="flex items-center space-x-4">
           <div className="flex items-center space-x-3">
             <h1 className="text-xl font-semibold text-gray-800">SuperAdmin Dashboard</h1>
-            <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-medium">
-              Production
-            </span>
           </div>
         </div>
 

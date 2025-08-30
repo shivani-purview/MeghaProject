@@ -22,34 +22,56 @@ const toDDMMYYYY = (dateString) => {
     return `${day}/${month}/${year}`;
 };
 
-const formatDateForDisplay = (date) => date.toISOString().split('T')[0];
+const formatDateForDisplay = (date) => date.toISOString().split('T');
 
-const getDateRange = (period) => {
-  const today = new Date();
-  const fromDate = new Date(today);
-
-  switch (period) {
-    case 'past7days':
-      fromDate.setDate(today.getDate() - 7);
-      break;
-    case 'past30days':
-      fromDate.setDate(today.getDate() - 30);
-      break;
-    case 'past90days':
-      fromDate.setDate(today.getDate() - 90);
-      break;
-    default:
-      fromDate.setDate(today.getDate() - 7);
-  }
-
-  return {
-    fromDate: formatDateForDisplay(fromDate),
-    toDate: formatDateForDisplay(today),
-  };
+const getYesterday = () => {
+  const d = new Date();
+  d.setHours(0,0,0,0);
+  d.setDate(d.getDate() - 1);
+  return d;
 };
 
+const getDateRange = (period, customFrom=null, customTo=null) => {
+  const end = getYesterday();
+  const start = new Date(end);
+  switch (period) {
+    case 'past1day':
+      start.setDate(end.getDate() - 0);
+      break;
+    case 'past2days':
+      start.setDate(end.getDate() - 1);
+      break;
+    case 'past3days':
+      start.setDate(end.getDate() - 2);
+      break;
+    case 'past7days':
+      start.setDate(end.getDate() - 6);
+      break;
+    case 'past30days':
+      start.setDate(end.getDate() - 29);
+      break;
+    case 'past90days':
+      start.setDate(end.getDate() - 89);
+      break;
+    case 'custom':
+      if (customFrom && customTo) {
+        const from = new Date(customFrom);
+        const to = new Date(customTo);
+        const max = end;
+        const safeTo = to > max ? max : to;
+        const safeFrom = from > safeTo ? safeTo : from;
+        return { fromDate: formatDateForDisplay(safeFrom), toDate: formatDateForDisplay(safeTo) };
+      }
+      break;
+    default:
+      start.setDate(end.getDate() - 1); // default to past1days
+  }
+  return { fromDate: formatDateForDisplay(start), toDate: formatDateForDisplay(end) };
+};
+
+
 const DailyLogs = () => {
-    const [dateRange, setDateRange] = useState('past7days');
+    const [dateRange, setDateRange] = useState('past1days');
     const [ownedOrHiredFilter, setOwnedOrHiredFilter] = useState("Both");
     const [selectedEquipmentType, setSelectedEquipmentType] = useState("all");
     const [dailyLogs, setDailyLogs] = useState([]);
@@ -67,7 +89,12 @@ const DailyLogs = () => {
     const [customExportCount, setCustomExportCount] = useState('');
     const [isExporting, setIsExporting] = useState(false);
 
-    const { fromDate: effectiveFrom, toDate: effectiveTo } = getDateRange(dateRange);
+    // State
+    const [customFrom, setCustomFrom] = useState('');
+    const [customTo, setCustomTo] = useState('');
+
+    // Use custom range when selected
+    const { fromDate: effectiveFrom, toDate: effectiveTo } = getDateRange(dateRange, customFrom, customTo);
 
     const getDailyLogs = async () => {
         setLoading(true);
@@ -512,12 +539,42 @@ const DailyLogs = () => {
                     onChange={(e) => setDateRange(e.target.value)}
                     className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                 >
+                    <option value="past1day">Past 1 day</option>
+                    <option value="past2days">Past 2 days</option>
+                    <option value="past3days">Past 3 days</option>
                     <option value="past7days">Past 7 days</option>
                     <option value="past30days">Past 30 days</option>
                     <option value="past90days">Past 90 days</option>
                     <option value="custom">Custom range…</option>
                 </select>
             </div>
+
+            {dateRange === 'custom' && (
+            <div className="w-full sm:w-auto flex items-center gap-2">
+                <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                max={formatDateForDisplay(new Date(new Date().setDate(new Date().getDate()-1)))}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+                <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                min={customFrom || undefined}
+                max={formatDateForDisplay(new Date(new Date().setDate(new Date().getDate()-1)))}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+                <button
+                onClick={() => { if (customFrom && customTo) setDateRange('custom'); }}
+                className="px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md text-sm font-medium"
+                >
+                Apply
+                </button>
+            </div>
+            )}
+
             
             {loading && <LoadingSpinner label="Loading daily logs..." />}
 

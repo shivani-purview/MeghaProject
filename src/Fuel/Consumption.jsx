@@ -29,27 +29,29 @@ const numOrNil = (v) => {
 /* -------- date helpers (connected everywhere) -------- */
 const formatDateForDisplay = (date) => date.toISOString().split('T')[0]; // YYYY-MM-DD
 
+// UPDATED: all presets end at "yesterday" (inclusive). Start is inclusive window-length-1.
 const getDateRange = (period) => {
-  const today = new Date();
-  const fromDate = new Date(today);
+  const end = new Date();      // today
+  end.setDate(end.getDate() - 1); // move to yesterday
+  const start = new Date(end);
 
   switch (period) {
     case 'past7days':
-      fromDate.setDate(today.getDate() - 7);
+      start.setDate(end.getDate() - 6);   // yesterday minus 6 => 7 days inclusive
       break;
     case 'past30days':
-      fromDate.setDate(today.getDate() - 30);
+      start.setDate(end.getDate() - 29);  // 30 days inclusive
       break;
     case 'past90days':
-      fromDate.setDate(today.getDate() - 90);
+      start.setDate(end.getDate() - 89);  // 90 days inclusive
       break;
     default:
-      fromDate.setDate(today.getDate() - 7);
+      start.setDate(end.getDate() - 6);   // default to past 7 days inclusive
   }
 
   return {
-    fromDate: formatDateForDisplay(fromDate),
-    toDate: formatDateForDisplay(today),
+    fromDate: formatDateForDisplay(start),
+    toDate: formatDateForDisplay(end),
   };
 };
 
@@ -137,11 +139,18 @@ const Consumption = () => {
   const [customToDate, setCustomToDate] = useState('');
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
 
+  // NEW: yesterday ISO to cap custom picker and validations
+  const yesterdayIso = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return formatDateForDisplay(d);
+  }, []);
+
   const getEffectiveDateRange = () => {
     if (dateRange === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
       return { fromDate: customFromDate, toDate: customToDate };
     }
-    return getDateRange(dateRange);
+    return getDateRange(dateRange); // presets now end at yesterday
   };
   const { fromDate: effectiveFrom, toDate: effectiveTo } = getEffectiveDateRange();
 
@@ -161,6 +170,8 @@ const Consumption = () => {
   const applyDateFilter = () => {
     if (!customFromDate || !customToDate) return;
     if (new Date(customFromDate) > new Date(customToDate)) return;
+    // NEW: block selecting a "to" after yesterday
+    if (new Date(customToDate) > new Date(yesterdayIso)) return;
     setIsDateFilterApplied(true);
     setShowCustomCalendar(false);
   };
@@ -945,6 +956,7 @@ const Consumption = () => {
                 type="date"
                 value={customFromDate}
                 onChange={(e) => handleDateRangeChange('from', e.target.value)}
+                max={yesterdayIso}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
@@ -954,6 +966,7 @@ const Consumption = () => {
                 type="date"
                 value={customToDate}
                 onChange={(e) => handleDateRangeChange('to', e.target.value)}
+                max={yesterdayIso}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
@@ -965,7 +978,8 @@ const Consumption = () => {
                 disabled={
                   !customFromDate ||
                   !customToDate ||
-                  new Date(customFromDate) > new Date(customToDate)
+                  new Date(customFromDate) > new Date(customToDate) ||
+                  new Date(customToDate) > new Date(yesterdayIso) // NEW: disallow future/today
                 }
                 className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
               >
@@ -1805,7 +1819,7 @@ const Consumption = () => {
 
       {/* EXPORT MODAL */}
       <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
-        <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
+        <div className="bg-white rounded-lg p-6 w-96 max-w-md mx_4">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
 
           <div className="space-y-4">
@@ -1892,7 +1906,7 @@ const CustomConsumptionDetailTooltip = ({ active, payload }) => {
   if (active && payload && payload.length) {
     const d = payload[0].payload;
     return (
-      <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
+      <div className="bg_white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
         <p className="text-sm font-semibold text-gray-900">{d.name}</p>
         <p className="text-xs text-gray-500 mb-2">{d.assetId}</p>
         <p className="text-sm text-purple-600">{`Consumption: ${Math.round(d.consumption)}L`}</p>
