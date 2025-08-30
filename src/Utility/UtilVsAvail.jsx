@@ -1,11 +1,11 @@
 // src/pages/UtilVsAvail.jsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { RefreshCw, Search } from 'lucide-react';
+import { RefreshCw, Search, Download } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
   PieChart, Pie, Legend
 } from 'recharts';
-import { fetchUtilvsAvail } from '../Api/utilityApi';
+import { fetchUtilvsAvail } from '../Api/UtilityApi';
 
 /* ---------------- Donut Chart for Overall Utilization ---------------- */
 const DonutChart = ({ value, onSegmentClick }) => {
@@ -62,41 +62,44 @@ const CustomBreakdownTooltip = ({ active, payload, label }) => {
 const BreakdownBarChart = ({ data, onBarClick }) => {
   const [activeIndex, setActiveIndex] = useState(null);
   return (
-    <ResponsiveContainer width="100%" height={400}>
-      <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }} barCategoryGap="10%">
-        <defs>
-          <linearGradient id="utilizedGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#1e40af" /><stop offset="100%" stopColor="#60a5fa" />
-          </linearGradient>
-          <linearGradient id="availableGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#047857" /><stop offset="100%" stopColor="#34d399" />
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" />
-        <XAxis dataKey="name" />
-        <YAxis domain={[0, 100]} label={{ value: 'Percentage (%)', angle: -90, position: 'insideLeft' }} />
-        <Tooltip content={<CustomBreakdownTooltip />} />
-        <Legend />
-        <Bar dataKey="utilized" fill="url(#utilizedGradient)" name="Utilized" barSize={40}
-          onClick={(d) => onBarClick(d.name)}>
-          {data.map((_, idx) => (
-            <Cell key={idx} cursor="pointer"
-              opacity={activeIndex === idx ? 0.9 : 1}
-              onMouseEnter={() => setActiveIndex(idx)}
-              onMouseLeave={() => setActiveIndex(null)} />
-          ))}
-        </Bar>
-        <Bar dataKey="available" fill="url(#availableGradient)" name="Available" barSize={40}
-          onClick={(d) => onBarClick(d.name)}>
-          {data.map((_, idx) => (
-            <Cell key={idx} cursor="pointer"
-              opacity={activeIndex === idx ? 0.9 : 1}
-              onMouseEnter={() => setActiveIndex(idx)}
-              onMouseLeave={() => setActiveIndex(null)} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <>
+      <p className="text-sm text-slate-500 mb-4">Click on a bar to drill down into the data.</p>
+      <ResponsiveContainer width="100%" height={400}>
+        <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }} barCategoryGap="10%">
+          <defs>
+            <linearGradient id="utilizedGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1e40af" /><stop offset="100%" stopColor="#60a5fa" />
+            </linearGradient>
+            <linearGradient id="availableGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#047857" /><stop offset="100%" stopColor="#34d399" />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="name" />
+          <YAxis domain={[0, 100]} label={{ value: 'Percentage (%)', angle: -90, position: 'insideLeft' }} />
+          <Tooltip content={<CustomBreakdownTooltip />} />
+          <Legend />
+          <Bar dataKey="utilized" fill="url(#utilizedGradient)" name="Utilized" barSize={40}
+            onClick={(d) => onBarClick(d.name)}>
+            {data.map((_, idx) => (
+              <Cell key={idx} cursor="pointer"
+                opacity={activeIndex === idx ? 0.9 : 1}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onMouseLeave={() => setActiveIndex(null)} />
+            ))}
+          </Bar>
+          <Bar dataKey="available" fill="url(#availableGradient)" name="Available" barSize={40}
+            onClick={(d) => onBarClick(d.name)}>
+            {data.map((_, idx) => (
+              <Cell key={idx} cursor="pointer"
+                opacity={activeIndex === idx ? 0.9 : 1}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onMouseLeave={() => setActiveIndex(null)} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </>
   );
 };
 
@@ -120,25 +123,78 @@ const CustomCombinedTooltip = ({ active, payload, label }) => {
 
 /* ---------------- Combined Equipment Bar Chart ---------------- */
 const CombinedEquipmentBarChart = ({ data, onBarClick }) => (
-  <ResponsiveContainer width="100%" height={400}>
-    <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }} barCategoryGap="30%">
-      <CartesianGrid strokeDasharray="3 3" />
-      <XAxis dataKey="name" />
-      <YAxis domain={[0, 100]} label={{ value: 'Percentage (%)', angle: -90, position: 'insideLeft' }} />
-      <Tooltip content={<CustomCombinedTooltip />} />
-      <Legend />
-      <Bar dataKey="hiredUtilized" stackId="hired" fill="#1e40af" name="Hired Utilized"
-        onClick={(d) => onBarClick(d.name)} />
-      <Bar dataKey="hiredAvailable" stackId="hired" fill="#3b82f6" name="Hired Available"
-        onClick={(d) => onBarClick(d.name)} />
-      <Bar dataKey="ownUtilized" stackId="own" fill="#065f46" name="Own Utilized"
-        onClick={(d) => onBarClick(d.name)} />
-      <Bar dataKey="ownAvailable" stackId="own" fill="#10b981" name="Own Available"
-        onClick={(d) => onBarClick(d.name)} />
-    </BarChart>
-  </ResponsiveContainer>
+  <>
+    <p className="text-sm text-slate-500 mb-4">Click on a bar to see the details for that equipment group.</p>
+    <ResponsiveContainer width="100%" height={400}>
+      <BarChart 
+        data={data} 
+        margin={{ top: 20, right: 20, left: 40, bottom: 50 }} 
+        barCategoryGap="15%" // Reduced gap to allow thicker bars
+        barGap={4} // Smaller gap between hired and own stacks
+        maxBarSize={120} // Much thicker bars
+      >
+        <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+        <XAxis 
+          dataKey="name" 
+          angle={-45}
+          textAnchor="end"
+          height={70}
+          interval={0}
+          fontSize={10} // Smaller font size
+          tick={{ fontSize: 10 }}
+        />
+        <YAxis 
+          domain={[0, 100]} 
+          label={{ value: 'Percentage (%)', angle: -90, position: 'insideLeft' }}
+          fontSize={12}
+        />
+        <Tooltip content={<CustomCombinedTooltip />} />
+        <Legend 
+          verticalAlign="top" 
+          height={30}
+          iconType="rect"
+          wrapperStyle={{ paddingBottom: '15px', fontSize: '12px' }}
+        />
+        <Bar 
+          dataKey="hiredUtilized" 
+          stackId="hired" 
+          fill="#1e40af" 
+          name="Hired Utilized"
+          onClick={(d) => onBarClick(d.name)}
+          stroke="#ffffff"
+          strokeWidth={1}
+        />
+        <Bar 
+          dataKey="hiredAvailable" 
+          stackId="hired" 
+          fill="#60a5fa" 
+          name="Hired Available"
+          onClick={(d) => onBarClick(d.name)}
+          stroke="#ffffff"
+          strokeWidth={1}
+        />
+        <Bar 
+          dataKey="ownUtilized" 
+          stackId="own" 
+          fill="#065f46" 
+          name="Own Utilized"
+          onClick={(d) => onBarClick(d.name)}
+          stroke="#ffffff"
+          strokeWidth={1}
+        />
+        <Bar 
+          dataKey="ownAvailable" 
+          stackId="own" 
+          fill="#34d399" 
+          name="Own Available"
+          onClick={(d) => onBarClick(d.name)}
+          stroke="#ffffff"
+          strokeWidth={1}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  </>
 );
-
 /* ---------------- Final Drilldown Bar Chart ---------------- */
 const FinalDrilldownBarChart = ({ data }) => {
   const CustomFinalTooltip = ({ active, payload, label }) => {
@@ -167,7 +223,7 @@ const FinalDrilldownBarChart = ({ data }) => {
 };
 
 /* ---------------- Equipment Details Table ---------------- */
-const EquipmentDetailsTable = ({ detailsData, allEquipmentGroups, onGroupFilterChange, equipmentGroup }) => {
+const EquipmentDetailsTable = ({ detailsData, allEquipmentGroups, onGroupFilterChange, equipmentGroup, onExport }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [unitFilter, setUnitFilter] = useState('hrs');
@@ -184,21 +240,26 @@ const EquipmentDetailsTable = ({ detailsData, allEquipmentGroups, onGroupFilterC
   return (
     <div className="bg-white rounded-2xl shadow-xl p-6 mt-8">
       <div className="flex items-center flex-wrap gap-4 mb-6">
-        <Search className="w-4 h-4 text-slate-400" />
-        <input type="text" placeholder="Search vehicles..." className="border rounded-lg p-2"
-          value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
-        <select value={unitFilter} onChange={e => setUnitFilter(e.target.value)} className="border rounded-lg p-2">
-          <option value="hrs">Hours (hrs)</option>
-          <option value="km">Kilometers (km)</option>
-        </select>
-        <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="border rounded-lg p-2">
-          <option value="All">All</option>
-          <option value="Hired">Hired</option>
-          <option value="Own">Own</option>
-        </select>
-        <select value={equipmentGroup} onChange={e => onGroupFilterChange(e.target.value)} className="border rounded-lg p-2">
-          {allEquipmentGroups.map(g => <option key={g} value={g}>{g}</option>)}
-        </select>
+        <div className="flex items-center flex-wrap gap-4">
+          <Search className="w-4 h-4 text-slate-400" />
+          <input type="text" placeholder="Search vehicles..." className="border rounded-full p-2"
+            value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
+          <select value={unitFilter} onChange={e => setUnitFilter(e.target.value)} className="border rounded-full p-2">
+            <option value="hrs">Hours (hrs)</option>
+            <option value="km">Kilometers (km)</option>
+          </select>
+          <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="border rounded-full p-2">
+            <option value="All">All</option>
+            <option value="Hired">Hired</option>
+            <option value="Own">Own</option>
+          </select>
+          <select value={equipmentGroup} onChange={e => onGroupFilterChange(e.target.value)} className="border rounded-full p-2">
+            {allEquipmentGroups.map(g => <option key={g} value={g}>{g}</option>)}
+          </select>
+        </div>
+        <button onClick={onExport} className="ml-auto flex items-center space-x-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg">
+          <Download className="w-4 h-4" /><span>Export Report</span>
+        </button>
       </div>
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-slate-200">
@@ -244,7 +305,7 @@ const UtilVsAvail = () => {
   // UI state
   const [selectedPeriod, setSelectedPeriod] = useState('week');
   const [selectedUnit, setSelectedUnit] = useState('hour'); // still supported in UI, but % based
-  const [drilldownLevel, setDrilldownLevel] = useState(0);
+  const [drilldownLevel, setDrilldownLevel] = useState(1); // Start at level 1 to show the donut chart immediately
   const [selectedEquipmentGroup, setSelectedEquipmentGroup] = useState(null);
   const [finalDrilldownFilter, setFinalDrilldownFilter] = useState('top5');
   const [loading, setLoading] = useState(false);
@@ -308,13 +369,12 @@ const UtilVsAvail = () => {
   const utilizedPercentage = total > 0 ? (unitData.utilized / total) * 100 : 0;
 
   // Drilldown handlers
-  const handleTimeUtilizationClick = () => setDrilldownLevel(1);
   const handleDonutClick = () => setDrilldownLevel(2);
   const handleBarClick = () => setDrilldownLevel(3);
   const handleFinalBarClick = (group) => { setSelectedEquipmentGroup(group); setDrilldownLevel(4); };
   const handleBackClick = () => {
     if (drilldownLevel === 4) setSelectedEquipmentGroup(null);
-    setDrilldownLevel(l => Math.max(0, l - 1));
+    setDrilldownLevel(l => Math.max(1, l - 1));
   };
   const handleBreadcrumbClick = (level) => {
     if (level < drilldownLevel) {
@@ -326,7 +386,7 @@ const UtilVsAvail = () => {
   const getFinalDrilldownData = () => {
     if (!selectedEquipmentGroup) return [];
     const hiredArr = (equipmentDetailsData.hired?.[selectedEquipmentGroup]) || [];
-    const ownArr   = (equipmentDetailsData.own?.[selectedEquipmentGroup]) || [];
+    const ownArr = (equipmentDetailsData.own?.[selectedEquipmentGroup]) || [];
     const map = new Map();
 
     hiredArr.forEach(item => {
@@ -358,9 +418,9 @@ const UtilVsAvail = () => {
 
   const currentEquipmentDetailsData = selectedEquipmentGroup
     ? [
-        ...(equipmentDetailsData.hired?.[selectedEquipmentGroup] || []).map(i => ({ ...i, category: 'Hired', type: selectedEquipmentGroup })),
-        ...(equipmentDetailsData.own?.[selectedEquipmentGroup] || []).map(i => ({ ...i, category: 'Own', type: selectedEquipmentGroup })),
-      ]
+      ...(equipmentDetailsData.hired?.[selectedEquipmentGroup] || []).map(i => ({ ...i, category: 'Hired', type: selectedEquipmentGroup })),
+      ...(equipmentDetailsData.own?.[selectedEquipmentGroup] || []).map(i => ({ ...i, category: 'Own', type: selectedEquipmentGroup })),
+    ]
     : [];
 
   const allEquipmentGroups = Array.from(new Set([
@@ -370,13 +430,44 @@ const UtilVsAvail = () => {
 
   const unitText = selectedUnit === 'hour' ? 'Time' : 'Distance';
 
+  const exportToCSV = (data) => {
+    if (!data || data.length === 0) {
+      alert("No data to export.");
+      return;
+    }
+
+    const headers = ["#", "Name", "Type", "Utilization", "Availability", "Category"];
+    const rows = data.map((item, index) => [
+      index + 1,
+      item.name,
+      item.type,
+      item.utilized,
+      item.available,
+      item.category
+    ].join(','));
+
+    const csvContent = [
+      headers.join(','),
+      ...rows
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "utilization_report.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <div className="p-8 bg-slate-100 min-h-screen font-sans text-slate-800">
       <style>{`
         .animate-fadeIn { animation: fadeIn 0.3s ease-in-out; }
         @keyframes fadeIn {
           from { opacity: 0; transform: translateY(-10px); }
-          to   { opacity: 1; transform: translateY(0); }
+          to  { opacity: 1; transform: translateY(0); }
         }
       `}</style>
 
@@ -425,16 +516,16 @@ const UtilVsAvail = () => {
         </div>
 
         {/* Utilization (as percentage) */}
-        <button onClick={handleTimeUtilizationClick} className="bg-emerald-50 rounded-2xl shadow-xl p-6 text-left">
+        <div className="bg-emerald-50 rounded-2xl shadow-xl p-6 text-left">
           <p className="text-lg font-medium text-emerald-600">Utilization</p>
           <p className="text-4xl font-bold text-emerald-800 mt-1">{utilizedPercentage.toFixed(1)}%</p>
           <p className="text-sm text-emerald-500">Out of: 100%</p>
-        </button>
+        </div>
       </div>
 
       {/* Drilldown Section */}
       <div className="space-y-8">
-        {drilldownLevel > 0 && (
+        {drilldownLevel > 1 && (
           <div className="flex justify-between mb-4">
             <button onClick={handleBackClick} className="flex items-center space-x-2 bg-slate-200 p-2 rounded-full">
               <span>&larr;</span> <span>Back</span>
@@ -445,13 +536,6 @@ const UtilVsAvail = () => {
               {drilldownLevel >= 3 && <> / <span onClick={() => handleBreadcrumbClick(3)} className="cursor-pointer">Equipment Group</span></>}
               {drilldownLevel >= 4 && <> / <span className="font-semibold">Detail</span></>}
             </nav>
-          </div>
-        )}
-
-        {drilldownLevel === 0 && (
-          <div className="bg-white rounded-2xl p-6 animate-fadeIn">
-            <h2 className="text-2xl font-bold">Vehicle Utilization & Availability Overview</h2>
-            <p className="mt-2 text-slate-600">Click the card to begin.</p>
           </div>
         )}
 
@@ -495,6 +579,7 @@ const UtilVsAvail = () => {
               allEquipmentGroups={allEquipmentGroups}
               onGroupFilterChange={setSelectedEquipmentGroup}
               equipmentGroup={selectedEquipmentGroup}
+              onExport={() => exportToCSV(currentEquipmentDetailsData)}
             />
           </div>
         )}
