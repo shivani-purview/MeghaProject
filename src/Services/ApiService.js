@@ -1,7 +1,5 @@
 // src/services/apiService.js
 
-// In dev: set VITE_API_BASE_URL=/api (works with Vite proxy)
-// In prod: set VITE_API_BASE_URL=https://api-analytics.castlematic.com/api
 const API_BASE_URL =
   import.meta.env?.VITE_API_BASE_URL ||
   (import.meta.env?.MODE === 'development' ? '/api' : 'https://api-analytics.castlematic.com/api');
