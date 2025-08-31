@@ -37,8 +37,9 @@ import {
 } from 'lucide-react';
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 import { getNormsConsumption, getVarianceForVehicle } from '../Api/FuelApi';
+import ChartDataLabels from 'chartjs-plugin-datalabels';
 
-// Register Chart.js components
+// Register Chart.js components + plugin
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -46,8 +47,55 @@ ChartJS.register(
   Title,
   Tooltip,
   Legend,
-  ArcElement
+  ArcElement,
+  ChartDataLabels
 );
+
+// ---------- helpers: dynamic “nice” axis ----------
+
+// Turn zeros (or near-zeros) into null so bars are not drawn
+const toNullIfZero = (arr, eps = 1e-9) =>
+  arr.map(v => {
+    const n = Number(v);
+    return !isFinite(n) || Math.abs(n) <= eps ? null : n;
+  });
+
+
+const niceStep = (maxVal) => {
+  if (!isFinite(maxVal) || maxVal <= 0) return 1;
+  const rough = maxVal / 5; // target ~5 ticks
+  const pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
+  const candidates = [1, 2, 2.5, 5, 10].map((m) => m * pow10);
+  return candidates.find((c) => c >= rough) ?? candidates[candidates.length - 1];
+};
+
+const niceMax = (maxVal) => {
+  if (!isFinite(maxVal) || maxVal <= 0) return 1;
+  const step = niceStep(maxVal);
+  return Math.ceil(maxVal / step) * step;
+};
+
+const buildYAxis = (values) => {
+  const nums = values.filter((v) => isFinite(v)).map((v) => Math.abs(Number(v)));
+  const m = nums.length ? Math.max(...nums) : 1;
+  const padded = m * 1.12; // a little headroom
+  const ymax = Math.max(1, niceMax(padded)); // at least 1
+  const step = niceStep(ymax);
+  return {
+    beginAtZero: true,
+    suggestedMax: ymax,
+    ticks: {
+      stepSize: step,
+      callback: (val) => {
+        if (Math.abs(val) >= 1000000) return `${val / 1e6}M`;
+        if (Math.abs(val) >= 1000) return `${val / 1e3}k`;
+        return val;
+      }
+    },
+    grid: { drawTicks: true },
+    grace: '2%'
+  };
+};
 
 const NormsVsConsumption = () => {
   const [dateRange, setDateRange] = useState('past7days');
@@ -221,17 +269,25 @@ const NormsVsConsumption = () => {
       datasets: [
         {
           label: 'Norms Value',
-          data: normsData,
+          data: toNullIfZero(normsData),
           backgroundColor: 'rgba(34, 197, 94, 0.8)',
           borderColor: 'rgba(34, 197, 94, 1)',
           borderWidth: 1,
+          categoryPercentage: 0.6,
+          barPercentage: 0.7,
+          maxBarThickness: 36,
+          minBarLength: 10   // ✅ ensure tiny values remain visible/clickable
         },
         {
           label: 'Consumed Value',
-          data: consumedData,
+          data: toNullIfZero(consumedData),
           backgroundColor: 'rgba(239, 68, 68, 0.8)',
           borderColor: 'rgba(239, 68, 68, 1)',
           borderWidth: 1,
+          categoryPercentage: 0.6,
+          barPercentage: 0.7,
+          maxBarThickness: 36,
+          minBarLength: 10   // ✅
         }
       ]
     };
@@ -249,17 +305,25 @@ const NormsVsConsumption = () => {
       datasets: [
         {
           label: 'Norms Value (LPH)',
-          data: normsData,
+          data: toNullIfZero(normsData),
           backgroundColor: 'rgba(34, 197, 94, 0.8)',
           borderColor: 'rgba(34, 197, 94, 1)',
           borderWidth: 1,
+          categoryPercentage: 0.6,
+          barPercentage: 0.7,
+          maxBarThickness: 36,
+          minBarLength: 10   // ✅
         },
         {
           label: 'Consumed Value (LPH)',
-          data: consumedData,
+          data: toNullIfZero(consumedData),
           backgroundColor: 'rgba(239, 68, 68, 0.8)',
           borderColor: 'rgba(239, 68, 68, 1)',
           borderWidth: 1,
+          categoryPercentage: 0.6,
+          barPercentage: 0.7,
+          maxBarThickness: 36,
+          minBarLength: 10   // ✅
         }
       ]
     };
@@ -276,7 +340,7 @@ const NormsVsConsumption = () => {
       labels: vehicles.map(v => v.vehicleName),
       datasets: [{
         label: `${label} - Variance`,
-        data: vehicles.map(v => parseFloat(v.varianceValue)),
+        data: toNullIfZero(vehicles.map(v => parseFloat(v.varianceValue))),
         backgroundColor: vehicles.map(v => 
           parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(34, 197, 94, 0.8)'
         ),
@@ -284,6 +348,10 @@ const NormsVsConsumption = () => {
           parseFloat(v.varianceValue) < 0 ? 'rgba(239, 68, 68, 1)' : 'rgba(34, 197, 94, 1)'
         ),
         borderWidth: 1,
+        categoryPercentage: 0.6,
+        barPercentage: 0.7,
+        maxBarThickness: 36,
+        minBarLength: 10   // ✅ keep drilldown bars clickable too
       }]
     });
 
@@ -373,29 +441,31 @@ const NormsVsConsumption = () => {
 
   const totalPages = Math.ceil(getFilteredData().length / recordsPerPage);
 
-  // Chart clicks
-  const handleChartClick = (event, elements, type) => {
-    if (elements.length > 0) {
-      const clickedIndex = elements[0].index;
-      const chartData = type === 'kmpl' ? processKMPLData() : processLPHData();
-      const category = chartData.labels[clickedIndex];
-      setSelectedCategoryForDrillDown(category);
-      setDrillDownType(type);
-      setShowTopPerformers(true);
-      setSelectedVehicleForFilter(null);
-      setCurrentPage(1);
-    }
+  // ---------- safer click helpers (work even if bar is tiny) ----------
+  const chartClickToCategory = (evt, chart, type) => {
+    const els = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+    if (!els.length) return;
+    const idx = els[0].index;
+    const chartData = type === 'kmpl' ? processKMPLData() : processLPHData();
+    if (!chartData) return;
+    const category = chartData.labels[idx];
+    setSelectedCategoryForDrillDown(category);
+    setDrillDownType(type);
+    setShowTopPerformers(true);
+    setSelectedVehicleForFilter(null);
+    setCurrentPage(1);
   };
 
-  const handleVehicleClick = (event, elements) => {
-    if (elements.length > 0) {
-      const clickedIndex = elements[0].index;
-      const vehicleName = event.chart.data.labels[clickedIndex];
-      setSelectedVehicleForFilter(vehicleName);
-      setShowTopPerformers(false);
-      setSearchQuery('');
-      setCurrentPage(1);
-    }
+  const chartClickToVehicle = (evt, chart) => {
+    const els = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, true);
+    if (!els.length) return;
+    const idx = els[0].index;
+    const label = chart.data?.labels?.[idx];
+    if (!label) return;
+    setSelectedVehicleForFilter(label);
+    setShowTopPerformers(false);
+    setSearchQuery('');
+    setCurrentPage(1);
   };
 
   const backToCategoryView = () => {
@@ -658,27 +728,99 @@ const NormsVsConsumption = () => {
     }
   };
 
+  // ✨ Datalabels config (prevents overlap) + base options
+  const baseDatalabels = {
+  display: (ctx) => {
+    const raw = ctx.dataset.data?.[ctx.dataIndex];
+    if (raw == null) return false;                // ← ignore null (hidden bars)
+    const v = Number(raw);
+    if (!isFinite(v) || Math.abs(v) < 1e-6) return false;
+    const totalBars = ctx.chart.data?.labels?.length ?? 0;
+    if (totalBars > 16) return false;
+    if (ctx.datasetIndex === 1 && ctx.chart.data.datasets?.[0]) {
+      const v0raw = ctx.chart.data.datasets[0].data?.[ctx.dataIndex];
+      const v0 = v0raw == null ? NaN : Number(v0raw);
+      const denom = Math.max(Math.abs(v), isFinite(v0) ? Math.abs(v0) : 1, 1);
+      if (isFinite(v0) && Math.abs(v - v0) <= 0.05 * denom) return false;
+    }
+    return true;
+  },
+    anchor: 'end',
+    align: 'top',
+    offset: (ctx) => (ctx.datasetIndex === 0 ? 6 : 18),
+    clamp: true,
+    clip: true,
+    formatter: (v) => {
+      const n = Number(v);
+      if (!isFinite(n)) return '';
+      if (Math.abs(n) >= 100) return n.toFixed(0);
+      if (Math.abs(n) >= 10) return n.toFixed(1);
+      return n.toFixed(2);
+    },
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderColor: 'rgba(0,0,0,0.12)',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: { top: 2, bottom: 2, left: 6, right: 6 },
+    color: (ctx) => {
+      const bc = ctx.dataset?.borderColor;
+      return typeof bc === 'string' ? bc : 'rgba(31,41,55,1)';
+    },
+    font: { weight: '600', size: 10 }
+  };
+
+  const baseOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    layout: { padding: { top: 12, right: 8, left: 8, bottom: 4 } },
+    plugins: {
+      legend: { position: 'top' },
+      title: { display: true, text: 'Norms vs Consumption Analysis' },
+      datalabels: baseDatalabels,
+      tooltip: { mode: 'index', intersect: false }
+    },
+    interaction: { mode: 'nearest', axis: 'x', intersect: false },
+    onHover: (evt, activeEls) => {
+      // pointer even when you're over the x category area
+      if (evt?.native?.target) {
+        evt.native.target.style.cursor = activeEls?.length ? 'pointer' : 'crosshair';
+      }
+    }
+  };
+
+  // Build per-chart y axis so small values are visible
   const kmplChartData = processKMPLData();
   const lphChartData = processLPHData();
+
+  const kmplValues = kmplChartData
+    ? [...kmplChartData.datasets[0].data, ...kmplChartData.datasets[1].data].map(Number)
+    : [1];
+  const lphValues = lphChartData
+    ? [...lphChartData.datasets[0].data, ...lphChartData.datasets[1].data].map(Number)
+    : [1];
+
+  const kmplOptions = {
+    ...baseOptions,
+    scales: {
+      x: { stacked: false, grid: { display: false } },
+      y: { ...buildYAxis(kmplValues) }
+    }
+  };
+
+  const lphOptions = {
+    ...baseOptions,
+    plugins: { ...baseOptions.plugins, title: { display: true, text: 'LPH Analysis' } },
+    scales: {
+      x: { stacked: false, grid: { display: false } },
+      y: { ...buildYAxis(lphValues) }
+    }
+  };
+
   const filteredData = getFilteredData();
   const performanceMetrics = getPerformanceMetrics();
 
   const allCategories = [...new Set([...(varianceData.kmpl || []), ...(varianceData.lph || [])]
     .map(item => item.vehicleCategory).filter(Boolean))];
-
-  const chartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { position: 'top' }, title: { display: true, text: 'Norms vs Consumption Analysis' } },
-    scales: { y: { beginAtZero: true } }
-  };
-
-  const drillDownChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: { legend: { position: 'top' }, title: { display: true, text: `Top 5 Vehicles Performance - ${selectedCategoryForDrillDown}` } },
-    scales: { y: { beginAtZero: true } }
-  };
 
   // Days label for the banner (match Consumption page style)
   const daysLabel = (() => {
@@ -710,7 +852,7 @@ const NormsVsConsumption = () => {
             }}
             className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
-            <option value="both">Both Charts</option>
+            <option value="both">Both Charts (stacked)</option>
             <option value="kmpl">KMPL Only</option>
             <option value="lph">LPH Only</option>
           </select>
@@ -976,7 +1118,8 @@ const NormsVsConsumption = () => {
 
           {/* Charts */}
           {!selectedCategoryForDrillDown ? (
-            <div className={`grid grid-cols-1 ${(chartType === 'both' && kmplChartData && lphChartData) ? 'lg:grid-cols-2' : ''} gap-8 mb-8`}>
+            // ✅ Always stacked vertically when showing both charts
+            <div className="grid grid-cols-1 gap-8 mb-8">
               {(chartType === 'both' || chartType === 'kmpl') && kmplChartData && (
                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
@@ -984,12 +1127,12 @@ const NormsVsConsumption = () => {
                     KMPL Analysis
                     <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to drill down)</span>
                   </h3>
-                  <div className="h-80">
+                  <div className="h-[460px]">
                     <Bar 
                       data={kmplChartData} 
                       options={{
-                        ...chartOptions,
-                        onClick: (event, elements) => handleChartClick(event, elements, 'kmpl')
+                        ...kmplOptions,
+                        onClick: (evt, elements, chart) => chartClickToCategory(evt, chart, 'kmpl')
                       }} 
                     />
                   </div>
@@ -1003,12 +1146,12 @@ const NormsVsConsumption = () => {
                     LPH Analysis
                     <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to drill down)</span>
                   </h3>
-                  <div className="h-80">
+                  <div className="h-[460px]">
                     <Bar 
                       data={lphChartData} 
                       options={{
-                        ...chartOptions,
-                        onClick: (event, elements) => handleChartClick(event, elements, 'lph')
+                        ...lphOptions,
+                        onClick: (evt, elements, chart) => chartClickToCategory(evt, chart, 'lph')
                       }} 
                     />
                   </div>
@@ -1019,6 +1162,55 @@ const NormsVsConsumption = () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
               {(() => {
                 const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
+
+                // dynamic y-axes for drilldowns
+                const overVals = drillDownData.overPerforming.datasets[0].data.map(Number);
+                const underVals = drillDownData.underPerforming.datasets[0].data.map(Number);
+
+                const drillDownChartOptionsBase = {
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  layout: { padding: { top: 12, right: 8, left: 8, bottom: 4 } },
+                  plugins: {
+                    legend: { position: 'top' },
+                    title: { display: true, text: `Top 5 Vehicles Performance - ${selectedCategoryForDrillDown}` },
+                    datalabels: {
+                      display: true,
+                      anchor: 'end',
+                      align: 'top',
+                      offset: 8,
+                      clamp: true,
+                      clip: true,
+                      formatter: (v) => {
+                        const n = Number(v);
+                        if (Math.abs(n) >= 100) return n.toFixed(0);
+                        if (Math.abs(n) >= 10) return n.toFixed(1);
+                        return n.toFixed(2);
+                      },
+                      backgroundColor: 'rgba(255,255,255,0.95)',
+                      borderColor: 'rgba(0,0,0,0.12)',
+                      borderWidth: 1,
+                      borderRadius: 6,
+                      padding: { top: 2, bottom: 2, left: 6, right: 6 },
+                      color: (ctx) => {
+                        const val = Number(ctx.dataset.data?.[ctx.dataIndex]);
+                        return isFinite(val) && val < 0 ? 'rgba(239,68,68,1)' : 'rgba(34,197,94,1)';
+                      },
+                      font: { weight: '600', size: 11 }
+                    },
+                    tooltip: { mode: 'index', intersect: false }
+                  },
+                  interaction: { mode: 'nearest', axis: 'x', intersect: false },
+                  onHover: (evt, activeEls) => {
+                    if (evt?.native?.target) {
+                      evt.native.target.style.cursor = activeEls?.length ? 'pointer' : 'crosshair';
+                    }
+                  },
+                  scales: {
+                    x: { grid: { display: false } }
+                  }
+                };
+
                 return (
                   <>
                     <div className="bg-white p-6 rounded-xl border border-green-200 shadow-lg">
@@ -1027,12 +1219,16 @@ const NormsVsConsumption = () => {
                         Top 5 Over Performing
                         <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
                       </h3>
-                      <div className="h-80">
+                      <div className="h-[420px]">
                         <Bar 
                           data={drillDownData.overPerforming} 
                           options={{
-                            ...drillDownChartOptions,
-                            onClick: (event, elements) => handleVehicleClick(event, elements)
+                            ...drillDownChartOptionsBase,
+                            scales: { 
+                              ...drillDownChartOptionsBase.scales, 
+                              y: buildYAxis(overVals) 
+                            },
+                            onClick: (evt, elements, chart) => chartClickToVehicle(evt, chart)
                           }} 
                         />
                       </div>
@@ -1044,12 +1240,16 @@ const NormsVsConsumption = () => {
                         Top 5 Under Performing
                         <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
                       </h3>
-                      <div className="h-80">
+                      <div className="h-[420px]">
                         <Bar 
                           data={drillDownData.underPerforming} 
                           options={{
-                            ...drillDownChartOptions,
-                            onClick: (event, elements) => handleVehicleClick(event, elements)
+                            ...drillDownChartOptionsBase,
+                            scales: { 
+                              ...drillDownChartOptionsBase.scales, 
+                              y: buildYAxis(underVals) 
+                            },
+                            onClick: (evt, elements, chart) => chartClickToVehicle(evt, chart)
                           }} 
                         />
                       </div>

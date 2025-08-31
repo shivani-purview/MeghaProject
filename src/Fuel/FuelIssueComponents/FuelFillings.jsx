@@ -38,7 +38,7 @@ const VehicleTooltip = ({ active, payload, label }) => {
         <p className="font-semibold text-gray-900 mb-3 text-base">{`Vehicle: ${label}`}</p>
         <div className="space-y-2">
           <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Fuel Consumed:</span>
+            <span className="text-sm text-gray-600">Fuel Dispensed :</span>
             <span className="font-semibold text-green-600">{data.fuelConsumed?.toLocaleString() || 'N/A'}L</span>
           </div>
           <div className="flex justify-between items-center">
@@ -569,7 +569,7 @@ const FuelFillings = ({
               </h3>
               <p className="text-sm text-gray-600">
                 {chartView === 'category' ? 'Total fuel dispensed across different vehicle categories' :
-                 `Top 10 vehicles by fuel consumption in ${selectedCategoryForDrillDown} category - table shows detailed records`}
+                 `Top 10 vehicles by fuel Dispensed in ${selectedCategoryForDrillDown} category - table shows detailed records`}
               </p>
             </div>
             <div className="flex items-center space-x-3">

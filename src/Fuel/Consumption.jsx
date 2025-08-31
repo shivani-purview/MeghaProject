@@ -55,22 +55,23 @@ const getDateRange = (period) => {
   };
 };
 
-/* --------- smart bar label ---------- */
-const BarSmartLabel = ({ x, y, width, height, value }) => {
+/* --------- smart bar label (always black, outside to avoid overlap) ---------- */
+// Recharts-native custom label to keep labels readable and outside bars [1][2]
+const BarSmartLabel = ({ x, y, width, value }) => {
   const v = Number(value);
   if (!Number.isFinite(v) || v === 0) return null;
   const cx = x + width / 2;
-  const isTall = height >= 26;
-  if (isTall) {
-    return (
-      <text x={cx} y={y + 14} textAnchor="middle" dominantBaseline="middle" fill="#ffffff" fontSize={12} fontWeight="bold">
-        {Math.round(v)}
-      </text>
-    );
-  }
+  // Place label above the bar; clamp so it doesn't clip at the top
   const ty = Math.max(y - 6, 12);
   return (
-    <text x={cx} y={ty} textAnchor="middle" fill="#111827" fontSize={12} fontWeight="bold">
+    <text
+      x={cx}
+      y={ty}
+      textAnchor="middle"
+      fill="#111827"        // black text
+      fontSize={12}
+      fontWeight="bold"
+    >
       {Math.round(v)}
     </text>
   );
@@ -138,6 +139,9 @@ const Consumption = () => {
   const [customFromDate, setCustomFromDate] = useState('');
   const [customToDate, setCustomToDate] = useState('');
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
+
+  // NEW: search by vehicle number/name (beside Consumption/Excess)
+  const [searchQuery, setSearchQuery] = useState('');
 
   // NEW: yesterday ISO to cap custom picker and validations
   const yesterdayIso = useMemo(() => {
@@ -515,7 +519,7 @@ const Consumption = () => {
       const project = r?.project || 'Nil';
       return {
         id: `${name}-${idx}`,
-        assetId: name,
+        assetId: r?.vehicleName || '',
         name,
         type: category,
         consumption,
@@ -528,12 +532,27 @@ const Consumption = () => {
     if (vehicleTypeFilter !== 'all') {
       rows = rows.filter(r => String(r.type).toUpperCase() === String(vehicleTypeFilter).toUpperCase());
     }
+
+    // NEW: search by vehicle number/name
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      rows = rows.filter(r =>
+        String(r.assetId || '').toLowerCase().includes(q) ||
+        String(r.name || '').toLowerCase().includes(q)
+      );
+    }
+
     rows.sort((a, b) => {
-      const av = a[sortBy], bv = b[sortBy];
-      return sortOrder === 'asc' ? av - bv : bv - av;
+      if (sortBy === 'consumption') {
+        const av = a.consumption, bv = b.consumption;
+        return sortOrder === 'asc' ? av - bv : bv - av;
+      }
+      // fallback by name
+      const an = String(a.name || ''), bn = String(b.name || '');
+      return sortOrder === 'asc' ? an.localeCompare(bn) : bn.localeCompare(an);
     });
     return rows;
-  }, [apiVehicles, vehicleTypeFilter, sortBy, sortOrder]);
+  }, [apiVehicles, vehicleTypeFilter, sortBy, sortOrder, searchQuery]);
 
   /* -------- equipment table data (excess) — FULL list -------- */
   const fullExcessRows = useMemo(() => {
@@ -545,7 +564,7 @@ const Consumption = () => {
       const project = r?.project || 'Amas Dharbhanga';
       return {
         id: `${name}-${idx}`,
-        assetId: name,
+        assetId: r?.vehicleName || '',
         name,
         type: category,
         excess,
@@ -557,9 +576,26 @@ const Consumption = () => {
     if (vehicleTypeFilter !== 'all') {
       rows = rows.filter(r => String(r.type).toUpperCase() === String(vehicleTypeFilter).toUpperCase());
     }
-    rows.sort((a, b) => b.excess - a.excess);
+
+    // NEW: search by vehicle number/name
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      rows = rows.filter(r =>
+        String(r.assetId || '').toLowerCase().includes(q) ||
+        String(r.name || '').toLowerCase().includes(q)
+      );
+    }
+
+    rows.sort((a, b) => {
+      if (sortBy === 'excess') {
+        const av = a.excess, bv = b.excess;
+        return sortOrder === 'asc' ? av - bv : bv - av;
+      }
+      const an = String(a.name || ''), bn = String(b.name || '');
+      return sortOrder === 'asc' ? an.localeCompare(bn) : bn.localeCompare(an);
+    });
     return rows;
-  }, [excessVehiclesAll, vehicleTypeFilter]);
+  }, [excessVehiclesAll, vehicleTypeFilter, searchQuery, sortBy, sortOrder]);
 
   /* -------- pagination helpers -------- */
   const totalConsumptionPages = Math.max(1, Math.ceil(fullVehicleRows.length / recordsPerPage));
@@ -576,8 +612,8 @@ const Consumption = () => {
   }, [fullExcessRows, pageExcess, recordsPerPage]);
 
   // reset pages when inputs change
-  useEffect(() => { setPageConsumption(1); }, [recordsPerPage, vehicleTypeFilter, sortBy, sortOrder, apiVehicles]);
-  useEffect(() => { setPageExcess(1); }, [recordsPerPage, vehicleTypeFilter, excessVehiclesAll]);
+  useEffect(() => { setPageConsumption(1); }, [recordsPerPage, vehicleTypeFilter, sortBy, sortOrder, apiVehicles, searchQuery]);
+  useEffect(() => { setPageExcess(1); }, [recordsPerPage, vehicleTypeFilter, excessVehiclesAll, searchQuery]);
 
   /* -------- dropdown vehicle types (union of consumption + excess) -------- */
   const vehicleTypes = useMemo(() => {
@@ -616,17 +652,17 @@ const Consumption = () => {
     addArr(apiOwn, 'own');
     addArr(apiHired, 'hired');
 
-       let groups = Array.from(dict.values()).map(g => {
-          // Use fixed OWN vehicle counts per vehicle type name; hired is always 0 here
-          const key = g.group; // already titleCase of category name
-          const fixedOwn = FIXED_OWN_VEHICLES_BY_TYPE[key] ?? 0;
-          return {
-            ...g,
-            ownCount: fixedOwn,
-            hiredCount: 0,
-            count: fixedOwn, // total visible units = own only
-          };
-        });
+    let groups = Array.from(dict.values()).map(g => {
+      // Use fixed OWN vehicle counts per vehicle type name; hired is always 0 here
+      const key = g.group; // already titleCase of category name
+      const fixedOwn = FIXED_OWN_VEHICLES_BY_TYPE[key] ?? 0;
+      return {
+        ...g,
+        ownCount: fixedOwn,
+        hiredCount: 0,
+        count: fixedOwn, // total visible units = own only
+      };
+    });
     if (vehicleTypeFilter !== 'all') {
       groups = groups.filter(g => g.group.toUpperCase() === titleCase(vehicleTypeFilter).toUpperCase());
     }
@@ -673,9 +709,9 @@ const Consumption = () => {
     });
 
     for (const [project, obj] of byProj.entries()) {
-     // Use fixed own total across projects as denominator
-     obj.unitsAll = FIXED_OWN_TOTAL; // 79
-     byProj.set(project, obj);
+      // Use fixed own total across projects as denominator
+      obj.unitsAll = FIXED_OWN_TOTAL; // 79
+      byProj.set(project, obj);
     }
 
     const items = Array.from(byProj.values());
@@ -773,7 +809,6 @@ const Consumption = () => {
       </body>
       </html>
     `;
-
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
     downloadFile(blob, filename);
   };
@@ -817,7 +852,7 @@ const Consumption = () => {
     }
     setIsExporting(true);
     try {
-      const timestamp = new Date().toISOString().split('T')[0];
+      const timestamp = new Date().toISOString().split('T');
       const kind = tableTab === 'consumption' ? 'consumption' : 'excess';
       let filename;
       if (selectedExportFormat === 'csv') {
@@ -849,7 +884,7 @@ const Consumption = () => {
 
   const handleBarClick = (ownershipType, data) => {
     if (data && data.type) {
-      setVehicleTypeFilter(data.type);
+      // setVehicleTypeFilter(data.type);
       setSelectedConsumptionType(data.type);
       setSelectedOwnershipType(ownershipType);
       setConsumptionChartMode('detail');
@@ -867,7 +902,7 @@ const Consumption = () => {
   const handlePieSliceClick = (slice) => {
     if (slice && slice.name) {
       const resolved = resolveVehicleTypeValue(slice.name);
-      setVehicleTypeFilter(resolved);          // <-- dropdown now updates correctly
+      setVehicleTypeFilter(resolved);          // dropdown now updates correctly
       setSelectedExcessTypePie(resolved);      // keep cards/charts in sync
       setExcessPieMode('detail');
       setViewTab('equipment');
@@ -1113,7 +1148,7 @@ const Consumption = () => {
                   <p className="text-sm text-gray-500">Data not available</p>
                 </div>
               ) : (
-                <BarChart data={vehicleTypesBarData} margin={{ top: 24, right: 24, bottom: 80, left: 16 }}>
+                <BarChart data={vehicleTypesBarData} margin={{ top: 32, right: 24, bottom: 80, left: 16 }}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="type" fontSize={14} angle={-45} textAnchor="end" height={100} />
                   <YAxis
@@ -1147,7 +1182,7 @@ const Consumption = () => {
                 </BarChart>
               )
             ) : (
-              <BarChart data={getVehicleTypeConsumptionDetails} margin={{ top: 24, right: 24, bottom: 120, left: 16 }}>
+              <BarChart data={getVehicleTypeConsumptionDetails} margin={{ top: 32, right: 24, bottom: 120, left: 16 }}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="name" fontSize={12} angle={-45} textAnchor="end" height={120} interval={0} />
                 <YAxis
@@ -1229,7 +1264,7 @@ const Consumption = () => {
                   <p className="text-sm text-gray-500">Data not available</p>
                 </div>
               ) : (
-                <BarChart data={top10ExcessForPieType} margin={{ top: 24, right: 24, bottom: 120, left: 16 }}>
+                <BarChart data={top10ExcessForPieType} margin={{ top: 32, right: 24, bottom: 120, left: 16 }}>
                   <CartesianGrid strokeDasharray="3 3" />
                   <XAxis dataKey="name" fontSize={12} angle={-45} textAnchor="end" height={120} interval={0} />
                   <YAxis
@@ -1247,49 +1282,67 @@ const Consumption = () => {
             </ResponsiveContainer>
           )
         )}
-
         {excessError && excessPieMode === 'pie' && <div className="mt-3 text-xs text-red-600">{excessError}. Showing “Data not available” if no records found.</div>}
         {excessAllError && excessPieMode === 'detail' && <div className="mt-3 text-xs text-red-600">{excessAllError}. Showing “Data not available” if no records found.</div>}
       </div>
 
-      {/* View selectors + data tabs */}
+      {/* View selectors + data tabs + search (Consumption/Excess beside Equipment/Group/Project) */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
-          <button
-            onClick={() => setViewTab('equipment')}
-            className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${viewTab === 'equipment' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-          >
-            Equipment Wise
-          </button>
-          <button
-            onClick={() => setViewTab('group')}
-            className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${viewTab === 'group' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-          >
-            Group Wise
-          </button>
-          <button
-            onClick={() => setViewTab('project')}
-            className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${viewTab === 'project' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-          >
-            Project Wise
-          </button>
+        {/* Left cluster: view tabs + table tabs + search */}
+        <div className="flex items-center flex-wrap gap-2">
+          {/* View tabs */}
+          <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
+            <button
+              onClick={() => setViewTab('equipment')}
+              className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${viewTab === 'equipment' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+            >
+              Equipment Wise
+            </button>
+            <button
+              onClick={() => setViewTab('group')}
+              className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${viewTab === 'group' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+            >
+              Group Wise
+            </button>
+            <button
+              onClick={() => setViewTab('project')}
+              className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${viewTab === 'project' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+            >
+              Project Wise
+            </button>
+          </div>
+
+          {/* Table tabs (moved beside view tabs) */}
+          <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
+            <button
+              onClick={() => setTableTab('consumption')}
+              className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${tableTab === 'consumption' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+            >
+              Consumption
+            </button>
+            <button
+              onClick={() => { setTableTab('excess'); setSortBy('excess'); }}
+              className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${tableTab === 'excess' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+            >
+              Excess
+            </button>
+          </div>
+
+          {/* NEW: Search by vehicle number/name */}
+          {(viewTab === 'equipment' && (tableTab === 'consumption' || tableTab === 'excess')) && (
+            <div className="relative">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search vehicle number"
+                className="w-56 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+              />
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
-          <button
-            onClick={() => setTableTab('consumption')}
-            className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${tableTab === 'consumption' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-          >
-            Consumption
-          </button>
-          <button
-            onClick={() => { setTableTab('excess'); setSortBy('excess'); }}
-            className={`px-3 sm:px-4 py-2 rounded-md text-sm font-medium transition-colors ${tableTab === 'excess' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-          >
-            Excess
-          </button>
-        </div>
-
+        {/* Right controls: page size, vehicle type, export */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center space-y-2 sm:space-y-0 sm:space-x-3">
           {viewTab === 'equipment' && (tableTab === 'consumption' || tableTab === 'excess') && (
             <select
@@ -1318,7 +1371,7 @@ const Consumption = () => {
             className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
           >
             <Download className="w-4 h-4" />
-            <span className="text-sm font-medium">Export ({(viewTab === 'equipment' && tableTab === 'consumption') ? Math.min(fullVehicleRows.length, 1000) : Math.min(fullExcessRows.length, 1000)})</span>
+            <span className="text-sm font-medium">Export {(viewTab === 'equipment' && tableTab === 'consumption') ? `(${Math.min(fullVehicleRows.length, 1000)})` : `(${Math.min(fullExcessRows.length, 1000)})`}</span>
           </button>
         </div>
       </div>
@@ -1361,74 +1414,74 @@ const Consumption = () => {
                     {vehicleRowsPaged.map((equipment, index) => (
                       <tr key={index} className="hover:bg-gray-50 transition-colors duration-150">
                         <td className="px-3 sm:px-6 py-4">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-lg flex items-center justify-center">
-                              <span className="text-sm">🚜</span>
+                                                      <div className="flex items-center space-x-3">
+                              <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-lg flex items-center justify-center">
+                                <span className="text-sm">🚜</span>
+                              </div>
+                              <div>
+                                <div className="text-sm font-semibold text-gray-900">{equipment.name}</div>
+                                <div className="text-xs text-gray-500">{equipment.type}</div>
+                              </div>
                             </div>
-                            <div>
-                              <div className="text-sm font-semibold text-gray-900">{equipment.name}</div>
-                              <div className="text-xs text-gray-500">{equipment.type}</div>
-                            </div>
-                          </div>
-                        </td>
+                          </td>
 
-                        <td className="px-3 sm:px-6 py-4 text-right">
-                          <div className="text-sm font-semibold text-gray-900">{Math.round(equipment.consumption)}</div>
-                          <div className="text-xs text-gray-500">{equipment.unit}</div>
-                        </td>
+                          <td className="px-3 sm:px-6 py-4 text-right">
+                            <div className="text-sm font-semibold text-gray-900">{Math.round(equipment.consumption)}</div>
+                            <div className="text-xs text-gray-500">{equipment.unit}</div>
+                          </td>
 
-                        <td className="px-3 sm:px-6 py-4 text-center">
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${equipment.ownership === 'own' ? 'bg-purple-100 text-purple-800' : 'bg-cyan-100 text-cyan-800'}`}>
-                            {equipment.ownership === 'own' ? 'Own' : 'Hired'}
-                          </span>
-                        </td>
+                          <td className="px-3 sm:px-6 py-4 text-center">
+                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${equipment.ownership === 'own' ? 'bg-purple-100 text-purple-800' : 'bg-cyan-100 text-cyan-800'}`}>
+                              {equipment.ownership === 'own' ? 'Own' : 'Hired'}
+                            </span>
+                          </td>
 
-                        <td className="px-3 sm:px-6 py-4 text-center">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                            {equipment.project || 'Nil'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {vehicleRowsPaged.length === 0 && !vehLoading && (
-                      <tr>
-                        <td colSpan={4} className="px-6 py-10 text-center text-sm text-gray-500">Nil</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination controls */}
-              <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-                <div className="text-xs text-gray-600">
-                  Showing {(vehicleRowsPaged.length && (pageConsumption - 1) * recordsPerPage + 1) || 0}
-                  {'–'}
-                  {Math.min(pageConsumption * recordsPerPage, fullVehicleRows.length)} of {fullVehicleRows.length}
+                          <td className="px-3 sm:px-6 py-4 text-center">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                              {equipment.project || 'Nil'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                      {vehicleRowsPaged.length === 0 && !vehLoading && (
+                        <tr>
+                          <td colSpan={4} className="px-6 py-10 text-center text-sm text-gray-500">Nil</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => setPageConsumption(p => Math.max(1, p - 1))}
-                    disabled={pageConsumption === 1}
-                    className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
-                  >
-                    Prev
-                  </button>
-                  <span className="text-sm text-gray-700">
-                    Page {pageConsumption} of {totalConsumptionPages}
-                  </span>
-                  <button
-                    onClick={() => setPageConsumption(p => Math.min(totalConsumptionPages, p + 1))}
-                    disabled={pageConsumption >= totalConsumptionPages}
-                    className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
-                  >
-                    Next
-                  </button>
+
+                {/* Pagination controls */}
+                <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+                  <div className="text-xs text-gray-600">
+                    Showing {(vehicleRowsPaged.length && (pageConsumption - 1) * recordsPerPage + 1) || 0}
+                    {'–'}
+                    {Math.min(pageConsumption * recordsPerPage, fullVehicleRows.length)} of {fullVehicleRows.length}
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <button
+                      onClick={() => setPageConsumption(p => Math.max(1, p - 1))}
+                      disabled={pageConsumption === 1}
+                      className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
+                    >
+                      Prev
+                    </button>
+                    <span className="text-sm text-gray-700">
+                      Page {pageConsumption} of {totalConsumptionPages}
+                    </span>
+                    <button
+                      onClick={() => setPageConsumption(p => Math.min(totalConsumptionPages, p + 1))}
+                      disabled={pageConsumption >= totalConsumptionPages}
+                      className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
+                    >
+                      Next
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
       )}
 
       {/* EQUIPMENT + EXCESS -> TABLE (with pagination) */}
@@ -1500,7 +1553,7 @@ const Consumption = () => {
               </div>
 
               {/* Pagination controls */}
-              <div className="flex items-center justify-between px-4 py-3 border-top border-gray-100">
+              <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
                 <div className="text-xs text-gray-600">
                   Showing {(excessRowsPaged.length && (pageExcess - 1) * recordsPerPage + 1) || 0}
                   {'–'}
@@ -1885,63 +1938,103 @@ const Consumption = () => {
   );
 };
 
-/* ---- tooltips ---- */
+// 1. Overview bar tooltip - Vehicle Types by Consumption
 const CustomTooltip = ({ active, payload, label }) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
-        <p className="text-sm font-semibold text-gray-900">{`Vehicle Type: ${label}`}</p>
-        {payload.map((entry, i) => (
-          <p key={i} style={{ color: entry.color }} className="text-sm">{`${entry.name}: ${Math.round(entry.value)}L`}</p>
-        ))}
-        <p className="text-xs text-gray-500 mt-2">Click a bar to view top vehicles</p>
-      </div>
-    );
-  }
-  return null;
+  if (!active || !payload || payload.length === 0) return null;
+  
+  // Debug: Log the actual payload structure
+  console.log('Overview Tooltip - Label:', label, 'Payload:', payload);
+  
+  return (
+    <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
+      <p className="text-sm font-semibold text-gray-900">{`Vehicle Type: ${label || 'Unknown'}`}</p>
+      {payload.map((entry, i) => {
+        // Try multiple access patterns for the value
+        const value = entry.value ?? entry.payload?.own ?? entry.payload?.hired ?? 0;
+        const name = entry.dataKey || entry.name || `Series ${i + 1}`;
+        return (
+          <p key={i} style={{ color: entry.color }} className="text-sm">
+            {`${name}: ${Math.round(Number(value))}L`}
+          </p>
+        );
+      })}
+      <p className="text-xs text-gray-500 mt-2">Click a bar to view top vehicles</p>
+    </div>
+  );
 };
 
-// Simplified (removed efficiency & working hours)
-const CustomConsumptionDetailTooltip = ({ active, payload }) => {
-  if (active && payload && payload.length) {
-    const d = payload[0].payload;
-    return (
-      <div className="bg_white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
-        <p className="text-sm font-semibold text-gray-900">{d.name}</p>
-        <p className="text-xs text-gray-500 mb-2">{d.assetId}</p>
-        <p className="text-sm text-purple-600">{`Consumption: ${Math.round(d.consumption)}L`}</p>
-        <p className="text-xs text-gray-500 mt-1">{`${(d.ownership || 'own').toLowerCase() === 'hired' ? 'Hired' : 'Own'} Equipment`}</p>
-      </div>
-    );
-  }
-  return null;
+// 2. Consumption detail tooltip - TIPPER Own - Top 10 Consumption Details  
+const CustomConsumptionDetailTooltip = ({ active, payload, label }) => {
+  if (!active || !payload || payload.length === 0) return null;
+
+  // Debug: Log the actual payload structure
+  console.log('Consumption Detail - Label:', label, 'Payload:', payload);
+  
+  const entry = payload[0];
+  const data = entry.payload || {};
+  
+  // Try multiple access patterns
+  const name = label || data.name || data.assetId || entry.name || 'Unknown Vehicle';
+  const consumption = entry.value ?? data.consumption ?? 0;
+  const assetId = data.assetId || data.name || '';
+  const ownership = data.ownership === 'hired' ? 'Hired' : 'Own';
+
+  return (
+    <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
+      <p className="text-sm font-semibold text-gray-900">{name}</p>
+      {assetId && <p className="text-xs text-gray-500 mb-2">{assetId}</p>}
+      <p className="text-sm text-purple-600">{`Consumption: ${Math.round(Number(consumption))}L`}</p>
+      <p className="text-xs text-gray-500 mt-1">{`${ownership} Equipment`}</p>
+    </div>
+  );
 };
 
-const CustomExcessDetailTooltip = ({ active, payload }) => {
-  if (active && payload && payload.length) {
-    const d = payload[0].payload;
-    return (
-      <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
-        <p className="text-sm font-semibold text-gray-900">{d.name}</p>
-        <p className="text-xs text-gray-500 mb-2">{d.assetId}</p>
-        <p className="text-sm text-red-600">{`Excess Fuel: ${Math.round(d.excess)}L`}</p>
-      </div>
-    );
-  }
-  return null;
+// 3. Excess detail tooltip - Top 10 Excess — <Type>
+const CustomExcessDetailTooltip = ({ active, payload, label }) => {
+  if (!active || !payload || payload.length === 0) return null;
+
+  // Debug: Log the actual payload structure  
+  console.log('Excess Detail - Label:', label, 'Payload:', payload);
+  
+  const entry = payload[0];
+  const data = entry.payload || {};
+  
+  // Try multiple access patterns for excess data
+  const name = label || data.name || data.assetId || entry.name || 'Unknown Vehicle';
+  const excess = entry.value ?? data.excess ?? data.excessConsumption ?? 0;
+  const assetId = data.assetId || data.name || '';
+
+  return (
+    <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
+      <p className="text-sm font-semibold text-gray-900">{name}</p>
+      {assetId && <p className="text-xs text-gray-500 mb-2">{assetId}</p>}
+      <p className="text-sm text-red-600">{`Excess Fuel: ${Math.round(Number(excess))}L`}</p>
+    </div>
+  );
 };
 
-const CustomPieTooltip = ({ active, payload }) => {
-  if (active && payload && payload.length) {
-    const d = payload[0].payload;
-    return (
-      <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
-        <p className="text-sm font-semibold text-gray-900">{d.name}</p>
-        <p className="text-sm text-red-600">{`Excess Fuel: ${Math.round(d.value)}L`}</p>
-      </div>
-    );
-  }
-  return null;
+// 4. Pie tooltip - Excess Fuel by Vehicle Type
+const CustomPieTooltip = ({ active, payload, label }) => {
+  if (!active || !payload || payload.length === 0) return null;
+
+  // Debug: Log the actual payload structure
+  console.log('Pie Tooltip - Label:', label, 'Payload:', payload);
+  
+  const entry = payload[0];
+  
+  // For pie charts, try these access patterns
+  const name = entry.name || entry.payload?.name || label || 'Unknown Type';
+  const value = entry.value ?? entry.payload?.value ?? 0;
+
+  return (
+    <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
+      <p className="text-sm font-semibold text-gray-900">{name}</p>
+      <p className="text-sm text-red-600">{`Excess Fuel: ${Math.round(Number(value))}L`}</p>
+    </div>
+  );
 };
+
+
+
 
 export default Consumption;

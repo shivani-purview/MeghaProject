@@ -8,7 +8,8 @@ import {
     Activity,
     ChevronLeft,
     ChevronRight,
-    ArrowUpDown
+    ArrowUpDown,
+    Search
 } from "lucide-react"
 import { fetchdailylogs } from "../Api/UtilityApi";
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
@@ -92,9 +93,21 @@ const DailyLogs = () => {
     // State
     const [customFrom, setCustomFrom] = useState('');
     const [customTo, setCustomTo] = useState('');
+ const [searchTerm, setSearchTerm] = useState('');
+    const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
     // Use custom range when selected
     const { fromDate: effectiveFrom, toDate: effectiveTo } = getDateRange(dateRange, customFrom, customTo);
+
+const handleSort = (key) => {
+    setSortConfig(prev => {
+        if (prev.key === key) {
+            // Toggle direction
+            return { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' };
+        }
+        return { key, direction: 'asc' };
+    });
+};
 
     const getDailyLogs = async () => {
         setLoading(true);
@@ -112,17 +125,17 @@ const DailyLogs = () => {
             const transformedData = (Array.isArray(responseData) ? responseData : [])
                 .map((log, index) => ({
                     sno: index + 1,
-                    vehicleNo: log.vehicleNo ,
+                    vehicleName: log.vehicleName ,
                     vehicleType: log.vehicleType ,
                     vehicleCategory: log.vehicleCategory ,
                     kmsDriven: log.kmsDriven || 0,
                     workingHours: parseFloat(log.workingHours) || 0,
-                    idleHours: parseFloat(log.idleHours) || 0,
+                    idlingHours: parseFloat(log.idlingHours) || 0,
                     breakdownHours: parseFloat(log.breakdownHours) || 0,
                     noFrontWorkHours: parseFloat(log.noFrontWorkHours) || 0,
                     operatorNotAvailableHours: parseFloat(log.operatorNotAvailableHours) || 0,
                     status: log.status || 'Operational',
-                    ownership: (log.vehicleType || '').toLowerCase() === "owned" ? "Own" : "Hire",
+                    ownership: (log.ownedOrHired || '').toLowerCase() === "owned" ? "Owned" : "Hire",
                 }));
 
           
@@ -146,6 +159,24 @@ const DailyLogs = () => {
         }
     };
 
+    const filteredLogs = dailyLogs.filter(log => {
+        const term = searchTerm.trim().toLowerCase();
+        if (!term) return true;
+        return (
+            (log.vehicleName && log.vehicleName.toLowerCase().includes(term)) ||
+            (log.vehicleType && log.vehicleType.toLowerCase().includes(term)) ||
+            (log.vehicleCategory && log.vehicleCategory.toLowerCase().includes(term)) ||
+            (log.status && log.status.toLowerCase().includes(term)) ||
+            (log.ownership && log.ownership.toLowerCase().includes(term)) ||
+            (log.kmsDriven && log.kmsDriven.toString().toLowerCase().includes(term)) ||
+            (log.workingHours && log.workingHours.toString().toLowerCase().includes(term)) ||
+            (log.idlingHours && log.idlingHours.toString().toLowerCase().includes(term)) ||
+            (log.breakdownHours && log.breakdownHours.toString().toLowerCase().includes(term)) ||
+            (log.noFrontWorkHours && log.noFrontWorkHours.toString().toLowerCase().includes(term)) ||
+            (log.operatorNotAvailableHours && log.operatorNotAvailableHours.toString().toLowerCase().includes(term))
+        );
+    });
+
     const applyEquipmentTypeFilter = (logs, equipmentType) => {
         let filteredLogs = logs;
                if (ownedOrHiredFilter !== "Both") {
@@ -163,6 +194,31 @@ const DailyLogs = () => {
         setCurrentPage(1); 
     };
 
+    const sortedLogs = React.useMemo(() => {
+    if (!sortConfig.key) return filteredLogs;   
+    return [...filteredLogs].sort((a, b) => {
+        let aValue = a[sortConfig.key];
+        let bValue = b[sortConfig.key];
+        // Handle numbers and strings
+        if (typeof aValue === 'number' && typeof bValue === 'number') {
+            return sortConfig.direction === 'asc' ? aValue - bValue : bValue - aValue;
+        }
+        if (typeof aValue === 'string' && typeof bValue === 'string') {
+            return sortConfig.direction === 'asc'
+                ? aValue.localeCompare(bValue)
+                : bValue.localeCompare(aValue);
+        }
+        return 0;
+    });
+}, [filteredLogs, sortConfig]);
+
+const renderSortArrows = (key) => (
+  <span className="ml-1 text-xs flex flex-col leading-none">
+    <span style={{ color: sortConfig.key === key && sortConfig.direction === 'asc' ? '#6366f1' : '#d1d5db' }}>▲</span>
+    <span style={{ color: sortConfig.key === key && sortConfig.direction === 'desc' ? '#6366f1' : '#d1d5db' }}>▼</span>
+  </span>
+);
+
     useEffect(() => {
         getDailyLogs();
     }, [dateRange, ownedOrHiredFilter]);
@@ -174,12 +230,13 @@ const DailyLogs = () => {
     }, [selectedEquipmentType, ownedOrHiredFilter]);
     const getStatusColor = (status) => {
         return status.toLowerCase() !== "operational" ? 
-            "text-red-600 bg-red-100 border-red-200" : 
-            "text-green-600 bg-green-100 border-green-200";
+         "text-green-600 bg-green-100 border-green-200" :
+            "text-red-600 bg-red-100 border-red-200"; 
+           ;
     }
 
     const getCategoryColor = (category) => {
-        return category === "Own"
+        return category === "Owned"
             ? "text-green-600 bg-green-100 border-green-200"
             : "text-purple-600 bg-purple-100 border-purple-200";
     }
@@ -209,11 +266,11 @@ const DailyLogs = () => {
 
         const csvData = data.map(item => [
             item.sno,
-            item.vehicleNo,
+            item.vehicleName,
             item.vehicleType,
             item.vehicleCategory,
             `${item.workingHours} hrs`,
-            `${item.idleHours} hrs`,
+            `${item.idlingHours} hrs`,
             `${item.breakdownHours} hrs`,
             `${item.kmsDriven} km`,
             item.status,
@@ -232,11 +289,11 @@ const DailyLogs = () => {
         const tableRows = data.map(item => `
             <tr>
                 <td>${item.sno}</td>
-                <td>${item.vehicleNo}</td>
+                <td>${item.vehicleName}</td>
                 <td>${item.vehicleType}</td>
                 <td>${item.vehicleCategory}</td>
                 <td>${item.workingHours} hrs</td>
-                <td>${item.idleHours} hrs</td>
+                <td>${item.idlingHours} hrs</td>
                 <td>${item.breakdownHours} hrs</td>
                 <td>${item.noFrontWorkHours} hrs</td>
                 <td>${item.operatorNotAvailableHours} hrs</td>
@@ -271,7 +328,7 @@ const DailyLogs = () => {
                 <div class="summary">
                     <h3>Summary Statistics:</h3>
                     <p><strong>Total Working Hours:</strong> ${data.reduce((sum, item) => sum + item.workingHours, 0).toFixed(1)} hrs</p>
-                    <p><strong>Total Idle Hours:</strong> ${data.reduce((sum, item) => sum + item.idleHours, 0).toFixed(1)} hrs</p>
+                    <p><strong>Total Idle Hours:</strong> ${data.reduce((sum, item) => sum + item.idlingHours, 0).toFixed(1)} hrs</p>
                     <p><strong>Total Breakdown Hours:</strong> ${data.reduce((sum, item) => sum + item.breakdownHours, 0).toFixed(1)} hrs</p>
                     <p><strong>Total KMs Driven:</strong> ${data.reduce((sum, item) => {
                         const kmValue = parseFloat(item.kmsDriven) || 0;
@@ -314,7 +371,7 @@ const DailyLogs = () => {
                     return sum + kmValue;
                 }, 0).toFixed(1)} km`],
                 [`Total Working Hours: ${data.reduce((sum, item) => sum + item.workingHours, 0).toFixed(1)} hrs`],
-                [`Total Idle Hours: ${data.reduce((sum, item) => sum + item.idleHours, 0).toFixed(1)} hrs`],
+                [`Total Idle Hours: ${data.reduce((sum, item) => sum + item.idlingHours, 0).toFixed(1)} hrs`],
                 [`Total Breakdown Hours: ${data.reduce((sum, item) => sum + item.breakdownHours, 0).toFixed(1)} hrs`],
                 [`Total noFrontWork Hours: ${data.reduce((sum, item) => sum + item.noFrontWorkHours, 0).toFixed(1)} hrs`],
                 [`Total operatorNotAvailable Hours: ${data.reduce((sum, item) => sum + item.operatorNotAvailableHours, 0).toFixed(1)} hrs`],
@@ -324,12 +381,12 @@ const DailyLogs = () => {
                  'Idle Hours', 'Breakdown Hours', 'KMs Driven', 'Status', 'Ownership'],
                 ...data.map(item => [
                     item.sno,
-                    item.vehicleNo,
+                    item.vehicleName,
                     item.vehicleType,
                     item.vehicleCategory,
                     `${item.kmsDriven} km`,
                     `${item.workingHours} hrs`,
-                    `${item.idleHours} hrs`,
+                    `${item.idlingHours} hrs`,
                     `${item.breakdownHours} hrs`,
                     `${item.noFrontWorkHours} hrs`,
                     `${item.operatorNotAvailableHours} hrs`,                    
@@ -482,10 +539,18 @@ const DailyLogs = () => {
         </div>
     );
 
-    const indexOfLastRecord = currentPage * recordsPerPage;
+    // const indexOfLastRecord = currentPage * recordsPerPage;
+    // const indexOfFirstRecord = indexOfLastRecord - recordsPerPage;
+    // const currentRecords = dailyLogs.slice(indexOfFirstRecord, indexOfLastRecord);
+    // const nPages = Math.ceil(dailyLogs.length / recordsPerPage);
+
+     const indexOfLastRecord = currentPage * recordsPerPage;
     const indexOfFirstRecord = indexOfLastRecord - recordsPerPage;
-    const currentRecords = dailyLogs.slice(indexOfFirstRecord, indexOfLastRecord);
-    const nPages = Math.ceil(dailyLogs.length / recordsPerPage);
+    // const currentRecords = filteredLogs.slice(indexOfFirstRecord, indexOfLastRecord);
+    const currentRecords = sortedLogs.slice(indexOfFirstRecord, indexOfLastRecord);
+
+    const nPages = Math.ceil(filteredLogs.length / recordsPerPage);
+
 
     const startPage = Math.floor((currentPage - 1) / pageNumbersToShow) * pageNumbersToShow + 1;
     const endPage = Math.min(startPage + pageNumbersToShow - 1, nPages);
@@ -512,7 +577,17 @@ const DailyLogs = () => {
 
     return (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
-           
+          
+            {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 space-y-4 sm:space-y-0">
+        <div className="flex items-center space-x-3">
+          <div>
+            <h2 className="text-xl font-semibold text-gray-900">Daily Equipment Logs</h2>
+            <p className="text-sm text-gray-500">Comprehensive daily operation logs for Owned & Hire Equipment</p>
+          </div>
+        </div>
+        </div>
+
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 space-y-4 sm:space-y-0">
                 <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1 w-full sm:w-auto">
                     <button
@@ -522,10 +597,10 @@ const DailyLogs = () => {
                         Both
                     </button>
                     <button
-                        onClick={() => setOwnedOrHiredFilter('Own')}
-                        className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${ownedOrHiredFilter === 'Own' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                        onClick={() => setOwnedOrHiredFilter('Owned')}
+                        className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${ownedOrHiredFilter === 'Owned' ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
                     >
-                        Own
+                        Owned
                     </button>
                     <button
                         onClick={() => setOwnedOrHiredFilter('Hire')}
@@ -539,7 +614,7 @@ const DailyLogs = () => {
                     onChange={(e) => setDateRange(e.target.value)}
                     className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                 >
-                    <option value="past1day">Past 1 day</option>
+                    <option value="past1day">Yesterday</option>
                     <option value="past2days">Past 2 days</option>
                     <option value="past3days">Past 3 days</option>
                     <option value="past7days">Past 7 days</option>
@@ -602,7 +677,7 @@ const DailyLogs = () => {
                             <div className="flex-1">
                                 <p className="text-sm font-medium text-orange-600 mb-2">Total Idle Hours</p>
                                 <p className="text-2xl sm:text-3xl font-bold text-orange-900">
-                                    {dailyLogs.reduce((sum, log) => sum + log.idleHours, 0).toFixed(1)}hrs
+                                    {dailyLogs.reduce((sum, log) => sum + log.idlingHours, 0).toFixed(1)}hrs
                                 </p>
                             </div>
                             <div className="w-10 h-10 sm:w-14 sm:h-14 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center shadow-lg ml-3">
@@ -629,11 +704,24 @@ const DailyLogs = () => {
                 </div>
             )}
             
-            {!loading && !error && dailyLogs.length > 0 && (
+            {!loading && !error && filteredLogs.length > 0 && (
                 <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
                     <div className="flex items-center justify-between px-3 sm:px-6 py-4 border-b border-gray-200">
                         <h3 className="text-xl font-semibold text-gray-900">Vehicle Tracking Summary</h3>
+                       
                         <div className="flex items-center space-x-3">
+                             <div className="mb-0 flex items-center gap-2">
+                <div className="relative w-full max-w-xs">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <input
+                        type="text"
+                        placeholder="Search any text (vehicle no, type, category, status, ownership, hours, kms)..."
+                        value={searchTerm}
+                        onChange={e => setSearchTerm(e.target.value)}
+                        className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm"
+                    />
+                </div>
+            </div>
                             <select
                                 value={selectedEquipmentType}
                                 onChange={(e) => setSelectedEquipmentType(e.target.value)}
@@ -656,90 +744,168 @@ const DailyLogs = () => {
                     </div>
                     <div className="overflow-x-auto">
                         <table id="vehicleTrackingTable" className="w-full">
-                            <thead className="bg-gray-50 border-b border-gray-200">
-                                <tr>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-12">
-                                        S.No.
-                                    </th>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                        Vehicle No.
-                                    </th>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                        Vehicle Type
-                                    </th>
-                                     <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                        KMs Driven
-                                    </th>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                        Working Hours
-                                    </th>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                        Idle Hours
-                                    </th>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                        Breakdown Hours
-                                    </th>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                         No Work Front
-                                    </th>
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                         Operator Not Available
-                                    </th>
-                                   
-                                    <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                                        Status
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                                {currentRecords.map((log) => (
-                                    <tr key={`${log.vehicleNo}-${log.sno}`} className="hover:bg-gray-50 transition-colors duration-150">
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900">{log.sno}</td>
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-semibold text-gray-900">{log.vehicleNo}</div>
-                                        </td>
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm text-gray-900">{log.vehicleCategory}</div>
-                                            <span
-                                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getCategoryColor(log.ownership)}`}
-                                            >
-                                                {log.ownership}
-                                            </span>
-                                        </td>
-                                         <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-semibold text-purple-900">
-                                                {log.kmsDriven}
-                                            </div>
-                                        </td>
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-semibold text-purple-900">{log.workingHours} hrs</div>
-                                        </td>
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-semibold text-purple-900">{log.idleHours} hrs</div>
-                                        </td>
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-semibold text-purple-900">{log.breakdownHours} hrs</div>
-                                        </td>
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-semibold text-purple-900">{log.noFrontWorkHours} hrs</div>
-                                        </td>
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-semibold text-purple-900">{log.operatorNotAvailableHours} hrs</div>
-                                        </td>
-                                       
-                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(log.status)}`}>
-                                                {log.status}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
+                           
+<thead className="bg-gray-50 border-b border-gray-200">
+  <tr>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-12 cursor-pointer select-none"
+      onClick={() => handleSort('sno')}
+    >
+      <div className="flex items-center">
+        S.No.
+        {renderSortArrows('sno')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('vehicleName')}
+    >
+      <div className="flex items-center">
+        Vehicle No.
+        {renderSortArrows('vehicleName')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('vehicleType')}
+    >
+      <div className="flex items-center">
+        Vehicle Type
+        {renderSortArrows('vehicleType')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('ownership')}
+    >
+      <div className="flex items-center">
+        Owned/Hired
+        {renderSortArrows('ownership')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('kmsDriven')}
+    >
+      <div className="flex items-center">
+        KMs Driven
+        {renderSortArrows('kmsDriven')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('workingHours')}
+    >
+      <div className="flex items-center">
+        Working Hours
+        {renderSortArrows('workingHours')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('idlingHours')}
+    >
+      <div className="flex items-center">
+        Idle Hours
+        {renderSortArrows('idlingHours')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('breakdownHours')}
+    >
+      <div className="flex items-center">
+        Breakdown Hours
+        {renderSortArrows('breakdownHours')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('noFrontWorkHours')}
+    >
+      <div className="flex items-center">
+        No Work Front
+        {renderSortArrows('noFrontWorkHours')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('operatorNotAvailableHours')}
+    >
+      <div className="flex items-center">
+        Operator Not Available
+        {renderSortArrows('operatorNotAvailableHours')}
+      </div>
+    </th>
+    <th
+      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+      onClick={() => handleSort('status')}
+    >
+      <div className="flex items-center">
+        Status
+        {renderSortArrows('status')}
+      </div>
+    </th>
+  </tr>
+</thead>
+
+<tbody className="divide-y divide-gray-100">
+  {currentRecords.map((log) => (
+    <tr key={`${log.vehicleName}-${log.sno}`} className="hover:bg-gray-50 transition-colors duration-150">
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900">{log.sno}</td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm font-semibold text-gray-900">{log.vehicleName || 'N/A'}</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm text-gray-900">{log.vehicleType || 'N/A'}</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm text-gray-900">
+          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getCategoryColor(log.ownership)}`}>
+            {log.ownership || 'N/A'}
+          </span>
+        </div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm font-semibold text-purple-900">{log.kmsDriven}</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm font-semibold text-purple-900">  {Number(log.workingHours).toFixed(2)} hrs
+</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm font-semibold text-purple-900">{log.idlingHours} hrs</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm font-semibold text-purple-900">{log.breakdownHours} hrs</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm font-semibold text-purple-900">{log.noFrontWorkHours} hrs</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <div className="text-sm font-semibold text-purple-900">{log.operatorNotAvailableHours} hrs</div>
+      </td>
+      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(log.status)}`}>
+          {log.status}
+        </span>
+      </td>
+    </tr>
+  ))}
+</tbody>
                         </table>
                     </div>
                     <div className="flex items-center justify-between px-3 sm:px-6 py-3 border-t border-gray-100">
-                        <div className="text-xs text-gray-600">
+                        {/* <div className="text-xs text-gray-600">
                             Showing {indexOfFirstRecord + 1}–{Math.min(indexOfLastRecord, dailyLogs.length)} of {dailyLogs.length}
+                        </div> */}
+                        <div className="text-xs text-gray-600">
+                            Showing {indexOfFirstRecord + 1}–{Math.min(indexOfLastRecord, filteredLogs.length)} of {filteredLogs.length}
+                            {searchTerm && (
+                                <span className="ml-2 px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">
+                                    Filtered by search
+                                </span>
+                            )}
                         </div>
                         <div className="flex items-center space-x-2">
                             {startPage > 1 && (
@@ -771,7 +937,7 @@ const DailyLogs = () => {
                     </div>
                 </div>
             )}
-            {!loading && !error && dailyLogs.length === 0 && (
+            {!loading && !error && filteredLogs.length === 0 && (
                 <div className="text-center py-8 text-gray-600 text-sm">
                     No daily logs found for the selected filters.
                 </div>

@@ -413,7 +413,6 @@ const FuelIssue = () => {
   const applyDateFilter = () => {
     if (customDateRange.from && customDateRange.to) {
       setIsDateFilterApplied(true);
-      setShowCustomCalendar(false);
       setCurrentPage(1);
     }
   };
@@ -427,7 +426,7 @@ const FuelIssue = () => {
 
   useEffect(() => {
     fetchAllData();
-  }, [selectedPeriod, isDateFilterApplied, customDateRange]);
+  }, [selectedPeriod, isDateFilterApplied]);
 
   useEffect(() => {
     setCurrentPage(1);

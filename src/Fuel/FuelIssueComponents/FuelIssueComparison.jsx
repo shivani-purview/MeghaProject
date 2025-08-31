@@ -495,6 +495,10 @@ const FuelIssueComparison = ({
 
   const matchedRecords = data.comparisonData?.filter(item => item.isMatched).length || 0;
 
+  const totalVariancePercent = data.totalFdmsFuel > 0
+    ? ((Math.abs(data.totalDifference || 0) / data.totalFdmsFuel) * 100).toFixed(2)
+    : '0.00';
+
   return (
     <>
       {/* Summary Cards - Now only showing matched data totals */}
@@ -506,7 +510,7 @@ const FuelIssueComparison = ({
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-blue-600 mb-2">Total FDMS Fuel</p>
-              <p className="text-3xl font-bold text-blue-900">{(data.totalFdmsFuel || 0).toLocaleString()}L</p>
+              <p className="text-2xl font-bold text-blue-900">{(data.totalFdmsFuel || 0).toLocaleString()}L</p>
               <p className="text-xs text-blue-600 mt-2">Matched records only</p>
             </div>
             <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -521,7 +525,7 @@ const FuelIssueComparison = ({
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-green-600 mb-2">Total Sensor Fuel</p>
-              <p className="text-3xl font-bold text-green-900">{(data.totalSensorFuel || 0).toLocaleString()}L</p>
+              <p className="text-2xl font-bold text-green-900">{(data.totalSensorFuel || 0).toLocaleString()}L</p>
               <p className="text-xs text-green-600 mt-2">Matched records only</p>
             </div>
             <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -533,7 +537,7 @@ const FuelIssueComparison = ({
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-red-600 mb-2">Total Difference</p>
-              <p className="text-3xl font-bold text-red-900">{(data.totalDifference || 0).toLocaleString()}L</p>
+              <p className="text-2xl font-bold text-red-900">{totalVariancePercent}%</p>
               <p className="text-xs text-red-600 mt-2">FDMS vs Sensor variance</p>
             </div>
             <div className="w-14 h-14 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -545,7 +549,7 @@ const FuelIssueComparison = ({
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-purple-600 mb-2">Matched Records</p>
-              <p className="text-3xl font-bold text-purple-900">{matchedRecords}</p>
+              <p className="text-2xl font-bold text-purple-900">{matchedRecords}</p>
               <p className="text-xs text-purple-600 mt-2">Vehicle & Date matched</p>
             </div>
             <div className="w-14 h-14 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -625,7 +629,7 @@ const FuelIssueComparison = ({
                   }}
                 />
                 <Tooltip content={chartView === 'category' ? <CategoryTooltip /> : <VehicleTooltip />} />
-                <Legend />
+                <Legend verticalAlign="top" />
                 <Bar 
                   dataKey="fdmsReading"
                   fill="#3b82f6"

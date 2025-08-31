@@ -26,7 +26,7 @@ const toDDMMYYYY = (dateStr) => {
 };
 
 export async function fetchdailylogs({ fromDate, toDate, ownedOrHired = 'Both' } = {}) {
-  return apiService.post('/v1/daily-log', {
+  return apiService.post('/v1/idling-hours', {
     fromDate: toDDMMYYYY(fromDate),
     toDate: toDDMMYYYY(toDate),
     ownedOrHired,
