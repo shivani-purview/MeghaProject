@@ -783,7 +783,7 @@ const FDMSNew = () => {
     const onQtyBarClick = (e) => {
       const els = getElementAtEvent(qtyBarRef.current, e);
       if (els && els.length) {
-        const idx = els.index; // keep as-is per your current usage
+        const idx = els[0].index; // keep as-is per your current usage
         const label = labels[idx];
         if (label) {
           preserveScroll(() => setPumpFilter(label));
@@ -794,7 +794,7 @@ const FDMSNew = () => {
     const onTxBarClick = (e) => {
       const els = getElementAtEvent(txBarRef.current, e);
       if (els && els.length) {
-        const idx = els.index;
+        const idx = els[0].index;
         const label = labels[idx];
         if (label) {
           preserveScroll(() => setPumpFilter(label));
