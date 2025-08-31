@@ -27,9 +27,9 @@ const TheftAlerts = ({
   const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
   const [isExporting, setIsExporting] = useState(false);
 
-  // Memoized base list: ONLY unconfirmed thefts
+  // Memoized base list: ONLY unconfirmed thefts where isActualTheftAlert is true
   const baseAlerts = useMemo(() => {
-    return (alertsData || []).filter(a => a?.isFuelTheftConfirmed === false);
+    return (alertsData || []).filter(a => a?.isFuelTheftConfirmed === false && a?.isActualTheftAlert === true);
   }, [alertsData]);
 
   // Reset page when filters change

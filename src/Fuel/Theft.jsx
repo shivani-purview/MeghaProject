@@ -8,6 +8,7 @@ import ConfirmedThefts from './TheftComponents/ConfirmedThefts';
 import ResolvedThefts from './TheftComponents/ResolvedThefts';
 import FalseAlerts from './TheftComponents/FalseAlerts';
 
+
 const Theft = () => {
   const [activeTab, setActiveTab] = useState('alerts');
   const [selectedPeriod, setSelectedPeriod] = useState('7days');
@@ -18,6 +19,7 @@ const Theft = () => {
   const [currentDateRange, setCurrentDateRange] = useState({ from: '', to: '' });
   const [fuelCostPerLiter, setFuelCostPerLiter] = useState(90);
 
+
   // Data states
   const [backendTheftData, setBackendTheftData] = useState([]);
   const [alertsData, setAlertsData] = useState([]);
@@ -27,14 +29,17 @@ const Theft = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+
   // Fuel Graph Modal states
   const [showFuelGraph, setShowFuelGraph] = useState(false);
   const [selectedVehicleForGraph, setSelectedVehicleForGraph] = useState(null);
+
 
   // Export states (page-level, not the table export)
   const [showExportModal, setShowExportModal] = useState(false);
   const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
   const [isExporting, setIsExporting] = useState(false);
+
 
   // Date range calculation
   const getDateRange = () => {
@@ -42,12 +47,14 @@ const Theft = () => {
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
 
+
     const formatDate = (date) => {
       const year = date.getFullYear();
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       return `${year}-${month}-${day}`;
     };
+
 
     if (selectedPeriod === 'custom' && isDateFilterApplied && customDateRange.from && customDateRange.to) {
       return {
@@ -65,6 +72,7 @@ const Theft = () => {
     }
   };
 
+
   // Fetch theft data from backend
   const fetchTheftData = async () => {
     setLoading(true);
@@ -74,7 +82,10 @@ const Theft = () => {
       const { fromDate, toDate } = getDateRange();
       setCurrentDateRange({ from: fromDate, to: toDate });
       
-      const theftResponse = await getFuelTheft(fromDate, toDate, ownedOrHired);
+      let theftResponse = await getFuelTheft(fromDate, toDate, ownedOrHired);
+      if (ownedOrHired === 'Hired') {
+        theftResponse = []; // No data for hired vehicles
+      }
       setBackendTheftData(Array.isArray(theftResponse) ? theftResponse : []);
     } catch (error) {
       console.error('Detailed error fetching theft data:', error);
@@ -85,12 +96,17 @@ const Theft = () => {
     }
   };
 
+
   // Fetch confirmed and resolved theft logs
   const fetchConfirmedAndResolvedData = async () => {
     setLoading(true);
     try {
       const { fromDate, toDate } = getDateRange();
-      const logs = await getTheftLogs(fromDate, toDate);
+      let logs = await getTheftLogs(fromDate, toDate);
+      
+      if (ownedOrHired === 'Hired') {
+        logs = []; // No data for hired vehicles
+      }
       
       // Transform and separate the data
       const transformedData = logs.map((log, index) => ({
@@ -116,6 +132,7 @@ const Theft = () => {
         originalBackendData: log
       }));
 
+
       // Separate confirmed, resolved, and false alerts
       const confirmed = transformedData.filter(item => item.status === 'action_pending');
       const resolved = transformedData.filter(item => item.status === 'resolved');
@@ -133,54 +150,56 @@ const Theft = () => {
     }
   };
 
+
   // Initialize alerts data from backend
   useEffect(() => {
     if (backendTheftData.length > 0) {
-      // Optional: filter to only unconfirmed from backend (keeps UI fast)
       const unconfirmed = backendTheftData.filter(item => item?.isFuelTheftConfirmed === false);
-
       const source = unconfirmed.length ? unconfirmed : backendTheftData;
-
-      const newAlerts = source.map((item, index) => ({
-        id: `alert-${item.sno || index + 1}-${Date.now()}`,
-        serialNumber: `AL${String(item.sno || index + 1).padStart(3, '0')}`,
-        vehicleNumber: item.vehicleName || 'N/A',
-        vehicleCategory: item.vehicleCategory || 'N/A',
-        vehicleType: item.vehicleType || 'N/A',
-        fuelTheft: parseFloat(item.fuelStolen) || 0,
-        fuelType: item.fuelType || 'N/A',
-        theftDate: item.fuelTheftDate || item.theftDate || 'NA',
-        status: 'pending_review',
-        severity: 'medium',
-        timestamp: item.fuelTheftDate || item.theftDate || 'NA',
-        location: item.fuelTheftLocation === null ? 'N/A' : (item.fuelTheftLocation || 'N/A'),
-        estimatedValue: (parseFloat(item.fuelStolen) || 0) * fuelCostPerLiter,
-        alertTriggered: 'Fuel theft detected by system',
-        evidence: ['fuel_sensor_data'],
-        comments: '',
-        isProcessed: false,
-        reviewedBy: '',
-        reviewDate: '',
-        // KEY: carry backend flag; preserve strict false
-        isFuelTheftConfirmed: item.isFuelTheftConfirmed ?? false,
-        originalBackendData: item
-      }));
-      
+      const newAlerts = source
+        .filter(item => (item.isFuelTheftConfirmed ?? false) === false && (item.isActualTheftAlert ?? true) === true)
+        .map((item, index) => ({
+          id: `alert-${item.sno || index + 1}-${Date.now()}`,
+          serialNumber: `AL${String(item.sno || index + 1).padStart(3, '0')}`,
+          vehicleNumber: item.vehicleName || 'N/A',
+          vehicleCategory: item.vehicleCategory || 'N/A',
+          vehicleType: item.vehicleType || 'N/A',
+          fuelTheft: parseFloat(item.fuelStolen) || 0,
+          fuelType: item.fuelType || 'N/A',
+          theftDate: item.fuelTheftDate || item.theftDate || 'NA',
+          status: 'pending_review',
+          severity: 'medium',
+          timestamp: item.fuelTheftDate || item.theftDate || 'NA',
+          location: item.fuelTheftLocation === null ? 'N/A' : (item.fuelTheftLocation || 'N/A'),
+          estimatedValue: (parseFloat(item.fuelStolen) || 0) * fuelCostPerLiter,
+          alertTriggered: 'Fuel theft detected by system',
+          evidence: ['fuel_sensor_data'],
+          comments: '',
+          isProcessed: false,
+          reviewedBy: '',
+          reviewDate: '',
+          isFuelTheftConfirmed: item.isFuelTheftConfirmed ?? false,
+          isActualTheftAlert: item.isActualTheftAlert ?? true,
+          originalBackendData: item
+        }));
       setAlertsData(newAlerts);
     } else {
       setAlertsData([]);
     }
   }, [backendTheftData, fuelCostPerLiter]);
 
+
   // Load data on component mount and when filters change
   useEffect(() => {
     fetchTheftData();
   }, [selectedPeriod, isDateFilterApplied, ownedOrHired]);
 
+
   // Fetch confirmed/resolved/false data when switching tabs or filters change
   useEffect(() => {
     fetchConfirmedAndResolvedData();
-  }, [activeTab, selectedPeriod, isDateFilterApplied, fuelCostPerLiter]);
+  }, [activeTab, selectedPeriod, isDateFilterApplied, fuelCostPerLiter, ownedOrHired]);
+
 
   // Update estimated values when fuel cost changes
   useEffect(() => {
@@ -194,10 +213,12 @@ const Theft = () => {
       estimatedValue: theft.fuelTheft * fuelCostPerLiter
     })));
 
+
     setResolvedData(prev => prev.map(theft => ({
       ...theft,
       estimatedValue: theft.fuelTheft * fuelCostPerLiter
     })));
+
 
     setFalseAlertsData(prev => prev.map(theft => ({
       ...theft,
@@ -205,23 +226,28 @@ const Theft = () => {
     })));
   }, [fuelCostPerLiter]);
 
+
   // Calculate summary statistics (fixed names used in UI)
   const calculateSummaryStats = () => {
     const alertsCount = alertsData.length;
     const alertsFuel = alertsData.reduce((sum, alert) => sum + (parseFloat(alert.fuelTheft) || 0), 0);
     const alertsValue = alertsFuel * fuelCostPerLiter;
 
+
     const confirmedCount = confirmedData.length;
     const confirmedFuel = confirmedData.reduce((sum, theft) => sum + (parseFloat(theft.fuelTheft) || 0), 0);
     const confirmedValue = confirmedFuel * fuelCostPerLiter;
+
 
     const resolvedCount = resolvedData.length;
     const resolvedFuel = resolvedData.reduce((sum, theft) => sum + (parseFloat(theft.fuelTheft) || 0), 0);
     const resolvedValue = resolvedFuel * fuelCostPerLiter;
 
+
     const falseCount = falseAlertsData.length;
     const falseFuel = falseAlertsData.reduce((sum, theft) => sum + (parseFloat(theft.fuelTheft) || 0), 0);
     const falseValue = falseFuel * fuelCostPerLiter;
+
 
     const totalAlerts = alertsCount;
     const pendingReview = alertsData.filter(a => a.status === 'pending_review').length;
@@ -232,7 +258,9 @@ const Theft = () => {
     const totalLossLiters = confirmedFuel;
     const totalLossValue = confirmedValue;
 
+
     const totalAllConfirmed = totalConfirmed + totalResolved;
+
 
     return {
       alertsCount,
@@ -263,9 +291,11 @@ const Theft = () => {
     };
   };
 
+
   // Generate chart data
   const generateChartData = (data) => {
     if (data.length === 0) return [];
+
 
     const vehicleTypeGroups = {};
     data.forEach(theft => {
@@ -283,6 +313,7 @@ const Theft = () => {
       vehicleTypeGroups[vehicleType].vehicles.add(theft.vehicleNumber);
     });
 
+
     return Object.values(vehicleTypeGroups)
       .map(group => ({
         ...group,
@@ -290,6 +321,7 @@ const Theft = () => {
       }))
       .sort((a, b) => b.totalFuelTheft - a.totalFuelTheft);
   };
+
 
   // Handlers for child components
   const handleMarkAsTheft = async (alertId, comment) => {
@@ -334,6 +366,7 @@ const Theft = () => {
     }
   };
 
+
   const handleMarkAsFalseAlert = async (alertId, comment) => {
     const alert = alertsData.find(a => a.id === alertId);
     if (!alert) return;
@@ -376,6 +409,7 @@ const Theft = () => {
     }
   };
 
+
   const handleResolveTheft = async (theftId, actionTaken) => {
     const theft = confirmedData.find(t => t.id === theftId);
     if (!theft) return;
@@ -391,6 +425,7 @@ const Theft = () => {
         isResolved: true,
         confirmedComments: actionTaken
       };
+
 
       await updateTheftLog(updatePayload);
       
@@ -410,6 +445,7 @@ const Theft = () => {
     }
   };
 
+
   const formatDateForUpdate = (dateStr) => {
     if (!dateStr || dateStr === 'NA') {
       return new Date().toISOString().split('T')[0];
@@ -426,8 +462,10 @@ const Theft = () => {
       }
       if (dateStr.match(/^\d{4}-\d{2}-\d{2}$/)) return dateStr;
 
+
       const date = new Date(dateStr);
       if (!isNaN(date.getTime())) return date.toISOString().split('T')[0];
+
 
       return new Date().toISOString().split('T')[0];
     } catch {
@@ -435,24 +473,27 @@ const Theft = () => {
     }
   };
 
+
   // Date filter handlers
   const handleDateRangeChange = (field, value) => {
     setCustomDateRange(prev => ({ ...prev, [field]: value }));
     setIsDateFilterApplied(false);
   };
 
+
   const applyDateFilter = () => {
     if (customDateRange.from && customDateRange.to) {
       setIsDateFilterApplied(true);
-      setShowCustomCalendar(false);
     }
   };
+
 
   const clearDateFilter = () => {
     setCustomDateRange({ from: '', to: '' });
     setIsDateFilterApplied(false);
     setSelectedPeriod('7days');
   };
+
 
   const formatDate = (dateStr) => {
     if (!dateStr || dateStr === 'NA') return 'NA';
@@ -479,6 +520,7 @@ const Theft = () => {
     }
   };
 
+
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
@@ -494,13 +536,16 @@ const Theft = () => {
     return null;
   };
 
+
   const summaryStats = calculateSummaryStats();
+
 
   let chartData = [];
   let chartTitle = '';
   let noDataTitle = '';
   let noDataMessage = '';
   let dataForChart = [];
+
 
   if (activeTab === 'false_alerts') {
     dataForChart = falseAlertsData;
@@ -520,6 +565,7 @@ const Theft = () => {
   }
   chartData = generateChartData(dataForChart);
 
+
   const getYesterdayDate = () => {
     const now = new Date();
     const yesterday = new Date(now);
@@ -530,7 +576,9 @@ const Theft = () => {
     return `${year}-${month}-${day}`;
   };
 
+
   const yesterdayStr = getYesterdayDate();
+
 
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -575,7 +623,10 @@ const Theft = () => {
               value={selectedPeriod}
               onChange={(e) => {
                 setSelectedPeriod(e.target.value);
-                if (e.target.value !== 'custom') {
+                if (e.target.value === 'custom') {
+                  setShowCustomCalendar(true);
+                  setIsDateFilterApplied(false);
+                } else {
                   setShowCustomCalendar(false);
                   setIsDateFilterApplied(false);
                 }
@@ -587,19 +638,10 @@ const Theft = () => {
               <option value="90days">Past 90 days</option>
               <option value="custom">Custom Range</option>
             </select>
-            
-            {selectedPeriod === 'custom' && (
-              <button 
-                onClick={() => setShowCustomCalendar(!showCustomCalendar)}
-                className="flex items-center space-x-1 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
-              >
-                <Calendar className="w-4 h-4" />
-                <span>Select Dates</span>
-              </button>
-            )}
           </div>
         </div>
       </div>
+
 
       {/* Date Range Display */}
       {currentDateRange.from && currentDateRange.to && (
@@ -616,6 +658,7 @@ const Theft = () => {
           </div>
         </div>
       )}
+
 
       {/* Custom Date Range Picker */}
       {showCustomCalendar && selectedPeriod === 'custom' && (
@@ -668,6 +711,7 @@ const Theft = () => {
         </div>
       )}
 
+
       {/* Loading and Error States */}
       {loading && (
         <div className="flex justify-center items-center py-8">
@@ -675,6 +719,7 @@ const Theft = () => {
           <span className="ml-2">Loading fuel theft data...</span>
         </div>
       )}
+
 
       {error && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
@@ -690,6 +735,7 @@ const Theft = () => {
           </button>
         </div>
       )}
+
 
       {!loading && !error && (
         <>
@@ -721,6 +767,7 @@ const Theft = () => {
             </button>
           </div>
 
+
           {/* Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
             {/* Theft Alerts Card */}
@@ -741,6 +788,7 @@ const Theft = () => {
               </div>
             </div>
 
+
             {/* Confirmed Thefts Card */}
             <div 
               className="bg-gradient-to-br from-red-50 to-pink-50 rounded-xl p-6 border border-red-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
@@ -758,6 +806,7 @@ const Theft = () => {
                 </div>
               </div>
             </div>
+
 
             {/* Resolved Cases Card */}
             <div 
@@ -777,6 +826,7 @@ const Theft = () => {
               </div>
             </div>
 
+
             {/* False Alerts Card */}
             <div 
               className="bg-gradient-to-br from-gray-50 to-slate-50 rounded-xl p-6 border border-gray-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
@@ -795,6 +845,7 @@ const Theft = () => {
               </div>
             </div>
           </div>
+
 
           {/* Analytics Chart */}
           {(activeTab === 'confirmed' || activeTab === 'resolved' || activeTab === 'false_alerts') && (
@@ -843,6 +894,7 @@ const Theft = () => {
             </div>
           )}
 
+
           {/* Tab Content */}
           {activeTab === 'alerts' && (
             <TheftAlerts
@@ -866,6 +918,7 @@ const Theft = () => {
             />
           )}
 
+
           {activeTab === 'confirmed' && (
             <ConfirmedThefts
               confirmedData={confirmedData}
@@ -887,6 +940,7 @@ const Theft = () => {
             />
           )}
 
+
           {activeTab === 'resolved' && (
             <ResolvedThefts
               resolvedData={resolvedData}
@@ -906,6 +960,7 @@ const Theft = () => {
               }}
             />
           )}
+
 
           {activeTab === 'false_alerts' && (
             <FalseAlerts
@@ -931,5 +986,6 @@ const Theft = () => {
     </div>
   );
 };
+
 
 export default Theft;

@@ -122,11 +122,40 @@ export async function getTheftLogs(fromDate, toDate) {
 }
 
 export async function updateTheftLog(updateData) {
-  // If updateData.dateOfData needs dd/MM/yyyy, ensure it:
-  if (updateData?.dateOfData) {
-    updateData.dateOfData = toDDMMYYYY(updateData.dateOfData);
+  try {
+    // Do NOT convert dateOfData — send as-is (likely YYYY-MM-DD)
+    // If needed, confirm server expectation and adjust ONLY if required
+
+    // Format fuelTheft to match old code
+    const formattedData = {
+      ...updateData,
+      fuelTheft: updateData.fuelTheft == null ? null : Number(updateData.fuelTheft),
+    };
+
+    console.log('🔄 Updating theft log with formatted data:', formattedData); // For debugging
+
+    const response = await apiService.post('/v1/theft-log/update', formattedData);
+    
+    console.log('✅ Theft log updated successfully:', response);
+    return response;
+  } catch (error) {
+    console.error('❌ Failed to update theft log:', error);
+    
+    // Preserve old error handling for specific messages
+    if (error.message.includes('Query did not return a unique result')) {
+      throw new Error(`Multiple theft records found for vehicle ${updateData.vehicleName} on ${updateData.dateOfData}. Database contains duplicate entries that need to be resolved by administrator. Please contact support with vehicle details: ${updateData.vehicleName}, date: ${updateData.dateOfData}, fuel amount: ${updateData.fuelTheft}L`);
+    } else if (error.message.includes('null') || error.message.includes('No data found')) {
+      throw new Error('Theft record not found in database - it may have been already processed or the search criteria do not match any existing records');
+    } else if (error.message.includes('404')) {
+      throw new Error('Theft log record not found in database');
+    } else if (error.message.includes('400')) {
+      throw new Error('Invalid data provided for theft log update');
+    } else if (error.message.includes('500')) {
+      throw new Error('Server error while updating theft log - please try again or contact administrator');
+    }
+    
+    throw error;
   }
-  return apiService.post('/v1/theft-log/update', updateData);
 }
 
 export async function getFuelTheftByVehicleType(fromDate, toDate, ownedOrHired = 'Both') {
