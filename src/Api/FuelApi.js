@@ -257,28 +257,38 @@ export function parseFuelLiters(value) {
 
 export async function getFuelIncidents(fromDate, toDate, signal) {
   try {
-
-    const resp = await apiService.post('/v1/fuel-issue/incidents', {
-      fromDate: toDDMMYYYY(fromDate),
-      toDate: toDDMMYYYY(toDate),
-      signal,
+    // use apiService.request so we can pass `signal`
+    const resp = await apiService.request('/v1/fuel-issue/incidents', {
+      method: 'POST',
+      body: JSON.stringify({
+        fromDate: toDDMMYYYY(fromDate),
+        toDate: toDDMMYYYY(toDate),
+      }),
+      signal, // <— now cancellation works
     });
 
     const list = Array.isArray(resp) ? resp : (resp?.data ?? []);
-    const filtered = list.filter((row) => this.parseFuelLiters(row?.fuelIssued) > 0);
+    // use the free function directly (no `this`)
+    const filtered = list.filter((row) => parseFuelLiters(row?.fuelIssued) > 0);
 
-    // Sort by fuelFillingTime (newest first)
+    // newest first by timestamp (accepts "YYYY-MM-DD HH:mm:ss" or ISO)
     filtered.sort((a, b) => {
-      const da = Date.parse(((a?.fuelFillingTime || '') + '').replace(' ', 'T') + 'Z') || 0;
-      const db = Date.parse(((b?.fuelFillingTime || '') + '').replace(' ', 'T') + 'Z') || 0;
-      return db - da;
+      const norm = (s) => {
+        if (!s) return 0;
+        const t = (s + '').includes(' ') ? (s + 'Z').replace(' ', 'T') : s;
+        const d = Date.parse(t);
+        return Number.isFinite(d) ? d : 0;
+        };
+      return norm(b?.fuelFillingTime) - norm(a?.fuelFillingTime);
     });
+
     return filtered;
   } catch (error) {
     console.error('Failed to get fuel incidents:', error);
     throw error;
   }
 }
+
 
 export async function updateVehicleIncident(vehicleName, dateOfData, incidentChecked = false) {
   try {
@@ -295,190 +305,169 @@ export async function updateVehicleIncident(vehicleName, dateOfData, incidentChe
 }
 
 export async function getFuelComparisonData(fromDate, toDate) {
-    try {
-      console.log('📊 Starting fuel comparison data fetch...', { fromDate, toDate });
-      
-      // Fetch both datasets simultaneously
-      const [fuelIncidents, fdmsData] = await Promise.all([
-        this.getFuelIncidents(fromDate, toDate),
-        this.getFdmsVehicleWise(fromDate, toDate)
-      ]);
+  try {
+    console.log('📊 Starting fuel comparison data fetch...', { fromDate, toDate });
 
-      console.log('📊 Raw data retrieved:', {
-        incidents: fuelIncidents.length,
-        fdms: fdmsData.length
-      });
+    // Call helpers directly (no `this`)
+    const [fuelIncidents, fdmsData] = await Promise.all([
+      getFuelIncidents(fromDate, toDate),                 // returns []
+      fetchFdmsVehicleWise({ fromDate, toDate }),         // expects object {fromDate,toDate}
+    ]);
 
-      // Helper function to get date string from timestamp (date only, no time)
-      const getDateString = (dateTime) => {
-        if (!dateTime || dateTime === 'null' || dateTime === null || dateTime === 'NA') return null;
-        try {
-          let dateStr = dateTime.toString().trim();
-          
-          // Handle different date formats
-          if (dateStr.includes('T')) {
-            dateStr = dateStr.split('T')[0];
-          } else if (dateStr.includes(' ')) {
-            dateStr = dateStr.split(' ')[0];
-          }
-          
-          // Parse and validate date
-          const date = new Date(dateStr);
-          if (isNaN(date.getTime())) return null;
-          
-          return date.toISOString().split('T')[0]; // Returns YYYY-MM-DD
-        } catch (error) {
-          console.error('Date parsing error:', error, 'for:', dateTime);
-          return null;
-        }
-      };
+    console.log('📊 Raw data retrieved:', {
+      incidents: fuelIncidents.length,
+      fdms: Array.isArray(fdmsData) ? fdmsData.length : 0,
+    });
 
-      // Create a map for quick FDMS lookups by vehicle name and date
-      const fdmsMap = new Map();
-      fdmsData.forEach((fdms, index) => {
-        if (fdms.vehicleLicensePlate && fdms.transDateTime) {
-          const dateKey = getDateString(fdms.transDateTime);
-          if (dateKey) {
-            const vehicleName = fdms.vehicleLicensePlate.trim();
-            const key = `${vehicleName}_${dateKey}`;
-            
-            if (!fdmsMap.has(key)) {
-              fdmsMap.set(key, []);
-            }
-            fdmsMap.get(key).push(fdms);
-          }
-        }
-      });
+    // normalize date to YYYY-MM-DD (no time)
+    const getDateString = (dateTime) => {
+      if (!dateTime || dateTime === 'null' || dateTime === 'NA') return null;
+      try {
+        let s = String(dateTime).trim();
+        if (s.includes('T')) s = s.split('T')[0];
+        else if (s.includes(' ')) s = s.split(' ')[0];
+        const d = new Date(s);
+        if (Number.isNaN(d.getTime())) return null;
+        return d.toISOString().split('T')[0];
+      } catch {
+        return null;
+      }
+    };
 
-      console.log('📊 FDMS lookup map created:', {
-        totalKeys: fdmsMap.size,
-        sampleKeys: Array.from(fdmsMap.keys()).slice(0, 5)
-      });
+    // Build FDMS lookup: `${vehicleLicensePlate}_${YYYY-MM-DD}` -> [records]
+    const fdmsMap = new Map();
+    (fdmsData || []).forEach((fdms) => {
+      const plate = fdms?.vehicleLicensePlate || fdms?.vehicleName || fdms?.vehicleNumber;
+      const dateKey = getDateString(fdms?.transDateTime || fdms?.transactionTime || fdms?.dateTime);
+      if (!plate || !dateKey) return;
+      const key = `${plate.trim()}_${dateKey}`;
+      if (!fdmsMap.has(key)) fdmsMap.set(key, []);
+      fdmsMap.get(key).push(fdms);
+    });
 
-      // Process fuel incidents and match with FDMS data
-      const comparisonData = [];
-      let serialNumber = 1;
-      let matchedCount = 0;
-      let unmatchedCount = 0;
+    const comparisonData = [];
+    let serial = 1, matched = 0, unmatched = 0;
 
-      fuelIncidents.forEach((incident, index) => {
-        if (!incident.vehicleName) {
-          console.log(`⚠️ Skipping incident ${index}: no vehicleName`);
-          return;
-        }
+    fuelIncidents.forEach((incident) => {
+      const plate = incident?.vehicleName?.trim();
+      const dateKey = getDateString(incident?.fuelFillingTime);
+      if (!plate || !dateKey) return;
 
-        const incidentDate = getDateString(incident.fuelFillingTime);
-        let matchingFdmsRecords = [];
-        let isMatched = false;
+      let matches = fdmsMap.get(`${plate}_${dateKey}`) || [];
 
-        if (incidentDate && incident.vehicleName) {
-          const vehicleName = incident.vehicleName.trim();
-          const searchKey = `${vehicleName}_${incidentDate}`;
-          matchingFdmsRecords = fdmsMap.get(searchKey) || [];
-          isMatched = matchingFdmsRecords.length > 0;
-          
-          console.log(`🔍 Incident ${index}: "${vehicleName}" on "${incidentDate}" -> ${matchingFdmsRecords.length} matches`);
-          
-          // Alternative matching for slight variations
-          if (!isMatched) {
-            for (let [key, records] of fdmsMap.entries()) {
-              const [fdmsVehicle, fdmsDate] = key.split('_');
-              if (fdmsDate === incidentDate) {
-                // Exact match
-                if (fdmsVehicle === vehicleName) {
-                  matchingFdmsRecords = records;
-                  isMatched = true;
-                  console.log(`✅ Exact alternative match: "${fdmsVehicle}"`);
-                  break;
-                }
-                // Partial match (one contains the other)
-                else if (fdmsVehicle.includes(vehicleName) || vehicleName.includes(fdmsVehicle)) {
-                  matchingFdmsRecords = records;
-                  isMatched = true;
-                  console.log(`✅ Partial match: "${fdmsVehicle}" ↔ "${vehicleName}"`);
-                  break;
-                }
-              }
-            }
+      // fallback: partial match same day
+      if (matches.length === 0) {
+        for (const [k, records] of fdmsMap.entries()) {
+          const [kPlate, kDate] = k.split('_');
+          if (kDate === dateKey && (kPlate === plate || kPlate.includes(plate) || plate.includes(kPlate))) {
+            matches = records;
+            break;
           }
         }
+      }
 
-        // Only include matched records
-        if (isMatched) {
-          matchedCount++;
-          
-          // Calculate totals for matched FDMS records
-          const totalFdmsReading = matchingFdmsRecords.reduce((sum, fdms) => 
-            sum + (fdms.totalTransQuantity || 0), 0);
+      if (matches.length === 0) {
+        unmatched++;
+        return;
+      }
 
-          const sensorReading = this.parseFuelLiters(incident.fuelIssued);
-          const difference = totalFdmsReading - sensorReading;
+      matched++;
+      const totalFdms = matches.reduce((s, r) => s + (Number(r?.totalTransQuantity) || 0), 0);
+      const sensor = parseFuelLiters(incident?.fuelIssued);
+      const diff = totalFdms - sensor;
 
-          comparisonData.push({
-            id: `comparison-${serialNumber}`,
-            serialNumber: `FF${String(serialNumber).padStart(3, '0')}`,
-            vehicleNumber: incident.vehicleName,
-            vehicleCategory: incident.vehicleCategory || 
-                           (matchingFdmsRecords.length > 0 ? matchingFdmsRecords[0].vehicleCategory : 'UNKNOWN'),
-            issuedQty: sensorReading,
-            fdmsReading: Math.round(totalFdmsReading * 100) / 100, // Round to 2 decimal places
-            sensorReading: sensorReading,
-            difference: Math.round(difference * 100) / 100,
-            percentDiff: sensorReading > 0 ? Math.round(((difference / sensorReading) * 100) * 100) / 100 : 0,
-            timestamp: incident.fuelFillingTime || 'NA',
-            location: incident.fuelFillingLocation === null ? 'N/A' : (incident.fuelFillingLocation || 'N/A'),
-            status: 'completed',
-            severity: Math.abs(difference) > 10 ? 'high' : Math.abs(difference) > 5 ? 'medium' : 'low',
-            comments: `Matched with ${matchingFdmsRecords.length} FDMS record(s)`,
-            alertType: 'Fuel reading comparison',
-            isProcessed: true,
-            transactionId: matchingFdmsRecords.length > 0 ? 
-                          (matchingFdmsRecords[0].terminalDescription || `TXN${Date.now()}${serialNumber}`) : 
-                          `TXN${Date.now()}${serialNumber}`,
-            tagId: matchingFdmsRecords.length > 0 ? 
-                   (matchingFdmsRecords[0].terminalDescription || `TAG${String(Math.floor(Math.random() * 1000) + 1).padStart(4, '0')}`) : 
-                   `TAG${String(Math.floor(Math.random() * 1000) + 1).padStart(4, '0')}`,
-            operatorId: `OP${String(Math.floor(Math.random() * 50) + 1).padStart(3, '0')}`,
-            ownership: incident.vehicleName?.toLowerCase().includes('hire') ? 'Hired' : 
-                      (matchingFdmsRecords.length > 0 && matchingFdmsRecords[0].ownedOrHired && matchingFdmsRecords[0].ownedOrHired !== 'null' ? 
-                       matchingFdmsRecords[0].ownedOrHired : 'Own'),
-            originalIncidentData: incident,
-            matchingFdmsData: matchingFdmsRecords,
-            isMatched: true // All records in this array are matched
-          });
-
-          serialNumber++;
-        } else {
-          unmatchedCount++;
-          console.log(`❌ No match for: "${incident.vehicleName}" on "${incidentDate}"`);
-        }
+      comparisonData.push({
+        id: `comparison-${serial}`,
+        serialNumber: `FF${String(serial).padStart(3, '0')}`,
+        vehicleNumber: plate,
+        vehicleCategory: incident?.vehicleCategory || matches[0]?.vehicleCategory || 'UNKNOWN',
+        issuedQty: sensor,
+        fdmsReading: Math.round(totalFdms * 100) / 100,
+        sensorReading: sensor,
+        difference: Math.round(diff * 100) / 100,
+        percentDiff: sensor > 0 ? Math.round((diff / sensor) * 10000) / 100 : 0,
+        timestamp: incident?.fuelFillingTime || 'NA',
+        location: incident?.fuelFillingLocation ?? 'N/A',
+        status: 'completed',
+        severity: Math.abs(diff) > 10 ? 'high' : Math.abs(diff) > 5 ? 'medium' : 'low',
+        comments: `Matched with ${matches.length} FDMS record(s)`,
+        alertType: 'Fuel reading comparison',
+        isProcessed: true,
+        transactionId: matches[0]?.terminalDescription || `TXN${Date.now()}${serial}`,
+        tagId: matches[0]?.terminalDescription || `TAG${String(Math.floor(Math.random() * 1000) + 1).padStart(4, '0')}`,
+        operatorId: `OP${String(Math.floor(Math.random() * 50) + 1).padStart(3, '0')}`,
+        ownership: plate.toLowerCase().startsWith('hire')
+          ? 'Hired'
+          : (matches[0]?.ownedOrHired && matches[0]?.ownedOrHired !== 'null' ? matches[0]?.ownedOrHired : 'Own'),
+        originalIncidentData: incident,
+        matchingFdmsData: matches,
+        isMatched: true,
       });
 
-      // Generate analytics data from matched records only
-      const analytics = this.generateComparisonAnalytics(comparisonData);
+      serial++;
+    });
 
-      const result = {
-        comparisonData,
-        totalFdmsFuel: Math.round(comparisonData.reduce((sum, item) => sum + item.fdmsReading, 0) * 100) / 100,
-        totalSensorFuel: Math.round(comparisonData.reduce((sum, item) => sum + item.sensorReading, 0) * 100) / 100,
-        totalDifference: Math.round(comparisonData.reduce((sum, item) => sum + Math.abs(item.difference), 0) * 100) / 100,
-        matchedRecords: comparisonData.length,
-        totalRecords: comparisonData.length,
-        analytics
-      };
+    const analytics = generateComparisonAnalytics(comparisonData);
 
-      console.log('✅ Fuel comparison data processed:', {
-        totalIncidents: fuelIncidents.length,
-        totalFdmsRecords: fdmsData.length,
-        matchedRecords: matchedCount,
-        unmatchedRecords: unmatchedCount,
-        matchingRate: fuelIncidents.length > 0 ? 
-                     `${((matchedCount / fuelIncidents.length) * 100).toFixed(1)}%` : '0%'
-      });
-
-      return result;
-    } catch (error) {
-      console.error('❌ Failed to get fuel comparison data:', error);
-      throw error;
-    }
+    return {
+      comparisonData,
+      totalFdmsFuel: Math.round(comparisonData.reduce((s, x) => s + x.fdmsReading, 0) * 100) / 100,
+      totalSensorFuel: Math.round(comparisonData.reduce((s, x) => s + x.sensorReading, 0) * 100) / 100,
+      totalDifference: Math.round(comparisonData.reduce((s, x) => s + Math.abs(x.difference), 0) * 100) / 100,
+      matchedRecords: comparisonData.length,
+      totalRecords: comparisonData.length,
+      analytics,
+    };
+  } catch (error) {
+    console.error('❌ Failed to get fuel comparison data:', error);
+    throw error;
   }
+}
+
+
+export function generateComparisonAnalytics(matchedComparisonData) {
+    if (!matchedComparisonData || matchedComparisonData.length === 0) {
+      return {
+        fuelByVehicleType: [],
+        rawVehicleData: [],
+        topVehiclesByCategory: []
+      };
+    }
+
+    // Generate category-wise analytics from matched data only
+    const categoryStats = {};
+    matchedComparisonData.forEach(item => {
+      const category = item.vehicleCategory || 'UNKNOWN';
+      if (!categoryStats[category]) {
+        categoryStats[category] = {
+          type: category,
+          fdmsReading: 0,
+          sensorReading: 0,
+          difference: 0,
+          count: 0,
+          matched: 0
+        };
+      }
+      categoryStats[category].fdmsReading += item.fdmsReading;
+      categoryStats[category].sensorReading += item.sensorReading;
+      categoryStats[category].difference += Math.abs(item.difference);
+      categoryStats[category].count += 1;
+      categoryStats[category].matched += 1;
+    });
+
+    const fuelByVehicleType = Object.values(categoryStats)
+      .map(cat => ({
+        ...cat,
+        fdmsReading: Math.round(cat.fdmsReading * 100) / 100,
+        sensorReading: Math.round(cat.sensorReading * 100) / 100,
+        difference: Math.round(cat.difference * 100) / 100
+      }))
+      .sort((a, b) => b.sensorReading - a.sensorReading);
+
+    return {
+      fuelByVehicleType,
+      rawVehicleData: matchedComparisonData,
+      topVehiclesByCategory: []
+    };
+  }
+

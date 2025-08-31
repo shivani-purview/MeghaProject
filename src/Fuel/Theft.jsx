@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import { Shield, AlertTriangle, TrendingUp, Download, Calendar, DollarSign, Check, X } from 'lucide-react';
 import { BarChart as RechartsBarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { getFuelTheft, getTheftLogs, getFuelChart, createTheftLog, updateTheftLog, getFuelTheftByVehicleType, exportFuelTheftData } from '../Api/FuelApi';
-import TheftGraph from './TheftComponents/TheftGraph';
 import TheftAlerts from './TheftComponents/TheftAlerts';
 import ConfirmedThefts from './TheftComponents/ConfirmedThefts';
 import ResolvedThefts from './TheftComponents/ResolvedThefts';
@@ -929,16 +928,6 @@ const Theft = () => {
           )}
         </>
       )}
-
-      {/* Fuel Graph Modal */}
-      <TheftGraph
-        vehicleData={selectedVehicleForGraph}
-        onClose={() => {
-          setShowFuelGraph(false);
-          setSelectedVehicleForGraph(null);
-        }}
-        isOpen={showFuelGraph}
-      />
     </div>
   );
 };

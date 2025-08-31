@@ -619,9 +619,7 @@ const TheftAlerts = ({
                   <th className="px-6 py-4 text-left">
                     <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Status</span>
                   </th>
-                  <th className="px-6 py-4 text-left">
-                    <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Fuel Graph</span>
-                  </th>
+                  
                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
@@ -689,16 +687,6 @@ const TheftAlerts = ({
                             Confirmed: {String(alert.isFuelTheftConfirmed)}
                           </span>
                         </div>
-                      </td>
-                      <td className="px-6 py-5 whitespace-nowrap">
-                        <button
-                          onClick={() => onFuelGraphView(alert)}
-                          className="flex items-center space-x-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 hover:text-blue-700 rounded-lg text-sm font-medium transition-colors border border-blue-200"
-                          title="View fuel consumption chart"
-                        >
-                          <BarChart className="w-4 h-4" />
-                          <span>View</span>
-                        </button>
                       </td>
                       <td className="px-6 py-5 whitespace-nowrap text-right">
                         <button
