@@ -1,10 +1,46 @@
 // src/services/apiService.js
 
+// In dev: set VITE_API_BASE_URL=/api (works with Vite proxy)
+// In prod: set VITE_API_BASE_URL=https://api-analytics.castlematic.com/api
 const API_BASE_URL =
   import.meta.env?.VITE_API_BASE_URL ||
   (import.meta.env?.MODE === 'development' ? '/api' : 'https://api-analytics.castlematic.com/api');
 
 const CLIENT_ID = import.meta.env?.VITE_CLIENT_ID || 'MEIL-5345';
+
+class ApiError extends Error {
+  constructor(message, { status, url, payload }) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.url = url;
+    this.payload = payload; // raw response body (object/string/blob)
+  }
+}
+
+function deriveErrorMessage(payload) {
+  if (!payload) return '';
+  if (typeof payload === 'string') return payload;
+
+  // Common patterns from Spring/Express/.NET APIs
+  if (typeof payload.message === 'string') return payload.message;
+  if (typeof payload.error === 'string') return payload.error;
+  if (typeof payload.detail === 'string') return payload.detail;
+  if (typeof payload.error_description === 'string') return payload.error_description;
+
+  if (Array.isArray(payload.errors)) {
+    return payload.errors
+      .map(e => e.defaultMessage || e.message || JSON.stringify(e))
+      .join('; ');
+  }
+  if (payload.fieldErrors && typeof payload.fieldErrors === 'object') {
+    return Object.entries(payload.fieldErrors)
+      .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
+      .join('; ');
+  }
+  // last resort
+  try { return JSON.stringify(payload); } catch { return String(payload); }
+}
 
 class ApiService {
   constructor() {
@@ -49,26 +85,57 @@ class ApiService {
     }
   }
 
+  async getIdleReasonsSummary(date) {
+    try {
+      const response = await this.request('/v1/util-log/idle-reasons/summary', {
+        method: 'POST',
+        body: JSON.stringify({
+          fromDate: formatDateForAPI(fromDate),
+          toDate: formatDateForAPI(toDate),
+          ownedOrHired
+        }),
+      });
+
+      console.log('Idle reasons summary retrieved:', response);
+      return response;
+    } catch (error) {
+      console.error('Failed to get idle reasons summary:', error);
+      throw error;
+    }
+  }
+
+  async updateIdleReason(vehicleData) {
+    try {
+      const response = await this.request('/v1/util-log', {
+        method: 'POST',
+        body: JSON.stringify(vehicleData),
+      });
+      return response;
+    } catch (error) {
+      console.error('Failed to update idle reason:', error);
+      throw error;
+    }
+  }
+
   async request(endpoint, options = {}) {
     const url = `${API_BASE_URL}${endpoint}`;
     const token = this.getToken();
 
+    // allow callers to ask for blobs: { asBlob: true } or set Accept to csv/excel
+    const { asBlob, ...fetchOptions } = options;
     const headers = {
       ...this.baseHeaders,
-      ...(token && !endpoint.startsWith('/authorize/')
-        ? { Authorization: `Bearer ${token}` }
-        : {}),
-      ...options.headers,
+      ...(token && !endpoint.startsWith('/authorize/') ? { Authorization: `Bearer ${token}` } : {}),
+      ...fetchOptions.headers,
     };
 
     try {
       const response = await fetch(url, {
         mode: 'cors',
-        ...options,
+        ...fetchOptions,
         headers,
       });
 
-      // Kick to login on auth failure
       if (response.status === 401 || response.status === 403) {
         this.clearAuthData();
         window.location.href = '/login';
@@ -76,20 +143,41 @@ class ApiService {
       }
 
       const contentType = response.headers.get('content-type') || '';
-      const isJson = contentType.includes('application/json');
-      const payload = isJson ? await response.json().catch(() => null) : await response.text().catch(() => '');
+
+      // Decide how to read the body
+      let payload;
+      const wantsBlob =
+        asBlob ||
+        /application\/octet-stream|text\/csv|application\/vnd|application\/pdf/i.test(contentType);
+
+      if (response.status === 204) {
+        payload = null;
+      } else if (wantsBlob) {
+        payload = await response.blob().catch(() => null);
+      } else if (contentType.includes('application/json')) {
+        payload = await response.json().catch(() => null);
+      } else {
+        payload = await response.text().catch(() => '');
+        // try to JSON-parse text if it looks like JSON
+        if (typeof payload === 'string' && payload.trim().startsWith('{')) {
+          try { payload = JSON.parse(payload); } catch {/* keep as text */}
+        }
+      }
 
       if (!response.ok) {
-        const message =
-          (payload && (payload.message || payload.error || payload.detail)) ||
-          (typeof payload === 'string' && payload) ||
-          `HTTP ${response.status}`;
-        throw new Error(message);
+        const message = deriveErrorMessage(payload) || `HTTP ${response.status}`;
+        // keep the raw payload on the error for UI debugging
+        const err = new ApiError(message, { status: response.status, url, payload });
+        console.error('API error:', err);
+        throw err;
       }
 
       return payload;
     } catch (err) {
-      console.error('API error:', err);
+      // Network errors, CORS, etc.
+      if (!(err instanceof ApiError)) {
+        console.error('API network/error:', { url, err });
+      }
       throw err;
     }
   }
@@ -100,13 +188,7 @@ class ApiService {
       body: JSON.stringify({ userId, userPassword }),
     });
 
-    // Accept both shapes: {access_token} or {accessToken}
-    const token =
-      res?.accessToken ||
-      res?.access_token ||
-      res?.token ||
-      null;
-
+    const token = res?.accessToken || res?.access_token || res?.token || null;
     if (token) localStorage.setItem('accessToken', token);
     if (res?.userName) localStorage.setItem('userName', res.userName);
     if (res?.userId) localStorage.setItem('userId', res.userId);

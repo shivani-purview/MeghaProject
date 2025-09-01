@@ -22,6 +22,12 @@ import UtilHireVsOwn from '../Utility/UtilHireVsOwn';
 import Surplus from '../Utility/Surplus';
 import Reports from '../Utility/Reports';
 import { useAuth } from '../Contexts/AuthContext';
+import FDMSNew from '../Fuel/FDMSNew';
+import HireChargesReports from '../HirePM/HireChargesReports';
+import HirePMDebit from '../HirePM/HirePMDebit';
+import OnlineProcessForHiring from '../HirePM/OnlineProcessForHiring';
+import BillingReports from '../HirePM/BillingReports';
+import HireChargesVsProd from '../HirePM/HireChargesVsProd';
 
 const DashboardCastleMatic = () => {
   const { logout } = useAuth();
@@ -45,14 +51,21 @@ const DashboardCastleMatic = () => {
             <Route path="fuel/fuel-level" element={<FuelLevelInTank />} />
             <Route path="fuel/hire-vs-own" element={<HireVsOwned />} />
             <Route path="fuel/fuel-debit" element={<FuelDebit />} />
-            <Route path="fuel/fdms" element={<FDMS />} />
+            <Route path="fuel/fdms" element={<FDMSNew />} />
 
             <Route path="utilization/vs-availability" element={<UtilVsAvail />} />
             <Route path="utilization/daily-log" element={<DailyLogs />} />
             <Route path="utilization/idle-reason" element={<IdleReason />} />
             <Route path="utilization/hire-vs-own" element={<UtilHireVsOwn />} />
             <Route path="utilization/surplus" element={<Surplus />} />
-            <Route path="utilization/reports" element={<Reports />} />
+            {/* <Route path="utilization/reports" element={<Reports />} /> */}
+
+            <Route path="hire-pm/charges-reports" element={<HireChargesReports />} />
+            <Route path="hire-pm/debit" element={<HirePMDebit />} />
+            <Route path="hire-pm/online-process" element={<OnlineProcessForHiring />} />
+            <Route path="hire-pm/billing-reports" element={<BillingReports />} />
+            <Route path="hire-pm/charges-vs-production" element={<HireChargesVsProd />} />
+            
 
             <Route path="help-desk" element={<HelpDesk />} />
             <Route path="settings" element={<Settings />} />
