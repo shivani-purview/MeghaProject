@@ -23,6 +23,11 @@ import Surplus from '../Utility/Surplus';
 import Reports from '../Utility/Reports';
 import { useAuth } from '../Contexts/AuthContext';
 import FDMSNew from '../Fuel/FDMSNew';
+import HireChargesReports from '../HirePM/HireChargesReports';
+import HirePMDebit from '../HirePM/HirePMDebit';
+import OnlineProcessForHiring from '../HirePM/OnlineProcessForHiring';
+import BillingReports from '../HirePM/BillingReports';
+import HireChargesVsProd from '../HirePM/HireChargesVsProd';
 
 const DashboardCastleMatic = () => {
   const { logout } = useAuth();
@@ -54,6 +59,13 @@ const DashboardCastleMatic = () => {
             <Route path="utilization/hire-vs-own" element={<UtilHireVsOwn />} />
             <Route path="utilization/surplus" element={<Surplus />} />
             {/* <Route path="utilization/reports" element={<Reports />} /> */}
+
+            <Route path="/dashboard/hire-pm/charges-reports" element={<HireChargesReports />} />
+            <Route path="/dashboard/hire-pm/debit" element={<HirePMDebit />} />
+            <Route path="/dashboard/hire-pm/online-process" element={<OnlineProcessForHiring />} />
+            <Route path="/dashboard/hire-pm/billing-reports" element={<BillingReports />} />
+            <Route path="/dashboard/hire-pm/charges-vs-production" element={<HireChargesVsProd />} />
+            
 
             <Route path="help-desk" element={<HelpDesk />} />
             <Route path="settings" element={<Settings />} />
