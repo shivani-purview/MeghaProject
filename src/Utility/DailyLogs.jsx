@@ -23,56 +23,47 @@ const toDDMMYYYY = (dateString) => {
     return `${day}/${month}/${year}`;
 };
 
-const formatDateForDisplay = (date) => date.toISOString().split('T');
+const formatDateForDisplay = (date) => date.toISOString().split('T')[0];
 
 const getYesterday = () => {
-  const d = new Date();
-  d.setHours(0,0,0,0);
-  d.setDate(d.getDate() - 1);
-  return d;
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - 1);
+    return d;
 };
 
-const getDateRange = (period, customFrom=null, customTo=null) => {
-  const end = getYesterday();
-  const start = new Date(end);
-  switch (period) {
-    case 'past1day':
-      start.setDate(end.getDate() - 0);
-      break;
-    case 'past2days':
-      start.setDate(end.getDate() - 1);
-      break;
-    case 'past3days':
-      start.setDate(end.getDate() - 2);
-      break;
-    case 'past7days':
-      start.setDate(end.getDate() - 6);
-      break;
-    case 'past30days':
-      start.setDate(end.getDate() - 29);
-      break;
-    case 'past90days':
-      start.setDate(end.getDate() - 89);
-      break;
-    case 'custom':
-      if (customFrom && customTo) {
-        const from = new Date(customFrom);
-        const to = new Date(customTo);
-        const max = end;
-        const safeTo = to > max ? max : to;
-        const safeFrom = from > safeTo ? safeTo : from;
-        return { fromDate: formatDateForDisplay(safeFrom), toDate: formatDateForDisplay(safeTo) };
-      }
-      break;
-    default:
-      start.setDate(end.getDate() - 1); // default to past1days
-  }
-  return { fromDate: formatDateForDisplay(start), toDate: formatDateForDisplay(end) };
+const getDateRange = (period, customFrom = null, customTo = null) => {
+    const end = getYesterday();
+    const start = new Date(end);
+    switch (period) {
+        
+        case 'past7days':
+            start.setDate(end.getDate() - 7);
+            break;
+        case 'past30days':
+            start.setDate(end.getDate() - 30);
+            break;
+        case 'past90days':
+            start.setDate(end.getDate() - 90);
+            break;
+        case 'custom':
+            if (customFrom && customTo) {
+                const from = new Date(customFrom);
+                const to = new Date(customTo);
+                const max = end;
+                const safeTo = to > max ? max : to;
+                const safeFrom = from > safeTo ? safeTo : from;
+                return { fromDate: formatDateForDisplay(safeFrom), toDate: formatDateForDisplay(safeTo) };
+            }
+            break;
+        default:
+            start.setDate(end.getDate() - 7); // default to past7days
+    }
+    return { fromDate: formatDateForDisplay(start), toDate: formatDateForDisplay(end) };
 };
-
 
 const DailyLogs = () => {
-    const [dateRange, setDateRange] = useState('past1days');
+    const [dateRange, setDateRange] = useState('past7days');
     const [ownedOrHiredFilter, setOwnedOrHiredFilter] = useState("Both");
     const [selectedEquipmentType, setSelectedEquipmentType] = useState("all");
     const [dailyLogs, setDailyLogs] = useState([]);
@@ -82,7 +73,7 @@ const DailyLogs = () => {
     const [uniqueEquipmentTypes, setUniqueEquipmentTypes] = useState([]);
 
     const [currentPage, setCurrentPage] = useState(1);
-    const recordsPerPage = 10; 
+    const recordsPerPage = 10;
     const pageNumbersToShow = 5;
 
     const [showExportModal, setShowExportModal] = useState(false);
@@ -90,24 +81,30 @@ const DailyLogs = () => {
     const [customExportCount, setCustomExportCount] = useState('');
     const [isExporting, setIsExporting] = useState(false);
 
-    // State
     const [customFrom, setCustomFrom] = useState('');
     const [customTo, setCustomTo] = useState('');
- const [searchTerm, setSearchTerm] = useState('');
+
+    const [searchTerm, setSearchTerm] = useState('');
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
     // Use custom range when selected
-    const { fromDate: effectiveFrom, toDate: effectiveTo } = getDateRange(dateRange, customFrom, customTo);
-
-const handleSort = (key) => {
-    setSortConfig(prev => {
-        if (prev.key === key) {
-            // Toggle direction
-            return { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' };
+    const getEffectiveDateRange = () => {
+        if (dateRange === 'custom' && customFrom && customTo) {
+            return { fromDate: customFrom, toDate: customTo };
         }
-        return { key, direction: 'asc' };
-    });
-};
+        return getDateRange(dateRange);
+    };
+    const { fromDate: effectiveFrom, toDate: effectiveTo } = getEffectiveDateRange();
+
+    const handleSort = (key) => {
+        setSortConfig(prev => {
+            if (prev.key === key) {
+                // Toggle direction
+                return { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' };
+            }
+            return { key, direction: 'asc' };
+        });
+    };
 
     const getDailyLogs = async () => {
         setLoading(true);
@@ -115,7 +112,7 @@ const handleSort = (key) => {
         try {
             const formattedFromDate = toDDMMYYYY(effectiveFrom);
             const formattedToDate = toDDMMYYYY(effectiveTo);
-            
+
             const responseData = await fetchdailylogs({
                 fromDate: formattedFromDate,
                 toDate: formattedToDate,
@@ -125,10 +122,10 @@ const handleSort = (key) => {
             const transformedData = (Array.isArray(responseData) ? responseData : [])
                 .map((log, index) => ({
                     sno: index + 1,
-                    vehicleName: log.vehicleName ,
-                    vehicleType: log.vehicleType ,
-                    vehicleCategory: log.vehicleCategory ,
-                    kmsDriven: log.kmsDriven || 0,
+                    vehicleName: log.vehicleName || '',
+                    vehicleType: log.vehicleType || '',
+                    vehicleCategory: log.vehicleCategory || '',
+                    kmsDriven: parseFloat(log.kmsDriven) || 0,
                     workingHours: parseFloat(log.workingHours) || 0,
                     idlingHours: parseFloat(log.idlingHours) || 0,
                     breakdownHours: parseFloat(log.breakdownHours) || 0,
@@ -138,17 +135,15 @@ const handleSort = (key) => {
                     ownership: (log.ownedOrHired || '').toLowerCase() === "owned" ? "Owned" : "Hire",
                 }));
 
-          
             const equipmentTypes = [...new Set(transformedData
                 .map(log => log.vehicleCategory)
                 .filter(Boolean))];
-                
+
             setUniqueEquipmentTypes(equipmentTypes);
             setAllLogs(transformedData);
-            
-        
+
             applyEquipmentTypeFilter(transformedData, selectedEquipmentType);
-            
+
         } catch (err) {
             console.error("Error fetching daily logs:", err);
             setError("Failed to load daily logs.");
@@ -158,6 +153,11 @@ const handleSort = (key) => {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        getDailyLogs();
+        // eslint-disable-next-line
+    }, [dateRange, ownedOrHiredFilter, customFrom, customTo]);
 
     const filteredLogs = dailyLogs.filter(log => {
         const term = searchTerm.trim().toLowerCase();
@@ -179,60 +179,57 @@ const handleSort = (key) => {
 
     const applyEquipmentTypeFilter = (logs, equipmentType) => {
         let filteredLogs = logs;
-               if (ownedOrHiredFilter !== "Both") {
-            filteredLogs = filteredLogs.filter(log => 
+        if (ownedOrHiredFilter !== "Both") {
+            filteredLogs = filteredLogs.filter(log =>
                 log.ownership.toLowerCase() === ownedOrHiredFilter.toLowerCase()
             );
         }
-                if (equipmentType !== "all") {
-            filteredLogs = filteredLogs.filter(log => 
+        if (equipmentType !== "all") {
+            filteredLogs = filteredLogs.filter(log =>
                 log.vehicleCategory?.toLowerCase() === equipmentType.toLowerCase()
             );
         }
-        
+
         setDailyLogs(filteredLogs);
-        setCurrentPage(1); 
+        setCurrentPage(1);
     };
 
     const sortedLogs = React.useMemo(() => {
-    if (!sortConfig.key) return filteredLogs;   
-    return [...filteredLogs].sort((a, b) => {
-        let aValue = a[sortConfig.key];
-        let bValue = b[sortConfig.key];
-        // Handle numbers and strings
-        if (typeof aValue === 'number' && typeof bValue === 'number') {
-            return sortConfig.direction === 'asc' ? aValue - bValue : bValue - aValue;
-        }
-        if (typeof aValue === 'string' && typeof bValue === 'string') {
-            return sortConfig.direction === 'asc'
-                ? aValue.localeCompare(bValue)
-                : bValue.localeCompare(aValue);
-        }
-        return 0;
-    });
-}, [filteredLogs, sortConfig]);
+        if (!sortConfig.key) return filteredLogs;
+        return [...filteredLogs].sort((a, b) => {
+            let aValue = a[sortConfig.key];
+            let bValue = b[sortConfig.key];
+            // Handle numbers and strings
+            if (typeof aValue === 'number' && typeof bValue === 'number') {
+                return sortConfig.direction === 'asc' ? aValue - bValue : bValue - aValue;
+            }
+            if (typeof aValue === 'string' && typeof bValue === 'string') {
+                return sortConfig.direction === 'asc'
+                    ? aValue.localeCompare(bValue)
+                    : bValue.localeCompare(aValue);
+            }
+            return 0;
+        });
+    }, [filteredLogs, sortConfig]);
 
-const renderSortArrows = (key) => (
-  <span className="ml-1 text-xs flex flex-col leading-none">
-    <span style={{ color: sortConfig.key === key && sortConfig.direction === 'asc' ? '#6366f1' : '#d1d5db' }}>▲</span>
-    <span style={{ color: sortConfig.key === key && sortConfig.direction === 'desc' ? '#6366f1' : '#d1d5db' }}>▼</span>
-  </span>
-);
-
-    useEffect(() => {
-        getDailyLogs();
-    }, [dateRange, ownedOrHiredFilter]);
+    const renderSortArrows = (key) => (
+        <span className="ml-1 text-xs flex flex-col leading-none">
+            <span style={{ color: sortConfig.key === key && sortConfig.direction === 'asc' ? '#6366f1' : '#d1d5db' }}>▲</span>
+            <span style={{ color: sortConfig.key === key && sortConfig.direction === 'desc' ? '#6366f1' : '#d1d5db' }}>▼</span>
+        </span>
+    );
 
     useEffect(() => {
         if (allLogs.length > 0) {
             applyEquipmentTypeFilter(allLogs, selectedEquipmentType);
         }
+        // eslint-disable-next-line
     }, [selectedEquipmentType, ownedOrHiredFilter]);
+
     const getStatusColor = (status) => {
-        return status.toLowerCase() !== "operational" ? 
-         "text-green-600 bg-green-100 border-green-200" :
-            "text-red-600 bg-red-100 border-red-200"; 
-           ;
+        return status.toLowerCase() !== "operational" ?
+            "text-green-600 bg-green-100 border-green-200" :
+            "text-red-600 bg-red-100 border-red-200";
     }
 
     const getCategoryColor = (category) => {
@@ -260,7 +257,7 @@ const renderSortArrows = (key) => (
 
     const exportToCSV = (data, filename) => {
         const headers = [
-            'S.No.', 'Vehicle No.', 'Vehicle Type', 'Category', 'Working Hours', 
+            'S.No.', 'Vehicle No.', 'Vehicle Type', 'Category', 'Working Hours',
             'Idle Hours', 'Breakdown Hours', 'KMs Driven', 'Status', 'Ownership'
         ];
 
@@ -331,9 +328,9 @@ const renderSortArrows = (key) => (
                     <p><strong>Total Idle Hours:</strong> ${data.reduce((sum, item) => sum + item.idlingHours, 0).toFixed(1)} hrs</p>
                     <p><strong>Total Breakdown Hours:</strong> ${data.reduce((sum, item) => sum + item.breakdownHours, 0).toFixed(1)} hrs</p>
                     <p><strong>Total KMs Driven:</strong> ${data.reduce((sum, item) => {
-                        const kmValue = parseFloat(item.kmsDriven) || 0;
-                        return sum + kmValue;
-                    }, 0).toFixed(1)} km</p>
+            const kmValue = parseFloat(item.kmsDriven) || 0;
+            return sum + kmValue;
+        }, 0).toFixed(1)} km</p>
                 </div>
                 <table>
                     <thead>
@@ -358,7 +355,7 @@ const renderSortArrows = (key) => (
     const exportToXLS = async (data, filename) => {
         try {
             const XLSX = await import('xlsx');
-            
+
             const worksheet_data = [
                 ['Daily Equipment Logs Report'],
                 [`Report Generated: ${new Date().toLocaleString()}`],
@@ -375,10 +372,10 @@ const renderSortArrows = (key) => (
                 [`Total Breakdown Hours: ${data.reduce((sum, item) => sum + item.breakdownHours, 0).toFixed(1)} hrs`],
                 [`Total noFrontWork Hours: ${data.reduce((sum, item) => sum + item.noFrontWorkHours, 0).toFixed(1)} hrs`],
                 [`Total operatorNotAvailable Hours: ${data.reduce((sum, item) => sum + item.operatorNotAvailableHours, 0).toFixed(1)} hrs`],
-                
+
                 [],
-                ['S.No.', 'Vehicle No.', 'Vehicle Type', 'Category', 'Working Hours', 
-                 'Idle Hours', 'Breakdown Hours', 'KMs Driven', 'Status', 'Ownership'],
+                ['S.No.', 'Vehicle No.', 'Vehicle Type', 'Category', 'Working Hours',
+                    'Idle Hours', 'Breakdown Hours', 'KMs Driven', 'Status', 'Ownership'],
                 ...data.map(item => [
                     item.sno,
                     item.vehicleName,
@@ -389,7 +386,7 @@ const renderSortArrows = (key) => (
                     `${item.idlingHours} hrs`,
                     `${item.breakdownHours} hrs`,
                     `${item.noFrontWorkHours} hrs`,
-                    `${item.operatorNotAvailableHours} hrs`,                    
+                    `${item.operatorNotAvailableHours} hrs`,
                     item.status,
                     item.ownership
                 ])
@@ -399,7 +396,7 @@ const renderSortArrows = (key) => (
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, 'Daily Logs');
             XLSX.writeFile(workbook, filename);
-            
+
         } catch (error) {
             console.error('XLS export error:', error);
             alert('XLS export failed. Please install: npm install xlsx');
@@ -408,18 +405,18 @@ const renderSortArrows = (key) => (
 
     const handleExport = async () => {
         const exportData = getExportData();
-        
+
         if (exportData.length === 0) {
             alert('No data available to export.');
             return;
         }
 
         setIsExporting(true);
-        
+
         try {
             const timestamp = new Date().toISOString().split('T')[0];
             let filename;
-            
+
             switch (selectedExportFormat) {
                 case 'csv':
                     filename = `daily-equipment-logs-${timestamp}.csv`;
@@ -436,10 +433,10 @@ const renderSortArrows = (key) => (
                 default:
                     throw new Error('Invalid export format selected');
             }
-            
+
             alert(`Export completed successfully! File: ${filename} (${exportData.length} records)`);
             setShowExportModal(false);
-            
+
         } catch (error) {
             console.error('Export error:', error);
             alert('Export failed: ' + error.message);
@@ -452,7 +449,7 @@ const renderSortArrows = (key) => (
         <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
             <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
                 <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
-                
+
                 <div className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -495,17 +492,17 @@ const renderSortArrows = (key) => (
                             ))}
                         </div>
                     </div>
-                    
+
                     <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                         <p className="text-sm text-blue-700">
                             <strong>Records to export:</strong> {parseInt(customExportCount) || dailyLogs.length} vehicles
                         </p>
                         <p className="text-xs text-blue-600 mt-1">
-                            Date Range: ${toDDMMYYYY(effectiveFrom)} to ${toDDMMYYYY(effectiveTo)}
+                            Date Range: {toDDMMYYYY(effectiveFrom)} to {toDDMMYYYY(effectiveTo)}
                         </p>
                     </div>
                 </div>
-                
+
                 <div className="flex space-x-3 mt-6">
                     <button
                         onClick={handleExport}
@@ -539,18 +536,11 @@ const renderSortArrows = (key) => (
         </div>
     );
 
-    // const indexOfLastRecord = currentPage * recordsPerPage;
-    // const indexOfFirstRecord = indexOfLastRecord - recordsPerPage;
-    // const currentRecords = dailyLogs.slice(indexOfFirstRecord, indexOfLastRecord);
-    // const nPages = Math.ceil(dailyLogs.length / recordsPerPage);
-
-     const indexOfLastRecord = currentPage * recordsPerPage;
+    const indexOfLastRecord = currentPage * recordsPerPage;
     const indexOfFirstRecord = indexOfLastRecord - recordsPerPage;
-    // const currentRecords = filteredLogs.slice(indexOfFirstRecord, indexOfLastRecord);
     const currentRecords = sortedLogs.slice(indexOfFirstRecord, indexOfLastRecord);
 
     const nPages = Math.ceil(filteredLogs.length / recordsPerPage);
-
 
     const startPage = Math.floor((currentPage - 1) / pageNumbersToShow) * pageNumbersToShow + 1;
     const endPage = Math.min(startPage + pageNumbersToShow - 1, nPages);
@@ -577,16 +567,16 @@ const renderSortArrows = (key) => (
 
     return (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
-          
+
             {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-3">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">Daily Equipment Logs</h2>
-            <p className="text-sm text-gray-500">Comprehensive daily operation logs for Owned & Hire Equipment</p>
-          </div>
-        </div>
-        </div>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 space-y-4 sm:space-y-0">
+                <div className="flex items-center space-x-3">
+                    <div>
+                        <h2 className="text-xl font-semibold text-gray-900">Daily Equipment Logs</h2>
+                        <p className="text-sm text-gray-500">Comprehensive daily operation logs for Owned & Hire Equipment</p>
+                    </div>
+                </div>
+            </div>
 
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 space-y-4 sm:space-y-0">
                 <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1 w-full sm:w-auto">
@@ -609,48 +599,55 @@ const renderSortArrows = (key) => (
                         Hire
                     </button>
                 </div>
+                  
                 <select
                     value={dateRange}
                     onChange={(e) => setDateRange(e.target.value)}
                     className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                 >
-                    <option value="past1day">Yesterday</option>
-                    <option value="past2days">Past 2 days</option>
-                    <option value="past3days">Past 3 days</option>
                     <option value="past7days">Past 7 days</option>
                     <option value="past30days">Past 30 days</option>
                     <option value="past90days">Past 90 days</option>
                     <option value="custom">Custom range…</option>
                 </select>
             </div>
-
+<div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-blue-700 font-medium">
+            📅 Current Range: {effectiveFrom} to {effectiveTo}
+          </span>
+        </div>
+      </div>
             {dateRange === 'custom' && (
-            <div className="w-full sm:w-auto flex items-center gap-2">
-                <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
+                <div className="w-full sm:w-auto flex items-center gap-2 mb-4">
+                    <input
+                        type="date"
+                        value={customFrom}
+                        onChange={(e) => setCustomFrom(e.target.value)}
+                        max={formatDateForDisplay(getYesterday())}
+                        className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                    <input
+                        type="date"
+                        value={customTo}
+                        onChange={(e) => setCustomTo(e.target.value)}
+                        min={customFrom || undefined}
                 max={formatDateForDisplay(new Date(new Date().setDate(new Date().getDate()-1)))}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-                <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                min={customFrom || undefined}
-                max={formatDateForDisplay(new Date(new Date().setDate(new Date().getDate()-1)))}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-                <button
-                onClick={() => { if (customFrom && customTo) setDateRange('custom'); }}
-                className="px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md text-sm font-medium"
-                >
-                Apply
-                </button>
-            </div>
+                        className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                    <button
+                        onClick={() => {
+                            if (customFrom && customTo) {
+                                setDateRange('custom');
+                            }
+                        }}
+                        className="px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md text-sm font-medium"
+                    >
+                        Apply
+                    </button>
+                </div>
             )}
 
-            
             {loading && <LoadingSpinner label="Loading daily logs..." />}
 
             {error && (
@@ -703,25 +700,25 @@ const renderSortArrows = (key) => (
                     </div>
                 </div>
             )}
-            
+
             {!loading && !error && filteredLogs.length > 0 && (
                 <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
                     <div className="flex items-center justify-between px-3 sm:px-6 py-4 border-b border-gray-200">
                         <h3 className="text-xl font-semibold text-gray-900">Vehicle Tracking Summary</h3>
-                       
+
                         <div className="flex items-center space-x-3">
-                             <div className="mb-0 flex items-center gap-2">
-                <div className="relative w-full max-w-xs">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                    <input
-                        type="text"
-                        placeholder="Search any text (vehicle no, type, category, status, ownership, hours, kms)..."
-                        value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
-                        className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm"
-                    />
-                </div>
-            </div>
+                            <div className="mb-0 flex items-center gap-2">
+                                <div className="relative w-full max-w-xs">
+                                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search any text (vehicle no, type, category, status, ownership, hours, kms)..."
+                                        value={searchTerm}
+                                        onChange={e => setSearchTerm(e.target.value)}
+                                        className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm"
+                                    />
+                                </div>
+                            </div>
                             <select
                                 value={selectedEquipmentType}
                                 onChange={(e) => setSelectedEquipmentType(e.target.value)}
@@ -744,161 +741,157 @@ const renderSortArrows = (key) => (
                     </div>
                     <div className="overflow-x-auto">
                         <table id="vehicleTrackingTable" className="w-full">
-                           
-<thead className="bg-gray-50 border-b border-gray-200">
-  <tr>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-12 cursor-pointer select-none"
-      onClick={() => handleSort('sno')}
-    >
-      <div className="flex items-center">
-        S.No.
-        {renderSortArrows('sno')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('vehicleName')}
-    >
-      <div className="flex items-center">
-        Vehicle No.
-        {renderSortArrows('vehicleName')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('vehicleType')}
-    >
-      <div className="flex items-center">
-        Vehicle Type
-        {renderSortArrows('vehicleType')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('ownership')}
-    >
-      <div className="flex items-center">
-        Owned/Hired
-        {renderSortArrows('ownership')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('kmsDriven')}
-    >
-      <div className="flex items-center">
-        KMs Driven
-        {renderSortArrows('kmsDriven')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('workingHours')}
-    >
-      <div className="flex items-center">
-        Working Hours
-        {renderSortArrows('workingHours')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('idlingHours')}
-    >
-      <div className="flex items-center">
-        Idle Hours
-        {renderSortArrows('idlingHours')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('breakdownHours')}
-    >
-      <div className="flex items-center">
-        Breakdown Hours
-        {renderSortArrows('breakdownHours')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('noFrontWorkHours')}
-    >
-      <div className="flex items-center">
-        No Work Front
-        {renderSortArrows('noFrontWorkHours')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('operatorNotAvailableHours')}
-    >
-      <div className="flex items-center">
-        Operator Not Available
-        {renderSortArrows('operatorNotAvailableHours')}
-      </div>
-    </th>
-    <th
-      className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-      onClick={() => handleSort('status')}
-    >
-      <div className="flex items-center">
-        Status
-        {renderSortArrows('status')}
-      </div>
-    </th>
-  </tr>
-</thead>
 
-<tbody className="divide-y divide-gray-100">
-  {currentRecords.map((log) => (
-    <tr key={`${log.vehicleName}-${log.sno}`} className="hover:bg-gray-50 transition-colors duration-150">
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900">{log.sno}</td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm font-semibold text-gray-900">{log.vehicleName || 'N/A'}</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm text-gray-900">{log.vehicleType || 'N/A'}</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm text-gray-900">
-          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getCategoryColor(log.ownership)}`}>
-            {log.ownership || 'N/A'}
-          </span>
-        </div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm font-semibold text-purple-900">{log.kmsDriven}</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm font-semibold text-purple-900">  {Number(log.workingHours).toFixed(2)} hrs
-</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm font-semibold text-purple-900">{log.idlingHours} hrs</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm font-semibold text-purple-900">{log.breakdownHours} hrs</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm font-semibold text-purple-900">{log.noFrontWorkHours} hrs</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <div className="text-sm font-semibold text-purple-900">{log.operatorNotAvailableHours} hrs</div>
-      </td>
-      <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(log.status)}`}>
-          {log.status}
-        </span>
-      </td>
-    </tr>
-  ))}
-</tbody>
+                            <thead className="bg-gray-50 border-b border-gray-200">
+                                <tr>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-12 cursor-pointer select-none"
+                                        onClick={() => handleSort('sno')}
+                                    >
+                                        <div className="flex items-center">
+                                            S.No.
+                                            {renderSortArrows('sno')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('vehicleName')}
+                                    >
+                                        <div className="flex items-center">
+                                            Vehicle No.
+                                            {renderSortArrows('vehicleName')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('vehicleType')}
+                                    >
+                                        <div className="flex items-center">
+                                            Vehicle Type
+                                            {renderSortArrows('vehicleType')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('ownership')}
+                                    >
+                                        <div className="flex items-center">
+                                            Owned/Hired
+                                            {renderSortArrows('ownership')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('kmsDriven')}
+                                    >
+                                        <div className="flex items-center">
+                                            KMs Driven
+                                            {renderSortArrows('kmsDriven')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('workingHours')}
+                                    >
+                                        <div className="flex items-center">
+                                            Working Hours
+                                            {renderSortArrows('workingHours')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('idlingHours')}
+                                    >
+                                        <div className="flex items-center">
+                                            Idle Hours
+                                            {renderSortArrows('idlingHours')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('breakdownHours')}
+                                    >
+                                        <div className="flex items-center">
+                                            Breakdown Hours
+                                            {renderSortArrows('breakdownHours')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('noFrontWorkHours')}
+                                    >
+                                        <div className="flex items-center">
+                                            No Work Front
+                                            {renderSortArrows('noFrontWorkHours')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('operatorNotAvailableHours')}
+                                    >
+                                        <div className="flex items-center">
+                                            Operator Not Available
+                                            {renderSortArrows('operatorNotAvailableHours')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('status')}
+                                    >
+                                        <div className="flex items-center">
+                                            Status
+                                            {renderSortArrows('status')}
+                                        </div>
+                                    </th>
+                                </tr>
+                            </thead>
+
+                            <tbody className="divide-y divide-gray-100">
+                                {currentRecords.map((log) => (
+                                    <tr key={`${log.vehicleName}-${log.sno}`} className="hover:bg-gray-50 transition-colors duration-150">
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-900">{log.sno}</td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-gray-900">{log.vehicleName || 'N/A'}</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm text-gray-900">{log.vehicleType || 'N/A'}</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm text-gray-900">
+                                                <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getCategoryColor(log.ownership)}`}>
+                                                    {log.ownership || 'N/A'}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{log.kmsDriven} km</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{Number(log.workingHours).toFixed(2)} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{Number(log.idlingHours).toFixed(2)} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{Number(log.breakdownHours).toFixed(2)} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{Number(log.noFrontWorkHours).toFixed(2)} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{Number(log.operatorNotAvailableHours).toFixed(2)} hrs</div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusColor(log.status)}`}>
+                                                {log.status}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
                         </table>
                     </div>
                     <div className="flex items-center justify-between px-3 sm:px-6 py-3 border-t border-gray-100">
-                        {/* <div className="text-xs text-gray-600">
-                            Showing {indexOfFirstRecord + 1}–{Math.min(indexOfLastRecord, dailyLogs.length)} of {dailyLogs.length}
-                        </div> */}
                         <div className="text-xs text-gray-600">
                             Showing {indexOfFirstRecord + 1}–{Math.min(indexOfLastRecord, filteredLogs.length)} of {filteredLogs.length}
                             {searchTerm && (

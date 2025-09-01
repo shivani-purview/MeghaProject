@@ -43,6 +43,16 @@ const toNum = (x) => {
   const n = typeof x === 'string' ? parseFloat(x) : x;
   return Number.isFinite(n) ? n : 0;
 };
+
+// Helper function to format raw values
+const formatRawValue = (rawValue, unit) => {
+  const value = toNum(rawValue);
+  if (value < 0) {
+    return `0 ${unit}`;
+  }
+  return `${value.toFixed(1)} ${unit}`;
+};
+
 const OWN = 'Own';
 const HIRED = 'Hired';
 const SHIFTS = ['Single Shift', 'Double Shift'];
@@ -814,13 +824,19 @@ const EnhancedVehicleTable = ({
                   <td className="px-3 sm:px-6 py-4 text-sm">
                     <span className="font-bold text-purple-900">{vehicle.utilized.toFixed(1)}%</span>
                     <div className="text-xs text-gray-500">
-                      {vehicle.unit === 'hrs' ? `${vehicle.utilizedHours} hrs` : `${vehicle.utilizedKm} km`}
+                      {vehicle.unit === 'hrs' 
+                        ? formatRawValue(vehicle.utilizationRaw, 'hrs')
+                        : formatRawValue(vehicle.utilizationRaw, 'km')
+                      }
                     </div>
                   </td>
                   <td className="px-3 sm:px-6 py-4 text-sm">
                     <span className="font-bold text-purple-900">{vehicle.available.toFixed(1)}%</span>
                     <div className="text-xs text-gray-500">
-                      {vehicle.unit === 'hrs' ? `${vehicle.totalHours - vehicle.utilizedHours} hrs` : `${vehicle.totalKm - vehicle.utilizedKm} km`}
+                      {vehicle.unit === 'hrs' 
+                        ? formatRawValue(vehicle.availabilityRaw, 'hrs')
+                        : formatRawValue(vehicle.availabilityRaw, 'km')
+                      }
                     </div>
                   </td>
                   <td className="px-3 sm:px-6 py-4 text-sm">
@@ -891,7 +907,6 @@ const UtilVsAvail = () => {
   // drilled UI state (keep your existing defaults)
   const [selectedUnit, setSelectedUnit] = useState('hour');
   const [selectedPeriod, setSelectedPeriod] = useState('past7days');
-
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [customFromDate, setCustomFromDate] = useState('');
   const [customToDate, setCustomToDate] = useState('');
@@ -1057,11 +1072,9 @@ const UtilVsAvail = () => {
             unit, // 'hrs' | 'km'
             utilized: toNum(v.vehicleUtilization),
             available: toNum(v.vehicleAvailability),
-            // synthetic extras to fit your table’s secondary lines:
-            utilizedHours: 0,
-            totalHours: 0,
-            utilizedKm: 0,
-            totalKm: 0,
+            // Use raw values from API instead of synthetic data
+            utilizationRaw: toNum(v.utilizationRaw),
+            availabilityRaw: toNum(v.availabilityRaw),
             shift: SHIFTS[Math.floor(Math.random() * SHIFTS.length)],
             driver: DRIVERS[Math.floor(Math.random() * DRIVERS.length)],
             totalAvailability: 100,
@@ -1112,9 +1125,7 @@ const UtilVsAvail = () => {
     return () => { mounted = false; };
   }, [selectedPeriod, isDateFilterApplied, customFromDate, customToDate]); // UPDATED DEPENDENCIES
 
-
-
-  /** ---------- pick “active” data for charts & table ---------- **/
+  /** ---------- pick "active" data for charts & table ---------- **/
   const activeSummary = apiData?.summary ?? {
     totalEquipment: 0, ownEquipment: 0, hireEquipment: 0,
     utilizationTimeData: { utilized: 0, available: 0 },
@@ -1200,7 +1211,7 @@ const UtilVsAvail = () => {
       if (selectedUnitType) return selectedUnitType;            // 'hrs' | 'km'
       if (selectedUnit === 'hour') return 'hrs';
       if (selectedUnit === 'km')   return 'km';
-      // default; for "both" ownership/category views, we’ll default to hours
+      // default; for "both" ownership/category views, we'll default to hours
       return 'hrs';
     };
 
@@ -1243,7 +1254,7 @@ const UtilVsAvail = () => {
 
   const chartProps = getChartProps();
 
-  /** ---------- export handlers (reuse your implementation) ---------- **/
+  /** ---------- export handlers (updated with raw values) ---------- **/
   const handleExportClick = () => setShowExportModal(true);
 
   const handleExport = async (format) => {
@@ -1254,17 +1265,28 @@ const UtilVsAvail = () => {
       let filename;
       if (format === 'csv') {
         filename = `utilization-report-${timestamp}.csv`;
-        const headers = ['Vehicle Name','Category','Ownership','Unit','Utilization %','Available %','Shift','Driver','Total Capacity %'];
-        const rows = vehicles.map(v => [v.name, v.category, v.ownership, v.unit, v.utilized, v.available, v.shift, v.driver, v.totalAvailability]);
+        const headers = [
+          'Vehicle Name', 'Category', 'Ownership', 'Unit', 
+          'Utilization %', 'Utilization Raw', 'Available %', 'Availability Raw', 
+          'Shift', 'Driver'
+        ];
+        const rows = vehicles.map(v => [
+          v.name, v.category, v.ownership, v.unit, 
+          v.utilized.toFixed(1), v.utilizationRaw.toFixed(1), 
+          v.available.toFixed(1), v.availabilityRaw.toFixed(1),
+          v.shift, v.driver
+        ]);
         const csvContent = [headers, ...rows].map(row => row.map(f => `"${f}"`).join(',')).join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob); const a = document.createElement('a');
+        const url = URL.createObjectURL(blob); 
+        const a = document.createElement('a');
         a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
       } else if (format === 'html') {
         filename = `utilization-report-${timestamp}.html`;
         const htmlContent = generateHTMLReport(vehicles, { fromDate: effectiveFrom, toDate: effectiveTo });
         const blob = new Blob([htmlContent], { type: 'text/html' });
-        const url = URL.createObjectURL(blob); const a = document.createElement('a');
+        const url = URL.createObjectURL(blob); 
+        const a = document.createElement('a');
         a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
       } else if (format === 'xls') {
         alert('XLS export requires an additional library. Exporting as CSV instead.');
@@ -1284,7 +1306,8 @@ const UtilVsAvail = () => {
     const rows = data.map(v => `
       <tr>
         <td>${v.name}</td><td>${v.category}</td><td>${v.ownership}</td><td>${v.unit}</td>
-        <td>${v.utilized.toFixed(1)}%</td><td>${v.available.toFixed(1)}%</td>
+        <td>${v.utilized.toFixed(1)}%</td><td>${v.utilizationRaw.toFixed(1)}</td>
+        <td>${v.available.toFixed(1)}%</td><td>${v.availabilityRaw.toFixed(1)}</td>
         <td>${v.shift}</td><td>${v.driver}</td>
       </tr>
     `).join('');
@@ -1304,7 +1327,8 @@ const UtilVsAvail = () => {
       </div>
       <table><thead><tr>
         <th>Vehicle Name</th><th>Category</th><th>Ownership</th><th>Unit</th>
-        <th>Utilization</th><th>Availability</th><th>Shift</th><th>Driver</th>
+        <th>Utilization %</th><th>Utilization Raw</th><th>Availability %</th><th>Availability Raw</th>
+        <th>Shift</th><th>Driver</th>
       </tr></thead><tbody>${rows}</tbody></table></body></html>`;
   };
 
@@ -1345,10 +1369,6 @@ const UtilVsAvail = () => {
               {showCustomDatePicker ? 'Hide calendar' : (isDateFilterApplied ? 'Edit dates' : 'Pick dates')}
             </button>
           )}
-
-          
-
-
         </div>
       </div>
 
@@ -1406,7 +1426,6 @@ const UtilVsAvail = () => {
           </div>
         </div>
       )}
-
 
       {/* Date Range */}
       <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
