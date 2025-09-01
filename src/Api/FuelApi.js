@@ -499,4 +499,3 @@ export function generateComparisonAnalytics(matchedComparisonData) {
       topVehiclesByCategory: []
     };
   }
-

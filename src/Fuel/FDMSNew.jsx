@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Fuel, Truck, Activity, ArrowUpDown, Download } from 'lucide-react';
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 import {
@@ -19,28 +19,22 @@ import {
   Legend,
   ArcElement,
 } from 'chart.js';
-import { Bar, Pie } from 'react-chartjs-2';
+import { Bar, Pie, getElementAtEvent } from 'react-chartjs-2';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement, ChartDataLabels);
 
-/**
- * FDMS Page — updated:
- * - Fetches ONLY when an applied range changes (preset switch applies immediately; custom applies on "Apply Filter") — no extra hits while editing inputs
- * - Custom range hides after Apply and shows an "Edit dates" button to reopen the picker
- * - React 18 dev duplicate effects mitigated using a short debounce to coalesce state updates
- * - Bar/Pie charts show values without hovering using chartjs-plugin-datalabels (bars: values; pies: value + %)
- * - Search accepts multiple values (comma/space separated) across Vehicle No / Pump / Pump ID
- */
-
 const FDMSNew = () => {
-  // ---- Date range helpers ----
+  // ---- Date helpers ----
   const ymdLocal = (d) => {
     const yy = d.getFullYear();
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
     return `${yy}-${mm}-${dd}`;
   };
+
+  // Avoid UTC coercion on YYYY-MM-DD by pinning to local midnight
+  const toLocalDate = (s) => (s ? new Date(`${s}T00:00:00`) : null);
 
   const getYesterdayIso = () => {
     const end = new Date();
@@ -62,6 +56,25 @@ const FDMSNew = () => {
 
   const yesterdayIso = useMemo(() => getYesterdayIso(), []);
 
+  // If backend expects DD MM YYYY instead of ISO, flip this to true or implement conversion in the API layer
+  const USE_API_DDMMYYYY = false;
+  const toDdMmYyyy = (iso) => {
+    if (!iso) return '';
+    const [yy, mm, dd] = iso.split('-');
+    return `${dd} ${mm} ${yy}`;
+  };
+  const mapDateForApi = (iso) => (USE_API_DDMMYYYY ? toDdMmYyyy(iso) : iso);
+
+  // Safe timestamp for filenames (avoid : and .)
+  const safeStamp = () =>
+    new Date()
+      .toISOString()
+      .replace('T', '_')
+      .replace('Z', '')
+      .replace(/[:.]/g, '-');
+
+  const MAX_EXPORT_ROWS = 1000;
+
   // ---- Global filters ----
   const [dateRange, setDateRange] = useState('past7days'); // 'past7days' | 'past30days' | 'past90days' | 'custom'
   const [showCustomCalendar, setShowCustomCalendar] = useState(false);
@@ -69,7 +82,6 @@ const FDMSNew = () => {
   const [customToDate, setCustomToDate] = useState('');
   const [isDateFilterApplied, setIsDateFilterApplied] = useState(false);
 
-  // Applied range that actually triggers fetching
   const initial = pickPresetRange('past7days');
   const [appliedFrom, setAppliedFrom] = useState(initial.from);
   const [appliedTo, setAppliedTo] = useState(initial.to);
@@ -80,9 +92,19 @@ const FDMSNew = () => {
   // ---- Navigation ----
   const [selectedView, setSelectedView] = useState('dashboard'); // 'dashboard' | 'pumps'
 
-  // shared search & pump filter
-  const [searchTerm, setSearchTerm] = useState('');
+  // pump filter
   const [pumpFilter, setPumpFilter] = useState('all');
+
+  // ---- Scroll-preservation helper ----
+  const scrollYRef = useRef(0);
+  const preserveScroll = (mutate, after) => {
+    scrollYRef.current = window.scrollY || document.documentElement.scrollTop || 0;
+    mutate();
+    requestAnimationFrame(() => {
+      window.scrollTo(0, scrollYRef.current);
+      if (typeof after === 'function') after();
+    });
+  };
 
   // IST formatter (UTC -> IST)
   const toIst = (iso) => {
@@ -107,14 +129,12 @@ const FDMSNew = () => {
   const onChangeDateRangeSelect = (val) => {
     setDateRange(val);
     if (val === 'custom') {
-      // open immediately + prefill last 7 days (up to yesterday)
       const { from, to } = pickPresetRange('past7days');
       setCustomFromDate(from);
       setCustomToDate(to);
       setIsDateFilterApplied(false);
       setShowCustomCalendar(true);
     } else {
-      // preset -> apply immediately and fetch once
       const { from, to } = pickPresetRange(val);
       setAppliedFrom(from);
       setAppliedTo(to);
@@ -128,19 +148,19 @@ const FDMSNew = () => {
     if (val > yesterdayIso) return; // clamp to yesterday
     if (which === 'from') {
       setCustomFromDate(val);
-      if (customToDate && val > customToDate) setCustomToDate(val);
+      if (customToDate && toLocalDate(val) > toLocalDate(customToDate)) setCustomToDate(val);
     } else {
       setCustomToDate(val);
     }
-    setIsDateFilterApplied(false); // editing invalidates previous apply
+    setIsDateFilterApplied(false);
   };
 
   const applyDateFilter = () => {
     if (
       customFromDate &&
       customToDate &&
-      new Date(customFromDate) <= new Date(customToDate) &&
-      new Date(customToDate) <= new Date(yesterdayIso)
+      toLocalDate(customFromDate) <= toLocalDate(customToDate) &&
+      toLocalDate(customToDate) <= toLocalDate(yesterdayIso)
     ) {
       setAppliedFrom(customFromDate);
       setAppliedTo(customToDate);
@@ -180,17 +200,23 @@ const FDMSNew = () => {
 
   // ---- Helpers ----
   const parseTerminalForCard = (desc = '') => {
-    const idMatch = desc.match(/^\s*([A-Za-z0-9 ]+?)(?=\(|$)/);
-    let pumpId = idMatch ? idMatch[1] : (desc || 'N/A');
-    pumpId = pumpId.replace(/\s+/g, ''); // DT 01 -> DT01
-    const nameMatch = desc.match(/\(([^)]+)\)/);
-    return { pumpId: pumpId || 'N/A', pumpName: nameMatch ? nameMatch[1] : (desc || 'N/A') };
+    const s = String(desc || '');
+    // Extract DTxx (before '(') and remove spaces (DT 01 -> DT01)
+    const idMatch = s.match(/^\s*([A-Za-z0-9 ]+?)(?=\(|$)/);
+    let pumpId = idMatch?.[1] ?? (s || 'N/A');
+    pumpId = String(pumpId).replace(/\s+/g, '');
+    const nameMatch = s.match(/\(([^)]+)\)/);
+    const pumpName = nameMatch?.[1] ?? (s || 'N/A');
+    return { pumpId, pumpName };
   };
 
   // ---- Fetch on applied range only (debounced, parallel, cleanup-safe) ----
   useEffect(() => {
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
+        if (cancelled) return;
+
         setStatsLoading(true);
         setCountsLoading(true);
         setTxLoading(true);
@@ -200,12 +226,17 @@ const FDMSNew = () => {
         setTxError('');
         setPumpError('');
 
+        const fromArg = mapDateForApi(appliedFrom);
+        const toArg = mapDateForApi(appliedTo);
+
         const [statsRes, countsRes, txRes, pumpsRes] = await Promise.allSettled([
-          getFdmsStats(appliedFrom, appliedTo, 'Both'),
-          getOwnedHiredCounts(appliedFrom, appliedTo),
-          fetchFdmsVehicleWise({ fromDate: appliedFrom, toDate: appliedTo }),
-          fetchPumpStatus({ fromDate: appliedFrom, toDate: appliedTo }),
+          getFdmsStats(fromArg, toArg, 'Both'),
+          getOwnedHiredCounts(fromArg, toArg),
+          fetchFdmsVehicleWise({ fromDate: fromArg, toDate: toArg }),
+          fetchPumpStatus({ fromDate: fromArg, toDate: toArg }),
         ]);
+
+        if (cancelled) return;
 
         // Stats
         if (statsRes.status === 'fulfilled') {
@@ -245,9 +276,9 @@ const FDMSNew = () => {
             const { pumpId, pumpName } = parseTerminalForCard(r.terminalDescription || '');
             const tx = Number(r.numberOfTransactions || 0);
             const mcQty = Number(r.masterCardQuantity || 0);
-            const mcTx  = Number(r.masterCardTransactions || 0);
+            const mcTx = Number(r.masterCardTransactions || 0);
             const rfQty = Number(r.rfidQuantity || 0);
-            const rfTx  = Number(r.rfidTransactions || 0);
+            const rfTx = Number(r.rfidTransactions || 0);
             return {
               pumpId,
               pumpName,
@@ -270,28 +301,32 @@ const FDMSNew = () => {
         }
         setPumpLoading(false);
       } catch (e) {
+        if (cancelled) return;
         setStatsLoading(false);
         setCountsLoading(false);
         setTxLoading(false);
         setPumpLoading(false);
       }
-    }, 150); // debounce to coalesce quick changes
+    }, 150);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [appliedFrom, appliedTo]);
 
   // Transactions mapping
   const mappedTransactions = useMemo(() => {
     return vehicleWiseRows.map((r, idx) => {
       const isMaster = String(r?.vehicleLicensePlate || '').toUpperCase() === 'MASTER CARD';
-      const vehicleNo = isMaster ? String(r?.additionalEntry ?? 'N/A') : (r?.vehicleLicensePlate || 'N/A');
+      const vehicleNo = isMaster ? String(r?.additionalEntry ?? 'N/A') : r?.vehicleLicensePlate || 'N/A';
       const { pumpId } = parseTerminalForCard(r?.terminalDescription || '');
       const utcIso = r?.transDateTime || null;
       return {
         _idx: idx,
         vehicleNumber: vehicleNo,
-        pump: pumpId,
-        pumpFull: r?.terminalDescription || 'N/A',
+        pump: pumpId, // short id (DT01)
+        pumpFull: r?.terminalDescription || 'N/A', // full label for table
         card: isMaster ? 'Master' : 'RFID',
         fuel: Number(r?.totalTransQuantity || 0),
         txTimeUtc: utcIso,
@@ -334,12 +369,10 @@ const FDMSNew = () => {
 
   const ownedLabels = { both: 'Both', own: 'Own', hired: 'Hire' };
 
-
-  // ===== Header (date select + custom flow) =====
+  // ===== Header =====
   const Header = () => {
     return (
       <>
-        {/* Title */}
         <div className="flex items-start justify-between mb-4">
           <div>
             <h2 className="text-xl font-semibold text-gray-900">Fuel Dispenser Management System</h2>
@@ -347,9 +380,8 @@ const FDMSNew = () => {
           </div>
         </div>
 
-        {/* Single row: LEFT nav | MIDDLE Owned/Tag | FAR RIGHT date select */}
         <div className="flex items-center flex-wrap gap-3 mb-3 w-full">
-          {/* LEFT: Navigation (Dashboard | Pump Status) */}
+          {/* LEFT: Navigation */}
           <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
             {[
               { id: 'dashboard', label: 'Dashboard' },
@@ -357,7 +389,13 @@ const FDMSNew = () => {
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setSelectedView(tab.id)}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  preserveScroll(() => setSelectedView(tab.id));
+                }}
                 className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                   selectedView === tab.id ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
                 }`}
@@ -373,7 +411,13 @@ const FDMSNew = () => {
               {['both', 'own', 'hired'].map((v) => (
                 <button
                   key={v}
-                  onClick={() => setOwnedFilter(v)}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    preserveScroll(() => setOwnedFilter(v));
+                  }}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                     ownedFilter === v ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
                   }`}
@@ -387,7 +431,13 @@ const FDMSNew = () => {
               {['both', 'rfid', 'master'].map((v) => (
                 <button
                   key={v}
-                  onClick={() => setTagFilter(v)}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    preserveScroll(() => setTagFilter(v));
+                  }}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                     tagFilter === v ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
                   }`}
@@ -413,7 +463,13 @@ const FDMSNew = () => {
 
             {dateRange === 'custom' && isDateFilterApplied && (
               <button
-                onClick={() => setShowCustomCalendar(true)}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  preserveScroll(() => setShowCustomCalendar(true));
+                }}
                 className="px-3 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md text-sm font-medium"
               >
                 Edit dates
@@ -422,12 +478,10 @@ const FDMSNew = () => {
           </div>
         </div>
 
-        {/* Current range BELOW the row */}
         <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700 mb-3">
           📅 Current Range: <span className="font-medium">{appliedFrom} → {appliedTo}</span>
         </div>
 
-        {/* Custom Date Range Picker — show immediately when 'custom' until applied; show Edit button after apply */}
         {dateRange === 'custom' && (
           <>
             {showCustomCalendar ? (
@@ -439,7 +493,7 @@ const FDMSNew = () => {
                       type="date"
                       value={customFromDate}
                       onChange={(e) => handleDateRangeChange('from', e.target.value)}
-                      max={customToDate || yesterdayIso}
+                      max={customToDate}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     />
                   </div>
@@ -458,19 +512,31 @@ const FDMSNew = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex space-x-3">
                     <button
-                      onClick={applyDateFilter}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        preserveScroll(() => applyDateFilter());
+                      }}
                       disabled={
                         !customFromDate ||
                         !customToDate ||
-                        new Date(customFromDate) > new Date(customToDate) ||
-                        new Date(customToDate) > new Date(yesterdayIso)
+                        toLocalDate(customFromDate) > toLocalDate(customToDate) ||
+                        toLocalDate(customToDate) > toLocalDate(yesterdayIso)
                       }
                       className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
                     >
                       Apply Filter
                     </button>
                     <button
-                      onClick={clearDateFilter}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        preserveScroll(() => clearDateFilter());
+                      }}
                       className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white text-sm font-medium rounded-lg transition-colors"
                     >
                       Clear
@@ -484,9 +550,7 @@ const FDMSNew = () => {
                   )}
                 </div>
               </div>
-            ) : isDateFilterApplied ? (
-              null
-            ) : null}
+            ) : isDateFilterApplied ? null : null}
           </>
         )}
       </>
@@ -552,141 +616,213 @@ const FDMSNew = () => {
   );
 
   // ======== Charts (values via datalabels) ========
-  const ChartsSection = () => {
-    // Prepare pump-wise arrays
+  const ChartsSection = React.memo(function ChartsSection() {
+    // Prepare pump-wise arrays (numeric-aware sort)
     const { labels, rfidQtyArr, masterQtyArr, rfidTxArr, masterTxArr } = useMemo(() => {
-      const sorted = [...pumpList].sort((a, b) => String(a.pumpId).localeCompare(String(b.pumpId)));
+      const sorted = [...pumpList].sort((a, b) =>
+        String(a.pumpId).localeCompare(String(b.pumpId), undefined, { numeric: true })
+      );
       return {
-        labels: sorted.map(p => p.pumpId || 'N/A'),
-        rfidQtyArr: sorted.map(p => Number(p.rfidQuantity || 0)),
-        masterQtyArr: sorted.map(p => Number(p.masterCardQuantity || 0)),
-        rfidTxArr: sorted.map(p => Number(p.rfidTransactions || 0)),
-        masterTxArr: sorted.map(p => Number(p.masterCardTransactions || 0)),
+        labels: sorted.map((p) => p.pumpId || 'N/A'),
+        rfidQtyArr: sorted.map((p) => Number(p.rfidQuantity || 0)),
+        masterQtyArr: sorted.map((p) => Number(p.masterCardQuantity || 0)),
+        rfidTxArr: sorted.map((p) => Number(p.rfidTransactions || 0)),
+        masterTxArr: sorted.map((p) => Number(p.masterCardTransactions || 0)),
       };
     }, [pumpList]);
 
-    const totalRFIDQty = useMemo(() => rfidQtyArr?.reduce((s,v)=>s+v,0) || 0, [rfidQtyArr]);
-    const totalMasterQty = useMemo(() => masterQtyArr?.reduce((s,v)=>s+v,0) || 0, [masterQtyArr]);
-    const totalRFIDTx = useMemo(() => rfidTxArr?.reduce((s,v)=>s+v,0) || 0, [rfidTxArr]);
-    const totalMasterTx = useMemo(() => masterTxArr?.reduce((s,v)=>s+v,0) || 0, [masterTxArr]);
+    const totalRFIDQty = useMemo(() => rfidQtyArr?.reduce((s, v) => s + v, 0) || 0, [rfidQtyArr]);
+    const totalMasterQty = useMemo(() => masterQtyArr?.reduce((s, v) => s + v, 0) || 0, [masterQtyArr]);
+    const totalRFIDTx = useMemo(() => rfidTxArr?.reduce((s, v) => s + v, 0) || 0, [rfidTxArr]);
+    const totalMasterTx = useMemo(() => masterTxArr?.reduce((s, v) => s + v, 0) || 0, [masterTxArr]);
 
-    const qtyBarData = {
-      labels,
-      datasets: [
-        {
-          label: 'RFID Dispensed (L)',
-          data: rfidQtyArr,
-          backgroundColor: 'rgba(99, 102, 241, 0.8)',
-          borderColor: 'rgba(99, 102, 241, 1)',
-          borderWidth: 1,
+    const qtyBarData = useMemo(
+      () => ({
+        labels,
+        datasets: [
+          {
+            label: 'RFID Dispensed (L)',
+            data: rfidQtyArr,
+            backgroundColor: 'rgba(99, 102, 241, 0.8)',
+            borderColor: 'rgba(99, 102, 241, 1)',
+            borderWidth: 1,
+          },
+          {
+            label: 'Master Dispensed (L)',
+            data: masterQtyArr,
+            backgroundColor: 'rgba(168, 85, 247, 0.8)',
+            borderColor: 'rgba(168, 85, 247, 1)',
+            borderWidth: 1,
+          },
+        ],
+      }),
+      [labels, rfidQtyArr, masterQtyArr]
+    );
+
+    const txBarData = useMemo(
+      () => ({
+        labels,
+        datasets: [
+          {
+            label: 'RFID Transactions',
+            data: rfidTxArr,
+            backgroundColor: 'rgba(34, 197, 94, 0.8)',
+            borderColor: 'rgba(34, 197, 94, 1)',
+            borderWidth: 1,
+          },
+          {
+            label: 'Master Transactions',
+            data: masterTxArr,
+            backgroundColor: 'rgba(239, 68, 68, 0.8)',
+            borderColor: 'rgba(239, 68, 68, 1)',
+            borderWidth: 1,
+          },
+        ],
+      }),
+      [labels, rfidTxArr, masterTxArr]
+    );
+
+    // Datalabels: clamp to canvas; show value+percent for Qty bars
+    const datalabelsBarQty = useMemo(
+      () => ({
+        anchor: 'end',
+        align: 'end',
+        offset: 6,
+        color: '#111827',
+        font: { weight: '600' },
+        clip: false,
+        clamp: true,
+        formatter: (value, ctx) => {
+          if (!value) return '';
+          const idx = ctx.dataIndex;
+          const datasets = ctx.chart.data.datasets || [];
+          const total = datasets.reduce((sum, ds) => sum + (Number(ds.data?.[idx]) || 0), 0);
+          const pct = total ? Math.round((value / total) * 100) : 0;
+          return `${value.toLocaleString()} (${pct}%)`;
         },
-        {
-          label: 'Master Dispensed (L)',
-          data: masterQtyArr,
-          backgroundColor: 'rgba(168, 85, 247, 0.8)',
-          borderColor: 'rgba(168, 85, 247, 1)',
-          borderWidth: 1,
+      }),
+      []
+    );
+
+    const datalabelsBarTx = useMemo(
+      () => ({
+        anchor: 'end',
+        align: 'end',
+        offset: 6,
+        color: '#111827',
+        font: { weight: '600' },
+        clip: false,
+        clamp: true,
+        formatter: (value) => (value > 0 ? value.toLocaleString() : ''),
+      }),
+      []
+    );
+
+    const datalabelsPie = useMemo(
+      () => ({
+        color: '#111827',
+        font: { weight: '600' },
+        formatter: (value, ctx) => {
+          const data = ctx.dataset?.data || [];
+          const sum = data.reduce((s, v) => s + (Number(v) || 0), 0);
+          const pct = sum ? Math.round((value / sum) * 100) : 0;
+          return `${value.toLocaleString()} (${pct}%)`;
         },
-      ],
-    };
+      }),
+      []
+    );
 
-    const txBarData = {
-      labels,
-      datasets: [
-        {
-          label: 'RFID Transactions',
-          data: rfidTxArr,
-          backgroundColor: 'rgba(34, 197, 94, 0.8)',
-          borderColor: 'rgba(34, 197, 94, 1)',
-          borderWidth: 1,
+    const baseBarOptions = useMemo(
+      () => ({
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top' },
+          title: { display: true, text: 'Pump-wise Dispensed / Transactions' },
+          tooltip: { mode: 'index', intersect: false },
         },
-        {
-          label: 'Master Transactions',
-          data: masterTxArr,
-          backgroundColor: 'rgba(239, 68, 68, 0.8)',
-          borderColor: 'rgba(239, 68, 68, 1)',
-          borderWidth: 1,
-        },
-      ],
-    };
+        layout: { padding: { top: 24, right: 8 } },
+        scales: { y: { beginAtZero: true, ticks: { padding: 6 } } },
+      }),
+      []
+    );
 
-    const pieQtyData = {
-      labels: ['RFID', 'Master'],
-      datasets: [{
-        data: [totalRFIDQty, totalMasterQty],
-        backgroundColor: ['rgba(99, 102, 241, 0.8)', 'rgba(168, 85, 247, 0.8)'],
-        borderColor: ['rgba(99, 102, 241, 1)', 'rgba(168, 85, 247, 1)'],
-        borderWidth: 1,
-      }],
-    };
+    const pieQtyData = useMemo(
+      () => ({
+        labels: ['RFID', 'Master'],
+        datasets: [
+          {
+            data: [totalRFIDQty, totalMasterQty],
+            backgroundColor: ['rgba(99, 102, 241, 0.8)', 'rgba(168, 85, 247, 0.8)'],
+            borderColor: ['rgba(99, 102, 241, 1)', 'rgba(168, 85, 247, 1)'],
+            borderWidth: 1,
+          },
+        ],
+      }),
+      [totalRFIDQty, totalMasterQty]
+    );
 
-    const pieTxData = {
-      labels: ['RFID', 'Master'],
-      datasets: [{
-        data: [totalRFIDTx, totalMasterTx],
-        backgroundColor: ['rgba(34, 197, 94, 0.8)', 'rgba(239, 68, 68, 0.8)'],
-        borderColor: ['rgba(34, 197, 94, 1)', 'rgba(239, 68, 68, 1)'],
-        borderWidth: 1,
-      }],
-    };
+    const pieTxData = useMemo(
+      () => ({
+        labels: ['RFID', 'Master'],
+        datasets: [
+          {
+            data: [totalRFIDTx, totalMasterTx],
+            backgroundColor: ['rgba(34, 197, 94, 0.8)', 'rgba(239, 68, 68, 0.8)'],
+            borderColor: ['rgba(34, 197, 94, 1)', 'rgba(239, 68, 68, 1)'],
+            borderWidth: 1,
+          },
+        ],
+      }),
+      [totalRFIDTx, totalMasterTx]
+    );
 
-    const datalabelsBar = {
-      anchor: 'end',
-      align: 'end',
-      offset: 4,
-      color: '#111827',
-      font: { weight: '600' },
-      formatter: (value) => (value > 0 ? value.toLocaleString() : ''),
-      clip: false,
-    };
+    const qtyBarRef = useRef(null);
+    const txBarRef = useRef(null);
 
-    const datalabelsPie = {
-      color: '#111827',
-      font: { weight: '600' },
-      formatter: (value, ctx) => {
-        const data = ctx.dataset?.data || [];
-        const sum = data.reduce((s, v) => s + (Number(v) || 0), 0);
-        const pct = sum ? Math.round((value / sum) * 100) : 0;
-        return `${value.toLocaleString()} (${pct}%)`;
-      },
-    };
-
-    const baseBarOptions = {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { position: 'top' },
-        title: { display: true, text: 'Pump-wise Dispensed / Transactions' },
-        tooltip: { mode: 'index', intersect: false },
-        datalabels: datalabelsBar,
-      },
-      layout: { padding: { top: 20, right: 8 } },
-      scales: { y: { beginAtZero: true } },
-      onClick: (evt, elements) => {
-        if (elements && elements.length) {
-          const idx = elements.index;
-          const label = labels[idx];
-          if (label) setPumpFilter(label);
+    const onQtyBarClick = (e) => {
+      const els = getElementAtEvent(qtyBarRef.current, e);
+      if (els && els.length) {
+        const idx = els[0].index; // keep as-is per your current usage
+        const label = labels[idx];
+        if (label) {
+          preserveScroll(() => setPumpFilter(label));
         }
-      },
+      }
     };
+
+    const onTxBarClick = (e) => {
+      const els = getElementAtEvent(txBarRef.current, e);
+      if (els && els.length) {
+        const idx = els[0].index;
+        const label = labels[idx];
+        if (label) {
+          preserveScroll(() => setPumpFilter(label));
+        }
+      }
+    };
+
+    // Dynamic height based on number of pumps to avoid label overlap
+    const dynamicHeight = Math.min(Math.max(360, (labels?.length || 0) * 28), 720);
 
     return (
       <div className="grid grid-cols-1 2xl:grid-cols-3 gap-6 mb-8">
         {/* Bar: Dispensed per pump */}
         <div className="2xl:col-span-2 bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-800 mb-3">Pump-wise Fuel Dispensed (RFID vs Master)</h3>
-          <div className="h-80">
+          <div style={{ height: dynamicHeight }}>
             <Bar
+              ref={qtyBarRef}
               data={qtyBarData}
               options={{
                 ...baseBarOptions,
                 plugins: {
                   ...baseBarOptions.plugins,
                   title: { display: true, text: 'Fuel Dispensed by Pump (L)' },
-                  datalabels: datalabelsBar,
+                  datalabels: datalabelsBarQty,
                 },
               }}
+              onClick={onQtyBarClick}
             />
           </div>
           <p className="mt-2 text-xs text-gray-500">Tip: Click a bar to filter the Live Transaction Feed by that pump.</p>
@@ -695,7 +831,7 @@ const FDMSNew = () => {
         {/* Pie: Overall share (Quantity) */}
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-800 mb-3">Overall Share — Fuel Dispensed</h3>
-          <div className="h-80">
+          <div style={{ height: 320 }}>
             <Pie
               data={pieQtyData}
               options={{
@@ -710,17 +846,19 @@ const FDMSNew = () => {
         {/* Bar: Transactions per pump */}
         <div className="2xl:col-span-2 bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-800 mb-3">Pump-wise Transactions (RFID vs Master)</h3>
-          <div className="h-80">
+          <div style={{ height: dynamicHeight }}>
             <Bar
+              ref={txBarRef}
               data={txBarData}
               options={{
                 ...baseBarOptions,
                 plugins: {
                   ...baseBarOptions.plugins,
                   title: { display: true, text: 'Transactions by Pump' },
-                  datalabels: datalabelsBar,
+                  datalabels: datalabelsBarTx,
                 },
               }}
+              onClick={onTxBarClick}
             />
           </div>
           <p className="mt-2 text-xs text-gray-500">Tip: Click a bar to filter the Live Transaction Feed by that pump.</p>
@@ -729,7 +867,7 @@ const FDMSNew = () => {
         {/* Pie: Overall share (Transactions) */}
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-800 mb-3">Overall Share — Transactions</h3>
-          <div className="h-80">
+          <div style={{ height: 320 }}>
             <Pie
               data={pieTxData}
               options={{
@@ -742,7 +880,7 @@ const FDMSNew = () => {
         </div>
       </div>
     );
-  };
+  });
 
   // ---- Live Transactions (toolbar OUTSIDE card + table card) ----
   const TransactionsTable = () => {
@@ -750,19 +888,21 @@ const FDMSNew = () => {
     const [page, setPage] = useState(1);
     const pageSize = 10;
 
+    // NEW: vehicle-number-only search
+    const [vehicleSearch, setVehicleSearch] = useState('');
+
     // Export modal state
     const [showExportModal, setShowExportModal] = useState(false);
     const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
     const [isExporting, setIsExporting] = useState(false);
 
-    // Pump options (All, DT01, DT02, …) — sorted
+    // Pump options derived from pumpList so pills show clean DTxx and remain stable
     const pumpOptions = useMemo(() => {
-      const setIds = new Set();
-      globallyTagFilteredTx.forEach((r) => { if (r.pump) setIds.add(String(r.pump)); });
-      const arr = Array.from(setIds);
-      arr.sort();
-      return ['all', ...arr];
-    }, [globallyTagFilteredTx]);
+      const ids = (pumpList || []).map((p) => String(p.pumpId)).filter(Boolean);
+      const uniq = Array.from(new Set(ids));
+      uniq.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      return ['all', ...uniq];
+    }, [pumpList]);
 
     // If current pumpFilter isn’t in options (e.g., after refresh), fall back to 'all'
     useEffect(() => {
@@ -772,34 +912,23 @@ const FDMSNew = () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pumpOptions]);
 
-    // ===== Multi-term search (comma/space separated) across Vehicle No / Pump / Pump ID =====
-    const parsedTerms = useMemo(() => {
-      return Array.from(
-        new Set(
-          (searchTerm || '')
-            .split(/[,\s]+/)
-            .map(s => s.trim().toLowerCase())
-            .filter(Boolean)
-        )
-      );
-    }, [searchTerm]);
-
     const tableFiltered = useMemo(() => {
       let rows = globallyTagFilteredTx;
+
+      // vehicle number search (case-insensitive substring)
+      const term = vehicleSearch.trim().toLowerCase();
+      if (term) {
+        rows = rows.filter((r) => (r.vehicleNumber || '').toLowerCase().includes(term));
+      }
+
       if (pumpFilter !== 'all') {
         rows = rows.filter((r) => (r.pump || '').toUpperCase() === pumpFilter.toUpperCase());
       }
-      if (parsedTerms.length) {
-        rows = rows.filter((r) => {
-          const v = String(r.vehicleNumber || '').toLowerCase();
-          const pf = String(r.pumpFull || '').toLowerCase();
-          const pid = String(r.pump || '').toLowerCase();
-          return parsedTerms.some(t => v.includes(t) || pf.includes(t) || pid.includes(t));
-        });
-      }
-      rows = [...rows].sort((a, b) => (sortOrder === 'asc' ? (a.fuel||0)-(b.fuel||0) : (b.fuel||0)-(a.fuel||0)));
+      rows = [...rows].sort((a, b) =>
+        sortOrder === 'asc' ? (a.fuel || 0) - (b.fuel || 0) : (b.fuel || 0) - (a.fuel || 0)
+      );
       return rows;
-    }, [globallyTagFilteredTx, pumpFilter, sortOrder, parsedTerms]);
+    }, [globallyTagFilteredTx, pumpFilter, sortOrder, vehicleSearch]);
 
     const totalRows = tableFiltered.length;
     const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
@@ -850,7 +979,9 @@ const FDMSNew = () => {
             <td>${d.pumpFull || 'N/A'}</td>
             <td>${d.card || 'N/A'}</td>
             <td>${Number(d.fuel || 0).toLocaleString()}</td>
-          </tr>`).join('');
+          </tr>`
+        )
+        .join('');
 
       const html = `<!DOCTYPE html>
 <html>
@@ -931,9 +1062,9 @@ const FDMSNew = () => {
       }
       setIsExporting(true);
       try {
-        const exportData = tableFiltered;
-        const ts = new Date().toISOString().split('T');
-        let filename = `fdms-transactions_${appliedFrom}_${appliedTo}_${ts}`;
+        const exportData = tableFiltered.slice(0, MAX_EXPORT_ROWS);
+        const stamp = safeStamp();
+        let filename = `fdms-transactions_${appliedFrom}_${appliedTo}_${stamp}`;
         if (selectedExportFormat === 'csv') {
           filename += '.csv';
           exportToCSV(exportData, filename);
@@ -981,13 +1112,19 @@ const FDMSNew = () => {
               </div>
             </div>
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-              <p className="text-sm text-blue-700"><strong>Records to export:</strong> {tableFiltered.length}</p>
+              <p className="text-sm text-blue-700"><strong>Records to export:</strong> {Math.min(tableFiltered.length, MAX_EXPORT_ROWS)}</p>
               <p className="text-xs text-blue-600 mt-1">Date Range: {appliedFrom} to {appliedTo}</p>
             </div>
           </div>
           <div className="flex space-x-3 mt-6">
             <button
-              onClick={handleExport}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleExport();
+              }}
               disabled={isExporting}
               className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
             >
@@ -1004,7 +1141,13 @@ const FDMSNew = () => {
               )}
             </button>
             <button
-              onClick={() => setShowExportModal(false)}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setShowExportModal(false);
+              }}
               disabled={isExporting}
               className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm font-medium"
             >
@@ -1027,7 +1170,16 @@ const FDMSNew = () => {
               {pumpOptions.map((opt) => (
                 <button
                   key={opt}
-                  onClick={() => { setPumpFilter(opt); setPage(1); }}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()} // keep focus; prevents scroll jumps
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    preserveScroll(() => {
+                      setPumpFilter(opt);
+                      setPage(1);
+                    });
+                  }}
                   className={`px-3 py-2 rounded-md text-sm font-medium flex-shrink-0 transition-colors ${
                     pumpFilter === opt ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
                   }`}
@@ -1036,34 +1188,63 @@ const FDMSNew = () => {
                 </button>
               ))}
             </div>
-
-            {/* multi-value search */}
-            <div className="flex items-center">
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
-                placeholder="Search vehicle / pump (comma or space to add more)…"
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-              />
-            </div>
           </div>
 
-          <button
-            onClick={() => setShowExportModal(true)}
-            disabled={txLoading || tableFiltered.length === 0}
-            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
-          >
-            <Download className="w-4 h-4" />
-            <span>Export ({Math.min(tableFiltered.length, 1000)})</span>
-          </button>
+          <div className="flex items-center gap-3">
+            {/* Vehicle number search */}
+            <div className="relative">
+              <input
+                type="text"
+                value={vehicleSearch}
+                onChange={(e) => {
+                  setVehicleSearch(e.target.value);
+                  setPage(1); // reset paging when searching
+                }}
+                placeholder="Search vehicle number…"
+                className="w-56 px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+              />
+              {vehicleSearch && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setVehicleSearch('');
+                    setPage(1);
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  aria-label="Clear search"
+                  title="Clear"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+
+            {/* Export button */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setShowExportModal(true);
+              }}
+              disabled={txLoading || tableFiltered.length === 0}
+              className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export ({Math.min(tableFiltered.length, MAX_EXPORT_ROWS)})</span>
+            </button>
+          </div>
         </div>
 
         {/* Table card */}
         <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
           <ExportModal />
 
-          {(txLoading || statsLoading) && (
+          {txLoading && (
             <div className="p-4"><LoadingSpinner label="Loading transactions..." /></div>
           )}
           {txError && (
@@ -1076,12 +1257,17 @@ const FDMSNew = () => {
                 <tr className="bg-gray-50 border-b border-gray-200">
                   <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">S.No</th>
                   <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Vehicle Number</th>
-                  <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Date &amp; Time (IST)</th>
+                  <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Date & Time (IST)</th>
                   <th className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Pump</th>
                   <th className="px-3 sm:px-6 py-4 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider">Card</th>
                   <th
                     className="px-3 sm:px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                    onClick={toggleSort}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      preserveScroll(() => toggleSort());
+                    }}
                   >
                     <div className="flex items-center justify-end space-x-1">
                       <span>Fuel Filled (L)</span>
@@ -1101,9 +1287,17 @@ const FDMSNew = () => {
                       <span className="text-sm text-gray-900">{r.pumpFull || 'N/A'}</span>
                     </td>
                     <td className="px-3 sm:px-6 py-4 text-center">
-                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${r.card === 'RFID' ? 'bg-indigo-100 text-indigo-800' : 'bg-purple-100 text-purple-800'}`}>{r.card || 'N/A'}</span>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
+                          r.card === 'RFID' ? 'bg-indigo-100 text-indigo-800' : 'bg-purple-100 text-purple-800'
+                        }`}
+                      >
+                        {r.card || 'N/A'}
+                      </span>
                     </td>
-                    <td className="px-3 sm:px-6 py-4 text-right"><div className="text-sm font-semibold text-gray-900">{Number(r.fuel || 0).toLocaleString()}</div></td>
+                    <td className="px-3 sm:px-6 py-4 text-right">
+                      <div className="text-sm font-semibold text-gray-900">{Number(r.fuel || 0).toLocaleString()}</div>
+                    </td>
                   </tr>
                 ))}
                 {!txLoading && !txError && pagedRows.length === 0 && (
@@ -1117,11 +1311,37 @@ const FDMSNew = () => {
 
           {/* Pagination */}
           <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <div className="text-xs text-gray-600">Showing {(pagedRows.length && startIdx + 1) || 0}–{Math.min(startIdx + pagedRows.length, totalRows)} of {totalRows}</div>
+            <div className="text-xs text-gray-600">
+              Showing {(pagedRows.length && startIdx + 1) || 0}–{Math.min(startIdx + pagedRows.length, totalRows)} of {totalRows}
+            </div>
             <div className="flex items-center space-x-2">
-              <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50">Prev</button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  preserveScroll(() => setPage((p) => Math.max(1, p - 1)));
+                }}
+                disabled={currentPage === 1}
+                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
+              >
+                Prev
+              </button>
               <span className="text-sm text-gray-700">Page {currentPage} of {totalPages}</span>
-              <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50">Next</button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  preserveScroll(() => setPage((p) => Math.min(totalPages, p + 1)));
+                }}
+                disabled={currentPage === totalPages}
+                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
+              >
+                Next
+              </button>
             </div>
           </div>
         </div>
@@ -1147,7 +1367,9 @@ const FDMSNew = () => {
         alert('No pump data to export.');
         return;
       }
-      const cardHtml = pumpList.map((pump) => `
+      const cardHtml = pumpList
+        .map(
+          (pump) => `
         <div style="border:1px solid #e5e7eb;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
           <div style="padding:16px 20px;background:linear-gradient(90deg,#6366f1,#8b5cf6);color:white;">
             <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1185,7 +1407,9 @@ const FDMSNew = () => {
             </div>
           </div>
         </div>
-      `).join('');
+      `
+        )
+        .join('');
 
       const html = `<!DOCTYPE html>
   <html>
@@ -1218,8 +1442,7 @@ const FDMSNew = () => {
   </body>
   </html>`;
       const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
-      const ts = new Date().toISOString().split('T');
-      const filename = `fdms-pumps_${appliedFrom}_${appliedTo}_${ts}.html`;
+      const filename = `fdms-pumps_${appliedFrom}_${appliedTo}_${safeStamp()}.html`;
       downloadFile(blob, filename);
     };
 
@@ -1227,7 +1450,13 @@ const FDMSNew = () => {
       <div className="space-y-6">
         <div className="flex items-center justify-end">
           <button
-            onClick={exportPumpsToHTML}
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setTimeout(exportPumpsToHTML, 0);
+            }}
             disabled={pumpLoading || (pumpList?.length ?? 0) === 0}
             className="px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center"
           >
@@ -1315,7 +1544,13 @@ const FDMSNew = () => {
   };
 
   return (
-    <div className="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+    <div
+      className="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen"
+      onKeyDownCapture={(e) => {
+        // Safety net: stop Enter bubbling to any outer <form> (prevents reload-ish jumps)
+        if (e.key === 'Enter') e.stopPropagation();
+      }}
+    >
       {/* Header with global filters & nav pills */}
       <div className="max-w-8xl mx-auto px-5 pt-6">
         <Header />
