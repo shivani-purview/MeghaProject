@@ -348,8 +348,8 @@ export async function getFuelComparisonData(fromDate, toDate) {
       fdms: Array.isArray(fdmsData) ? fdmsData.length : 0,
     });
 
-    // normalize date to YYYY-MM-DD (no time)
-    const getDateString = (dateTime) => {
+    // normalize date to YYYY-MM-DD (no time) for FDMS
+    const getFdmsDateString = (dateTime) => {
       if (!dateTime || dateTime === 'null' || dateTime === 'NA') return null;
       try {
         let s = String(dateTime).trim();
@@ -363,11 +363,22 @@ export async function getFuelComparisonData(fromDate, toDate) {
       }
     };
 
+    // normalize incident date by treating as UTC and adding +05:30 offset
+    const getIncidentDateString = (dateTime) => {
+      if (!dateTime) return null;
+      // Replace space with T and add Z for UTC
+      const isoStr = dateTime.replace(' ', 'T') + 'Z';
+      const dt = new Date(isoStr);
+      if (isNaN(dt.getTime())) return null;
+      dt.setMinutes(dt.getMinutes() + 330); // +5:30 hours
+      return dt.toISOString().split('T')[0];
+    };
+
     // Build FDMS lookup: `${vehicleLicensePlate}_${YYYY-MM-DD}` -> [records]
     const fdmsMap = new Map();
     (fdmsData || []).forEach((fdms) => {
       const plate = fdms?.vehicleLicensePlate || fdms?.vehicleName || fdms?.vehicleNumber;
-      const dateKey = getDateString(fdms?.transDateTime || fdms?.transactionTime || fdms?.dateTime);
+      const dateKey = getFdmsDateString(fdms?.transDateTime || fdms?.transactionTime || fdms?.dateTime);
       if (!plate || !dateKey) return;
       const key = `${plate.trim()}_${dateKey}`;
       if (!fdmsMap.has(key)) fdmsMap.set(key, []);
@@ -379,7 +390,7 @@ export async function getFuelComparisonData(fromDate, toDate) {
 
     fuelIncidents.forEach((incident) => {
       const plate = incident?.vehicleName?.trim();
-      const dateKey = getDateString(incident?.fuelFillingTime);
+      const dateKey = getIncidentDateString(incident?.fuelFillingTime);
       if (!plate || !dateKey) return;
 
       let matches = fdmsMap.get(`${plate}_${dateKey}`) || [];
