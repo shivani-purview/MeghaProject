@@ -60,11 +60,11 @@ const DashboardCastleMatic = () => {
             <Route path="utilization/surplus" element={<Surplus />} />
             {/* <Route path="utilization/reports" element={<Reports />} /> */}
 
-            <Route path="/dashboard/hire-pm/charges-reports" element={<HireChargesReports />} />
-            <Route path="/dashboard/hire-pm/debit" element={<HirePMDebit />} />
-            <Route path="/dashboard/hire-pm/online-process" element={<OnlineProcessForHiring />} />
-            <Route path="/dashboard/hire-pm/billing-reports" element={<BillingReports />} />
-            <Route path="/dashboard/hire-pm/charges-vs-production" element={<HireChargesVsProd />} />
+            <Route path="hire-pm/charges-reports" element={<HireChargesReports />} />
+            <Route path="hire-pm/debit" element={<HirePMDebit />} />
+            <Route path="hire-pm/online-process" element={<OnlineProcessForHiring />} />
+            <Route path="hire-pm/billing-reports" element={<BillingReports />} />
+            <Route path="hire-pm/charges-vs-production" element={<HireChargesVsProd />} />
             
 
             <Route path="help-desk" element={<HelpDesk />} />
