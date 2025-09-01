@@ -85,17 +85,12 @@ class ApiService {
     }
   }
 
-  async getIdleReasonsSummary(date) {
+  async getIdleReasonsSummary({ fromDate, toDate, ownedOrHired = 'Both' }) {
     try {
       const response = await this.request('/v1/util-log/idle-reasons/summary', {
         method: 'POST',
-        body: JSON.stringify({
-          fromDate: formatDateForAPI(fromDate),
-          toDate: formatDateForAPI(toDate),
-          ownedOrHired
-        }),
+        body: JSON.stringify({ fromDate, toDate, ownedOrHired }),
       });
-
       console.log('Idle reasons summary retrieved:', response);
       return response;
     } catch (error) {

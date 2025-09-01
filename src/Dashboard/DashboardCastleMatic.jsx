@@ -28,6 +28,13 @@ import HirePMDebit from '../HirePM/HirePMDebit';
 import OnlineProcessForHiring from '../HirePM/OnlineProcessForHiring';
 import BillingReports from '../HirePM/BillingReports';
 import HireChargesVsProd from '../HirePM/HireChargesVsProd';
+import SparesAvailabilityReports from '../Spares/SparesAvailabilityReports';
+import SparesLifeMonitoring from '../Spares/SparesLifeMonitoring';
+import StockMonitoring from '../Spares/StockMonitoring';
+import OnlineSurplusStock from '../Spares/OnlineSurplusStock';
+import SparesConsumption from '../Spares/SparesConsumption';
+import FOCSparesMonitoring from '../Spares/FOCSparesMonitoring';
+import SparesReportsAlerts from '../Spares/SparesReportsAlerts';
 
 const DashboardCastleMatic = () => {
   const { logout } = useAuth();
@@ -65,6 +72,15 @@ const DashboardCastleMatic = () => {
             <Route path="hire-pm/online-process" element={<OnlineProcessForHiring />} />
             <Route path="hire-pm/billing-reports" element={<BillingReports />} />
             <Route path="hire-pm/charges-vs-production" element={<HireChargesVsProd />} />
+
+            <Route path="spares/availability" element={<SparesAvailabilityReports />} />
+            <Route path="spares/life-monitoring" element={<SparesLifeMonitoring />} />
+            <Route path="spares/stock-monitoring" element={<StockMonitoring />} />
+            <Route path="spares/surplus-stock" element={<OnlineSurplusStock />} />
+            <Route path="spares/consumption" element={<SparesConsumption />} />
+            <Route path="spares/foc-monitoring" element={<FOCSparesMonitoring />} />
+            <Route path="spares/reports-alerts" element={<SparesReportsAlerts />} />
+
             
 
             <Route path="help-desk" element={<HelpDesk />} />
