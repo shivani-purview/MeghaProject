@@ -127,7 +127,7 @@ const FuelIssueComparison = ({
 
   const filteredAndSortedItems = () => {
     let items = chartView === 'vehicles' && selectedCategoryForDrillDown
-      ? data.comparisonData?.filter(item => item.vehicleCategory === selectedCategoryForDrillDown).slice(0, 10) || []
+      ? data.comparisonData?.filter(item => item.vehicleCategory === selectedCategoryForDrillDown) || []
       : data.comparisonData || [];
 
     // Only show matched records
@@ -135,8 +135,8 @@ const FuelIssueComparison = ({
 
     items = filterByDateRange(items);
 
-    if (!showAllIncidents && chartView === 'category') {
-      if (selectedVehicleCategory !== 'all') {
+    if (!showAllIncidents) {
+      if (selectedVehicleCategory !== 'all' && chartView === 'category') {
         items = items.filter(item => item.vehicleCategory === selectedVehicleCategory);
       }
       if (selectedOwnership !== 'all') {
@@ -663,7 +663,7 @@ const FuelIssueComparison = ({
                   This chart shows only records where vehicle names and dates match between FDMS and fuel incidents data. 
                   {chartView === 'category' ? 
                     ' Click on any bar to drill down and view the top 10 vehicles in that category.' :
-                    ` Currently showing top 10 matched vehicles in ${selectedCategoryForDrillDown} category.`}
+                    ` Showing top 10 matched vehicles in ${selectedCategoryForDrillDown} category. The table below shows all matched transaction records in this category.`}
                 </p>
               </div>
             </div>
@@ -682,7 +682,6 @@ const FuelIssueComparison = ({
               className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full lg:w-64"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              disabled={chartView === 'vehicles'}
             />
           </div>
           
@@ -719,7 +718,7 @@ const FuelIssueComparison = ({
           
           {chartView === 'vehicles' && (
             <div className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
-              Top 10 Matched in {selectedCategoryForDrillDown}
+              Matched Records in {selectedCategoryForDrillDown}
             </div>
           )}
           

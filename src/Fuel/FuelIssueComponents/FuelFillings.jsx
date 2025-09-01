@@ -151,13 +151,13 @@ const FuelFillings = ({
 
   const filteredAndSortedItems = () => {
     let items = chartView === 'vehicles' && selectedCategoryForDrillDown
-      ? data.transactions.filter(item => item.vehicleCategory === selectedCategoryForDrillDown).slice(0, 10)
+      ? data.transactions.filter(item => item.vehicleCategory === selectedCategoryForDrillDown)
       : data.transactions;
 
     items = filterByDateRange(items);
 
-    if (!showAllIncidents && chartView === 'category') {
-      if (selectedVehicleCategory !== 'all') {
+    if (!showAllIncidents) {
+      if (selectedVehicleCategory !== 'all' && chartView === 'category') {
         items = items.filter(item => item.vehicleCategory === selectedVehicleCategory);
       }
       if (selectedOwnership !== 'all') {
@@ -679,7 +679,6 @@ const FuelFillings = ({
               className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent w-full lg:w-64"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              disabled={chartView === 'vehicles'}
             />
           </div>
           
@@ -995,7 +994,7 @@ const FuelFillings = ({
       <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">
         <p className="text-xs text-gray-500">
           Showing <span className="font-semibold">{currentItems.length}</span> of <span className="font-semibold">
-            {chartView === 'vehicles' ? `10 (Top vehicles in ${selectedCategoryForDrillDown})` : data.transactions.length}
+            {allFilteredItems.length}
           </span> fuel transactions
           {showAllIncidents && <span className="ml-2 text-blue-600 font-medium">(All transactions displayed)</span>}
         </p>
