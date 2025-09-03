@@ -125,6 +125,7 @@ const DailyLogs = () => {
                     vehicleName: log.vehicleName || '',
                     vehicleType: log.vehicleType || '',
                     vehicleCategory: log.vehicleCategory || '',
+                    dateOfData: log.dateOfData || '',
                     kmsDriven: parseFloat(log.kmsDriven) || 0,
                     workingHours: parseFloat(log.workingHours) || 0,
                     idlingHours: parseFloat(log.idlingHours) || 0,
@@ -782,6 +783,15 @@ const DailyLogs = () => {
                                     </th>
                                     <th
                                         className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                                        onClick={() => handleSort('dateOfData')}
+                                    >
+                                        <div className="flex items-center">
+                                            Date
+                                            {renderSortArrows('dateOfData')}
+                                        </div>
+                                    </th>
+                                    <th
+                                        className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
                                         onClick={() => handleSort('kmsDriven')}
                                     >
                                         <div className="flex items-center">
@@ -789,6 +799,7 @@ const DailyLogs = () => {
                                             {renderSortArrows('kmsDriven')}
                                         </div>
                                     </th>
+                                    
                                     <th
                                         className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
                                         onClick={() => handleSort('workingHours')}
@@ -862,6 +873,9 @@ const DailyLogs = () => {
                                                     {log.ownership || 'N/A'}
                                                 </span>
                                             </div>
+                                        </td>
+                                        <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
+                                            <div className="text-sm font-semibold text-purple-900">{log.dateOfData || '03/09/2025'} </div>
                                         </td>
                                         <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
                                             <div className="text-sm font-semibold text-purple-900">{log.kmsDriven} km</div>

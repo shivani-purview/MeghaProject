@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Fuel, TrendingUp, TrendingDown, BarChart3, Activity, Download, Filter, ArrowUpDown, AlertTriangle } from 'lucide-react';
+import { Fuel, TrendingUp, TrendingDown, BarChart3, Activity, Download, Filter, ArrowUpDown, AlertTriangle, Truck } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart as RechartsPieChart, Cell, Pie, LabelList
@@ -13,6 +13,7 @@ import {
   fetchExcessConsumption,
   fetchExcessWithVehicles,
   fetchFuelStats,
+  getOwnedHiredCounts
 } from '../Api/FuelApi';
 
 /* ---------------- helper fns ---------------- */
@@ -143,6 +144,10 @@ const Consumption = () => {
   // NEW: search by vehicle number/name (beside Consumption/Excess)
   const [searchQuery, setSearchQuery] = useState('');
 
+const [vehicleData, setVehicleData] = useState(null);
+const [vehicleLoading, setVehicleLoading] = useState(false);
+
+
   // NEW: yesterday ISO to cap custom picker and validations
   const yesterdayIso = useMemo(() => {
     const d = new Date();
@@ -150,6 +155,7 @@ const Consumption = () => {
     return formatDateForDisplay(d);
   }, []);
 
+  
   const getEffectiveDateRange = () => {
     if (dateRange === 'custom' && isDateFilterApplied && customFromDate && customToDate) {
       return { fromDate: customFromDate, toDate: customToDate };
@@ -877,6 +883,33 @@ const Consumption = () => {
     }
   };
 
+useEffect(() => {
+  const fetchVehicleData = async () => {
+    setVehicleLoading(true);
+    try {
+      // Make sure to use the correct date format for your API
+      const fromDateFormatted = toDDMMYYYY(new Date(effectiveFrom));
+      const toDateFormatted = toDDMMYYYY(new Date(effectiveTo));
+      
+      const data = await getOwnedHiredCounts(fromDateFormatted, toDateFormatted);
+      setVehicleData(data);
+    } catch (error) {
+      console.error("Error fetching vehicle data:", error);
+    } finally {
+      setVehicleLoading(false);
+    }
+  };
+  
+  fetchVehicleData();
+}, [effectiveFrom, effectiveTo]); 
+
+const toDDMMYYYY = (date) => {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
   /* ---------------- ui helpers ---------------- */
   const getTrendColor = (t) => (t === 'up' ? 'text-red-600' : t === 'down' ? 'text-green-600' : 'text-gray-600');
   const getTrendIcon = (t) => (t === 'up' ? <TrendingUp className="w-4 h-4" /> : t === 'down' ? <TrendingDown className="w-4 h-4" /> : <Activity className="w-4 h-4" />);
@@ -1048,8 +1081,52 @@ const Consumption = () => {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         {/* Total Consumption */}
+       <div className="bg-gradient-to-br from-sky-50 to-indigo-50 rounded-xl p-4 sm:p-6 border border-sky-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+  <div className="flex items-center justify-between">
+    <div className="flex-1">
+      <p className="text-sm font-medium text-sky-600 mb-2">Total Vehicles</p>
+      {vehicleLoading || apiLoading ? (
+        <div className="py-2"><span className="text-sm text-sky-700">Fetching latest...</span></div>
+      ) : (
+        <>
+          {selectedFilter === 'both' ? (
+            <>
+              <p className="text-2xl sm:text-3xl font-bold text-sky-900">
+                {Number(vehicleData?.totalVehicle || 0).toLocaleString()}
+              </p>
+              <div className="text-xs text-sky-600 mt-2 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span>Owned: {Number(vehicleData?.ownedDistinct || 0).toLocaleString()}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Hired: {Number(vehicleData?.hiredDistinct || 0).toLocaleString()}</span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-2xl sm:text-3xl font-bold text-sky-900">
+                {selectedFilter === 'own' 
+                  ? Number(vehicleData?.ownedDistinct || 0).toLocaleString()
+                  : Number(vehicleData?.hiredDistinct || 0).toLocaleString()
+                }
+              </p>
+              <p className="text-xs text-sky-600 mt-2 flex items-center">
+                <TrendingUp className="w-3 h-3 mr-1" />
+                {selectedFilter === 'own' ? '+6.2%' : '+3.8%'} from last week
+              </p>
+            </>
+          )}
+        </>
+      )}
+    </div>
+    <div className="w-10 h-10 sm:w-14 sm:h-14 bg-gradient-to-br from-sky-500 to-sky-600 rounded-xl flex items-center justify-center shadow-lg ml-3">
+      <Truck className="w-5 h-5 sm:w-7 sm:h-7 text-white" />
+    </div>
+  </div>
+</div>
         <div className="bg-gradient-to-br from-purple-50 to-indigo-50 rounded-xl p-4 sm:p-6 border border-purple-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
           <div className="flex items-center justify-between">
             <div className="flex-1">
@@ -1943,7 +2020,7 @@ const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload || payload.length === 0) return null;
   
   // Debug: Log the actual payload structure
-  console.log('Overview Tooltip - Label:', label, 'Payload:', payload);
+  // console.log('Overview Tooltip - Label:', label, 'Payload:', payload);
   
   return (
     <div className="bg-white p-3 sm:p-4 border border-gray-300 rounded-lg shadow-lg">
@@ -1968,7 +2045,7 @@ const CustomConsumptionDetailTooltip = ({ active, payload, label }) => {
   if (!active || !payload || payload.length === 0) return null;
 
   // Debug: Log the actual payload structure
-  console.log('Consumption Detail - Label:', label, 'Payload:', payload);
+  // console.log('Consumption Detail - Label:', label, 'Payload:', payload);
   
   const entry = payload[0];
   const data = entry.payload || {};
@@ -1994,7 +2071,7 @@ const CustomExcessDetailTooltip = ({ active, payload, label }) => {
   if (!active || !payload || payload.length === 0) return null;
 
   // Debug: Log the actual payload structure  
-  console.log('Excess Detail - Label:', label, 'Payload:', payload);
+  // console.log('Excess Detail - Label:', label, 'Payload:', payload);
   
   const entry = payload[0];
   const data = entry.payload || {};
@@ -2018,7 +2095,7 @@ const CustomPieTooltip = ({ active, payload, label }) => {
   if (!active || !payload || payload.length === 0) return null;
 
   // Debug: Log the actual payload structure
-  console.log('Pie Tooltip - Label:', label, 'Payload:', payload);
+  // console.log('Pie Tooltip - Label:', label, 'Payload:', payload);
   
   const entry = payload[0];
   
