@@ -1,19 +1,12 @@
-// src/Api/UtilityApi.js
 import apiService from '../Services/ApiService';
 
 /** ----------------- helpers ----------------- **/
 const toDDMMYYYY = (dateStr) => {
   if (!dateStr) return dateStr;
   if (typeof dateStr !== 'string') return dateStr;
-
-  // if already DD/MM/YYYY
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) return dateStr;
-
-  // if YYYY-MM-DD or YYYY-MM-DD HH:mm:ss — convert only the date part
   const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T].*)?$/);
   if (m) return `${m[3]}/${m[2]}/${m[1]}`;
-
-  // last try: Date.parse
   const d = new Date(dateStr);
   if (!isNaN(d)) {
     const dd = String(d.getDate()).padStart(2, '0');
@@ -21,7 +14,6 @@ const toDDMMYYYY = (dateStr) => {
     const yy = d.getFullYear();
     return `${dd}/${mm}/${yy}`;
   }
-  // unknown format — don't change it
   return dateStr;
 };
 
@@ -40,6 +32,28 @@ export async function getIdlingHours(fromDate, toDate, ownedOrHired = 'Both') {
     ownedOrHired,
   });
 }
+
+export async function getIdleReasonsSummary(fromDate, toDate, ownedOrHired = 'Both') {
+  return apiService.post('/v1/util-log/idle-reasons/summary', {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+    ownedOrHired,
+  });
+}
+
+export async function fetchIdleReasonsCardsData(fromDate, toDate) {
+  return apiService.post('/v1/idle-summary', {
+    fromDate: toDDMMYYYY(fromDate),
+    toDate: toDDMMYYYY(toDate),
+  });
+}
+
+export async function updateIdleReason(vehicleData) {
+  return apiService.post('/v1/util-log', vehicleData);
+}
+
+
+
 
 /** ---------- NEW: utilization endpoints ---------- **/
 export async function getUtilizationOverall(fromDate, toDate) {

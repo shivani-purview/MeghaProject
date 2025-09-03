@@ -1,7 +1,4 @@
 // src/services/apiService.js
-
-// In dev: set VITE_API_BASE_URL=/api (works with Vite proxy)
-// In prod: set VITE_API_BASE_URL=https://api-analytics.castlematic.com/api
 const API_BASE_URL =
   import.meta.env?.VITE_API_BASE_URL ||
   (import.meta.env?.MODE === 'development' ? '/api' : 'https://api-analytics.castlematic.com/api');
@@ -17,6 +14,30 @@ class ApiError extends Error {
     this.payload = payload; // raw response body (object/string/blob)
   }
 }
+
+const toDDMMYYYY = (dateStr) => {
+  if (!dateStr) return dateStr;
+  if (typeof dateStr !== 'string') return dateStr;
+
+  // if already DD/MM/YYYY
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) return dateStr;
+
+  // if YYYY-MM-DD or YYYY-MM-DD HH:mm:ss — convert only the date part
+  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T].*)?$/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+
+  // last try: Date.parse
+  const d = new Date(dateStr);
+  if (!isNaN(d)) {
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yy = d.getFullYear();
+    return `${dd}/${mm}/${yy}`;
+  }
+  // unknown format — don't change it
+  return dateStr;
+};
+
 
 function deriveErrorMessage(payload) {
   if (!payload) return '';
@@ -85,32 +106,6 @@ class ApiService {
     }
   }
 
-  async getIdleReasonsSummary({ fromDate, toDate, ownedOrHired = 'Both' }) {
-    try {
-      const response = await this.request('/v1/util-log/idle-reasons/summary', {
-        method: 'POST',
-        body: JSON.stringify({ fromDate, toDate, ownedOrHired }),
-      });
-      console.log('Idle reasons summary retrieved:', response);
-      return response;
-    } catch (error) {
-      console.error('Failed to get idle reasons summary:', error);
-      throw error;
-    }
-  }
-
-  async updateIdleReason(vehicleData) {
-    try {
-      const response = await this.request('/v1/util-log', {
-        method: 'POST',
-        body: JSON.stringify(vehicleData),
-      });
-      return response;
-    } catch (error) {
-      console.error('Failed to update idle reason:', error);
-      throw error;
-    }
-  }
 
   async request(endpoint, options = {}) {
     const url = `${API_BASE_URL}${endpoint}`;

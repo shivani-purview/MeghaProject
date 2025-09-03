@@ -1,9 +1,8 @@
 import { useState, useMemo, useCallback, useEffect } from "react"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts"
-import { fetchdailylogs, getIdlingHours } from '../Api/UtilityApi'
+import {  updateIdleReason, getIdleReasonsSummary, getIdlingHours , fetchIdleReasonsCardsData} from '../Api/UtilityApi'
 import ApiService from '../Services/ApiService'
-import { useNavigate } from "react-router-dom";
-// Enhanced SVG Icons including the ArrowUpDown fix
+
 const Car = ({ size = 24, className = "" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}>
     <path d="M3 11l1.5-4.5h15L21 11v5c0 .55-.45 1-1 1h-1c-.55 0-1-.45-1-1v-1H6v1c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-5zM6.5 16c.83 0 1.5-.67 1.5-1.5S7.33 13 6.5 13 5 13.67 5 14.5 5.67 16 6.5 16zm11 0c.83 0 1.5-.67 1.5-1.5S18.33 13 17.5 13 16 13.67 16 14.5 16.67 16 17.5 16z" />
@@ -80,7 +79,7 @@ const Download = ({ size = 24, className = "" }) => (
     <polyline points="7 10 12 15 17 10" />
     <line x1="12" x2="12" y1="15" y2="3" />
   </svg>
-)
+);
 
 const ArrowUpDown = ({ size = 24, className = "" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -124,14 +123,27 @@ const X = ({ size = 24, className = "" }) => (
   </svg>
 )
 
-// Helper to get yesterday's date
 const getYesterdayDate = () => {
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   return formatDate(yesterday);
 };
 
-// Helper to format date consistently
+const toDDMMYYYY = (dateStr) => {
+  if (!dateStr) return dateStr;
+  if (typeof dateStr !== 'string') return dateStr;
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) return dateStr;
+  const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T].*)?$/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const d = new Date(dateStr);
+  if (!isNaN(d)) {
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yy = d.getFullYear();
+    return `${dd}/${mm}/${yy}`;
+  }
+  return dateStr;
+};
 const formatDate = (dateInput) => {
   if (!dateInput) return "N/A";
   let date;
@@ -155,7 +167,6 @@ const formatDateDDMMYYYY = (dateInput) => {
   return `${day}/${month}/${year}`;
 };
 
-// Helper to convert idlingHours "HH:MM" format to decimal hours
 const parseIdlingHours = (idlingHours) => {
   if (!idlingHours || idlingHours === "N/A") return 0;
   try {
@@ -189,7 +200,6 @@ const reasonMap = {
 };
 
 const IdleReason = () => {
-  const navigate = useNavigate();
   const [filterOwnership, setFilterOwnership] = useState("All");
   const [equipmentTypeFilter, setEquipmentTypeFilter] = useState("All");
   const [mainSearchTerm, setMainSearchTerm] = useState("");
@@ -207,6 +217,8 @@ const IdleReason = () => {
   const [alertReasonAssignments, setAlertReasonAssignments] = useState({});
   const [expandedAlertRows, setExpandedAlertRows] = useState({});
   const idleReasonOptions = ["No Work Front", "Operator Not Available", "Breakdown", 'Surplus'];
+  const surplusReasonOptions = ["Project Completion", "Contract Ended", "Equipment Upgrade", "Market Demand Low", "Other"];
+
   const DAILY_IDLE_THRESHOLD_HOURS = 6;
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -230,12 +242,31 @@ const IdleReason = () => {
   const fetchIdlingData = useCallback(async (date) => {
     setLoading(true);
     setError(null);
+
     try {
       const token = localStorage.getItem('accessToken');
-      if (!token) throw new Error('No authentication token found. Please login.');
-      if (ApiService.isTokenExpired()) throw new Error('Authentication token expired. Please login again.');
-      const response = await getIdlingHours(date, date);
-      const transformedData = response.map((item, index) => ({
+      if (!token) {
+        throw new Error('No authentication token found. Please login.');
+      }
+
+      if (ApiService.isTokenExpired()) {
+        throw new Error('Authentication token expired. Please login again.');
+      }
+
+      console.log('🔄 Fetching idling data for date:', date);
+
+      const formattedDate = toDDMMYYYY(date);
+
+      const summaryResponse = await ApiService.request('/v1/idle-summary', {
+        method: 'POST',
+        body: JSON.stringify({
+          fromDate: formattedDate,
+          toDate: formattedDate,
+        }),
+      });
+
+      const detailedResponse = await getIdlingHours(date, date);
+      const transformedData = detailedResponse.map((item, index) => ({
         id: item.id || `V${index + 1000}`,
         equipmentNumber: item.vehicleName,
         vehicleName: item.vehicleName,
@@ -251,37 +282,84 @@ const IdleReason = () => {
         clientId: item.clientId || "N/A",
         originalData: item
       }));
+
       setIdlingData(transformedData);
-      const initialAssignments = {};
-      response.forEach((item, index) => {
-        if (item.assignedReason && (item.assignedHours || item.assignedHours === 0) && item.date) {
-          const vehicleId = item.id || `V${index + 1000}`;
-          initialAssignments[vehicleId] = {
-            reason: item.assignedReason,
-            hours: parseInt(item.assignedHours) || 0,
-            date: item.date
-          };
+
+      // Compute summary as count of vehicles from the summary API
+      const computeCount = (arr) => (arr || []).length;
+
+      const summaryData = {
+        owned: {
+          noWorkFront: computeCount(summaryResponse.owned?.noWorkFront),
+          noOperator: computeCount(summaryResponse.owned?.operationNotAvailable),
+          breakdown: computeCount(summaryResponse.owned?.breakdown),
+          surplus: computeCount(summaryResponse.owned?.surplus),
+        },
+        hired: {
+          noWorkFront: computeCount(summaryResponse.hired?.noWorkFront),
+          noOperator: computeCount(summaryResponse.hired?.operationNotAvailable),
+          breakdown: computeCount(summaryResponse.hired?.breakdown),
+          surplus: computeCount(summaryResponse.hired?.surplus),
         }
+      };
+
+      setIdleReasonsSummary(summaryData);
+
+      // Set initial reason assignments
+      const initialAssignments = {};
+      transformedData.forEach(vehicle => {
+        initialAssignments[vehicle.id] = {
+          reason: vehicle.reason,
+          hours: Math.floor(vehicle.agingHours),
+          date: vehicle.idleSince.split('T')[0]
+        };
       });
       setAlertReasonAssignments(initialAssignments);
+
     } catch (error) {
+      console.error('❌ Failed to fetch idling data:', error);
       setError(error.message);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchIdlingData(selectedDate);
-  }, [selectedDate, fetchIdlingData]);
+  const refreshIdleReasonsSummary = useCallback(async () => {
+    setLoadingSummary(true);
+    try {
+      const token = localStorage.getItem('accessToken');
+      if (!token) {
+        setLoadingSummary(false);
+        return;
+      }
+
+      if (ApiService.isTokenExpired()) {
+        ApiService.clearAuthData();
+        window.location.href = '/login';
+        setLoadingSummary(false);
+        return;
+      }
+
+      console.log('Refreshing idle reasons summary for date:', selectedDate);
+      const summaryData = await fetchIdleReasonsSummary(selectedDate, selectedDate);
+      console.log('Idle reasons summary retrieved:', summaryData);
+
+      setIdleReasonsSummary(summaryData);
+    } catch (error) {
+      console.error('Failed to fetch idle reasons summary:', error);
+      setIdleReasonsSummary(null);
+    } finally {
+      setLoadingSummary(false);
+    }
+  }, [selectedDate]);
+
+
 
   useEffect(() => {
-    const loadSummary = async () => {
-      const summaryData = await fetchIdleReasonsSummary(selectedDate);
-      setIdleReasonsSummary(summaryData);
-    };
-    loadSummary();
-  }, [selectedDate]);
+    fetchIdlingData(selectedDate);
+    refreshIdleReasonsSummary();
+  }, [selectedDate, fetchIdlingData, refreshIdleReasonsSummary]);
+
 
   useEffect(() => {
     const initialAssignments = {};
@@ -329,6 +407,7 @@ const IdleReason = () => {
 
   const chartFilteredData = useMemo(() => {
     let filtered = [...enhancedIdlingData];
+
     Object.entries(chartFilters).forEach(([key, value]) => {
       switch (key) {
         case 'idleThreshold':
@@ -350,9 +429,11 @@ const IdleReason = () => {
           break;
       }
     });
+
     return filtered;
   }, [enhancedIdlingData, chartFilters]);
 
+  // Filtered data for table (includes chart filters + regular filters)
   const filteredTableData = useMemo(() => {
     let vehicles = [...chartFilteredData];
     if (chartMode !== 'overview' && chartMode !== 'idle' && reasonMap[chartMode]) {
@@ -365,9 +446,11 @@ const IdleReason = () => {
     if (filterOwnership !== "All") {
       vehicles = vehicles.filter(v => v.ownHire === filterOwnership);
     }
+
     if (equipmentTypeFilter !== "All") {
       vehicles = vehicles.filter(v => v.type === equipmentTypeFilter);
     }
+
     if (mainSearchTerm) {
       const searchLower = mainSearchTerm.toLowerCase();
       vehicles = vehicles.filter(item =>
@@ -378,70 +461,77 @@ const IdleReason = () => {
         (item.project && item.project.toLowerCase().includes(searchLower))
       );
     }
+
+    // Apply Top/Low filters
     if (filterTopLow === "Top 5") {
       vehicles = [...vehicles].sort((a, b) => b.agingHours - a.agingHours).slice(0, 5);
     } else if (filterTopLow === "Low 5") {
       vehicles = [...vehicles].sort((a, b) => a.agingHours - b.agingHours).slice(0, 5);
     }
+
+    // Apply sorting
     if (sortField) {
       vehicles.sort((a, b) => {
         let aVal = a[sortField];
         let bVal = b[sortField];
+
+        // Handle different data types
         if (typeof aVal === 'string') aVal = aVal.toLowerCase();
         if (typeof bVal === 'string') bVal = bVal.toLowerCase();
+
         if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
         if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
     }
+
     return vehicles;
   }, [chartFilteredData, chartMode, filterOwnership, equipmentTypeFilter, mainSearchTerm, filterTopLow, sortField, sortDirection]);
 
   const stats = useMemo(() => {
-    const totalVehicles = enhancedIdlingData.length;
-    const idle = enhancedIdlingData.filter(v => v.status === "Idle");
-    const noWork = idleReasonsSummary ? {
-      total: (idleReasonsSummary.owned?.noWorkFront || 0) + (idleReasonsSummary.hired?.noWorkFront || 0),
-      owned: idleReasonsSummary.owned?.noWorkFront || 0,
-      hired: idleReasonsSummary.hired?.noWorkFront || 0
-    } : {
-      total: enhancedIdlingData.filter(v => v.reason === "No Work Front").length,
-      owned: enhancedIdlingData.filter(v => v.reason === "No Work Front" && v.ownHire === "Owned").length,
-      hired: enhancedIdlingData.filter(v => v.reason === "No Work Front" && v.ownHire === "Hired").length
+
+    const totalVehicles = idlingData.length;
+    const idle = idlingData.filter(v => v.status === "Idle");
+    // const totalVehicles = enhancedIdlingData.length;
+    // const idle = enhancedIdlingData.filter(v => v.status === "Idle");
+    // const idle = idlingData.filter(v => v.status === "Idle");
+    // Extract values from the API response format for specific reasons
+    //   // Use the summary API response for reason-specific counts (realtime data)
+    const noWork = {
+      total: (idleReasonsSummary?.owned?.noWorkFront || 0) + (idleReasonsSummary?.hired?.noWorkFront || 0),
+      owned: idleReasonsSummary?.owned?.noWorkFront || 0,
+      hired: idleReasonsSummary?.hired?.noWorkFront || 0
     };
-    const noOperator = idleReasonsSummary ? {
-      total: (idleReasonsSummary.owned?.noOperator || 0) + (idleReasonsSummary.hired?.noOperator || 0),
-      owned: idleReasonsSummary.owned?.noOperator || 0,
-      hired: idleReasonsSummary.hired?.noOperator || 0
-    } : {
-      total: enhancedIdlingData.filter(v => v.reason === "Operator Not Available").length,
-      owned: enhancedIdlingData.filter(v => v.reason === "Operator Not Available" && v.ownHire === "Owned").length,
-      hired: enhancedIdlingData.filter(v => v.reason === "Operator Not Available" && v.ownHire === "Hired").length
+
+    const noOperator = {
+      total: (idleReasonsSummary?.owned?.noOperator || 0) + (idleReasonsSummary?.hired?.noOperator || 0),
+      owned: idleReasonsSummary?.owned?.noOperator || 0,
+      hired: idleReasonsSummary?.hired?.noOperator || 0
     };
-    const breakdown = idleReasonsSummary ? {
-      total: (idleReasonsSummary.owned?.breakdown || 0) + (idleReasonsSummary.hired?.breakdown || 0),
-      owned: idleReasonsSummary.owned?.breakdown || 0,
-      hired: idleReasonsSummary.hired?.breakdown || 0
-    } : {
-      total: enhancedIdlingData.filter(v => v.reason === "Breakdown").length,
-      owned: enhancedIdlingData.filter(v => v.reason === "Breakdown" && v.ownHire === "Owned").length,
-      hired: enhancedIdlingData.filter(v => v.reason === "Breakdown" && v.ownHire === "Hired").length
+
+    const breakdown = {
+      total: (idleReasonsSummary?.owned?.breakdown || 0) + (idleReasonsSummary?.hired?.breakdown || 0),
+      owned: idleReasonsSummary?.owned?.breakdown || 0,
+      hired: idleReasonsSummary?.hired?.breakdown || 0
     };
-    const surplus = idleReasonsSummary ? {
-      total: (idleReasonsSummary.owned?.surplus || 0) + (idleReasonsSummary.hired?.surplus || 0),
-      owned: idleReasonsSummary.owned?.surplus || 0,
-      hired: idleReasonsSummary.hired?.surplus || 0
-    } : {
-      total: enhancedIdlingData.filter(v => v.reason === "Surplus").length,
-      owned: enhancedIdlingData.filter(v => v.reason === "Surplus" && v.ownHire === "Owned").length,
-      hired: enhancedIdlingData.filter(v => v.reason === "Surplus" && v.ownHire === "Hired").length
+
+    const surplus = {
+      total: (idleReasonsSummary?.owned?.surplus || 0) + (idleReasonsSummary?.hired?.surplus || 0),
+      owned: idleReasonsSummary?.owned?.surplus || 0,
+      hired: idleReasonsSummary?.hired?.surplus || 0
     };
+
+    // Calculate total idle as sum of all reasons (realtime from summary)
+    const idleTotal = idlingData.length;
+    const idleOwned = idle.filter(v => v.ownHire === "Owned").length;
+    const idleHired = idle.filter(v => v.ownHire === "Hired").length;
+
     return {
       total: totalVehicles,
       idle: {
-        total: idle.length,
-        owned: idle.filter(v => v.ownHire === "Owned").length,
-        hired: idle.filter(v => v.ownHire === "Hired").length,
+        total: idleTotal,
+        owned: idleOwned,
+        hired: idleHired,
       },
       surplus,
       operational: {
@@ -461,6 +551,7 @@ const IdleReason = () => {
       if (chartMode === 'overview') {
         const over6 = enhancedIdlingData.filter(v => v.agingHours >= 6).length;
         const under6 = stats.total - over6;
+
         const data = [
           { name: 'Idle ≥ 6 Hours', value: over6, color: COLORS.over6, key: 'over6' },
           { name: 'Idle < 6 Hours', value: under6, color: COLORS.under6, key: 'under6' }
@@ -492,6 +583,7 @@ const IdleReason = () => {
           'breakdown': 'Breakdown Vehicles',
           'surplus': 'Surplus Vehicles'
         };
+
         return {
           type: 'bar',
           title: `${modeTitle[chartMode]} by Ownership`,
@@ -499,13 +591,16 @@ const IdleReason = () => {
         };
       }
     } else if (chartLevel === 2) {
+      // Level 2: BAR CHART - Hired vs Owned for selected threshold OR duration breakdown
       if (chartMode === 'overview') {
         const thresholdFilter = chartFilters.idleThreshold;
         const targetVehicles = enhancedIdlingData.filter(v =>
           thresholdFilter === 'over6' ? v.agingHours >= 6 : v.agingHours < 6
         );
+
         const owned = targetVehicles.filter(v => v.ownHire === "Owned").length;
         const hired = targetVehicles.filter(v => v.ownHire === "Hired").length;
+
         const data = [
           { name: 'Owned', value: owned, color: COLORS.owned, key: 'owned' },
           { name: 'Hired', value: hired, color: COLORS.hired, key: 'hired' }
@@ -516,6 +611,7 @@ const IdleReason = () => {
           data
         };
       } else {
+        // Show idle duration breakdown for specific card mode
         const reasonMap = {
           'idle': null,
           'nowork': 'No Work Front',
@@ -523,22 +619,27 @@ const IdleReason = () => {
           'breakdown': 'Breakdown',
           'surplus': 'Surplus'
         };
+
         const ownershipFilter = chartFilters.ownership;
+
         let targetVehicles = enhancedIdlingData;
         if (reasonMap[chartMode]) {
-          targetVehicles = targetVehicles.filter(v => (v.reason || '').toLowerCase() === reasonMap[chartMode].toLowerCase());
+          targetVehicles = targetVehicles.filter(v => v.reason === reasonMap[chartMode]);
         } else if (chartMode === 'idle') {
           targetVehicles = targetVehicles.filter(v => v.status === 'Idle');
         }
         if (ownershipFilter) {
           targetVehicles = targetVehicles.filter(v => v.ownHire === ownershipFilter);
         }
+
         const over6 = targetVehicles.filter(v => v.agingHours >= 6).length;
         const under6 = targetVehicles.filter(v => v.agingHours < 6).length;
+
         const data = [
           { name: 'Idle ≥ 6 Hours', value: over6, color: COLORS.over6, key: 'over6' },
           { name: 'Idle < 6 Hours', value: under6, color: COLORS.under6, key: 'under6' }
         ].sort((a, b) => b.value - a.value);
+
         return {
           type: 'bar',
           title: `${ownershipFilter || 'All'} - Idle Duration Breakdown`,
@@ -553,10 +654,11 @@ const IdleReason = () => {
         'breakdown': 'Breakdown',
         'surplus': 'Surplus'
       };
+
       let targetVehicles = enhancedIdlingData;
       if (chartMode !== 'overview') {
         if (reasonMap[chartMode]) {
-          targetVehicles = targetVehicles.filter(v => (v.reason || '').toLowerCase() === reasonMap[chartMode].toLowerCase());
+          targetVehicles = targetVehicles.filter(v => v.reason === reasonMap[chartMode]);
         } else if (chartMode === 'idle') {
           targetVehicles = targetVehicles.filter(v => v.status === 'Idle');
         }
@@ -574,6 +676,7 @@ const IdleReason = () => {
         const category = v.type || 'Unknown';
         categoryGroups[category] = (categoryGroups[category] || 0) + 1;
       });
+
       const data = Object.entries(categoryGroups).map(([category, count]) => ({
         name: category,
         value: count,
@@ -601,6 +704,7 @@ const IdleReason = () => {
           targetVehicles = targetVehicles.filter(v => v.status === 'Idle');
         }
       }
+
       if (chartFilters.idleThreshold) {
         targetVehicles = targetVehicles.filter(v =>
           chartFilters.idleThreshold === 'over6' ? v.agingHours >= 6 : v.agingHours < 6
@@ -627,6 +731,7 @@ const IdleReason = () => {
         data
       };
     }
+
     return { type: 'bar', title: 'No Data', data: [] };
   }, [chartLevel, chartFilters, enhancedIdlingData, stats.total, chartMode, stats]);
 
@@ -676,38 +781,67 @@ const IdleReason = () => {
     }, 100);
   };
 
-  const handleCardClick = useCallback((cardType) => {
+  const handleCardClick = useCallback(async (cardType) => {
     setChartMode(cardType);
     setChartLevel(1);
     setChartFilters({});
+
     let breadcrumbItem = '';
-    switch (cardType) {
-      case 'idle':
-        breadcrumbItem = 'Idle Vehicles Analysis';
-        break;
-      case 'nowork':
-        breadcrumbItem = 'No Work Front Analysis';
-        break;
-      case 'nooperator':
-        breadcrumbItem = 'No Operator Analysis';
-        break;
-      case 'breakdown':
-        breadcrumbItem = 'Breakdown Analysis';
-        break;
-      case 'surplus':
-        breadcrumbItem = 'Surplus Analysis';
-        break;
-      default:
-        breadcrumbItem = 'Fleet Overview';
-    }
-    setChartBreadcrumb(['Fleet Overview', breadcrumbItem]);
-    setTimeout(() => {
-      const chartElement = document.getElementById('analytics-chart');
-      if (chartElement) {
-        chartElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    try {
+      const formattedDate = formatDateDDMMYYYY(selectedDate);
+      const detailsData = await fetchIdleReasonsCardsData(formattedDate, formattedDate);
+      console.log('Detailed idle data for table:', detailsData);
+
+      const transformReasonData = (reasonKey) => {
+        const ownedData = detailsData?.owned?.[reasonKey] || [];
+        const hiredData = detailsData?.hired?.[reasonKey] || [];
+        return [...ownedData, ...hiredData].map((item, index) => ({
+          id: `D${index + 1000}`,
+          equipmentNumber: item.vehicleName,
+          vehicleName: item.vehicleName,
+          type: item.vehicleCategory,
+          ownHire: item.ownedOrHired || (ownedData.includes(item) ? 'Owned' : 'Hired'),
+          status: "Idle",
+          reason: reasonMap[cardType] || "",
+          agingHours: parseFloat(item.assignedHours) || 0,
+          idleSince: selectedDate,
+          project: item.project,
+          assignedHours: item.assignedHours,
+          idlingHoursDisplay: item.assignedHours + ":00",
+          clientId: "N/A",
+          originalData: item
+        }));
+      };
+
+      let reasonKey;
+      switch (cardType) {
+        case 'nowork':
+          reasonKey = 'noWorkFront';
+          break;
+        case 'nooperator':
+          reasonKey = 'operationNotAvailable';
+          break;
+        case 'breakdown':
+          reasonKey = 'breakdown';
+          break;
+        case 'surplus':
+          reasonKey = 'surplus';
+          break;
+        case 'idle':
+          // For total idle, combine all
+          setIdlingData([...transformReasonData('noWorkFront'), ...transformReasonData('operationNotAvailable'), ...transformReasonData('breakdown'), ...transformReasonData('surplus')]);
+          return;
+        default:
+          return;
       }
-    }, 100);
-  }, []);
+
+      const filteredData = transformReasonData(reasonKey);
+      setIdlingData(filteredData);
+
+    } catch (error) {
+      console.error('Failed to fetch detailed data:', error);
+    }
+  }, [selectedDate]);
 
   const clearChartFilters = useCallback(() => {
     setChartMode('overview');
@@ -715,6 +849,20 @@ const IdleReason = () => {
     setChartFilters({});
     setChartBreadcrumb(['Fleet Overview']);
   }, []);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      await fetchIdlingData(selectedDate);
+
+      // Set the constant idle count based on the fetched data
+      const initialIdleCount = idlingData.filter(v => v.status === "Idle").length;
+      setConstantIdleCount(initialIdleCount);
+    };
+
+    fetchData();
+  }, [selectedDate, fetchIdlingData]);
+
+
 
   const navigateToBreadcrumb = useCallback((index) => {
     if (index === 0) {
@@ -807,6 +955,7 @@ const IdleReason = () => {
     const csvContent = [headers, ...csvData]
       .map(row => row.map(field => `"${field}"`).join(','))
       .join('\n');
+
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     downloadFile(blob, filename);
   };
@@ -844,7 +993,6 @@ const IdleReason = () => {
         </style>
       </head>
       <body>
-        <hkeyboard_arrow_right
         <h1>Fleet Idle Vehicle Report</h1>
         <div class="header-info">
           <p><strong>Report Generated:</strong> ${new Date().toLocaleString()}</p>
@@ -880,6 +1028,7 @@ const IdleReason = () => {
       </body>
       </html>
     `;
+
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
     downloadFile(blob, filename);
   };
@@ -887,6 +1036,7 @@ const IdleReason = () => {
   const exportToXLS = async (data, filename) => {
     try {
       const XLSX = await import('xlsx');
+
       const worksheet_data = [
         ['Fleet Idle Vehicle Report'],
         [`Report Generated: ${new Date().toLocaleString()}`],
@@ -905,10 +1055,12 @@ const IdleReason = () => {
           item.idleSince.split('T')[0], item.idlingHoursDisplay, item.assignedHours, item.clientId
         ])
       ];
+
       const worksheet = XLSX.utils.aoa_to_sheet(worksheet_data);
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Fleet Report');
       XLSX.writeFile(workbook, filename);
+
     } catch (error) {
       console.error('XLS export error:', error);
       alert('XLS export failed. Please install: npm install xlsx');
@@ -917,14 +1069,18 @@ const IdleReason = () => {
 
   const handleExport = async () => {
     const exportData = getExportData();
+
     if (exportData.length === 0) {
       alert('No data available to export.');
       return;
     }
+
     setIsExporting(true);
+
     try {
       const timestamp = new Date().toISOString().split('T')[0];
       let filename;
+
       switch (selectedExportFormat) {
         case 'csv':
           filename = `fleet-idle-vehicles-${timestamp}.csv`;
@@ -941,8 +1097,10 @@ const IdleReason = () => {
         default:
           throw new Error('Invalid export format selected');
       }
+
       alert(`Export completed successfully! File: ${filename} (${exportData.length} records)`);
       setShowExportModal(false);
+
     } catch (error) {
       console.error('Export error:', error);
       alert('Export failed: ' + error.message);
@@ -951,10 +1109,12 @@ const IdleReason = () => {
     }
   };
 
+  // Export Modal Component with custom count
   const ExportModal = () => (
     <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
       <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">Export Data</h3>
+
         <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -973,6 +1133,7 @@ const IdleReason = () => {
               Leave empty to export all {filteredTableData.length} filtered records
             </p>
           </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Select Export Format:
@@ -996,6 +1157,7 @@ const IdleReason = () => {
               ))}
             </div>
           </div>
+
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
             <p className="text-sm text-blue-700">
               <strong>Records to export:</strong> {parseInt(customExportCount) || filteredTableData.length} vehicles
@@ -1005,6 +1167,7 @@ const IdleReason = () => {
             </p>
           </div>
         </div>
+
         <div className="flex space-x-3 mt-6">
           <button
             onClick={handleExport}
@@ -1038,6 +1201,7 @@ const IdleReason = () => {
     </div>
   );
 
+  // Event handlers
   const handleAlertReasonAssignment = useCallback((vehicleId, date, hours, reason) => {
     setAlertReasonAssignments((prev) => ({
       ...prev,
@@ -1045,29 +1209,12 @@ const IdleReason = () => {
     }));
   }, []);
 
-  const refreshIdleReasonsSummary = useCallback(async () => {
-    setLoadingSummary(true);
-    try {
-      const token = localStorage.getItem('accessToken');
-      if (!token) {
-        setLoadingSummary(false);
-        return;
-      }
-      if (ApiService.isTokenExpired()) {
-        ApiService.clearAuthData();
-        window.location.href = '/login';
-        setLoadingSummary(false);
-        return;
-      }
-      const summaryData = await ApiService.getIdleReasonsSummary(selectedDate);
-      setIdleReasonsSummary(summaryData);
-    } catch (error) {
-      console.error('Failed to fetch idle reasons summary:', error);
-      setIdleReasonsSummary(null);
-    } finally {
-      setLoadingSummary(false);
-    }
-  }, [selectedDate]);
+  // const refreshIdleReasonsSummary = useCallback(async () => {
+  //   // Since merged into fetchIdlingData, call it
+  //   fetchIdlingData(selectedDate);
+  // }, [selectedDate, fetchIdlingData]);
+
+
 
   const handleUpdateAlertReason = useCallback(async (vehicleId) => {
     const { date, hours, reason } = alertReasonAssignments[vehicleId] || {};
@@ -1075,12 +1222,14 @@ const IdleReason = () => {
       alert("Please select a date, hours, and a reason.");
       return;
     }
+
     try {
       const vehicle = idlingData.find(v => v.id === vehicleId);
       if (!vehicle) {
         alert("Vehicle not found!");
         return;
       }
+
       const updateData = {
         id: vehicle.originalData?.id,
         createdAt: vehicle.originalData?.createdAt,
@@ -1096,19 +1245,37 @@ const IdleReason = () => {
         assignedReason: reason,
         clientId: vehicle.originalData?.clientId || "MEIL-5432"
       };
-      await ApiService.updateIdleReason(updateData);
+
+      console.log('Sending update data:', updateData);
+
+      await updateIdleReason(updateData);
+
       setAlertReasonAssignments(prev => ({
         ...prev,
         [vehicleId]: { date, hours, reason }
       }));
       await refreshIdleReasonsSummary();
       fetchIdlingData(selectedDate);
+
       alert("Reason assigned successfully! Data refreshed.");
+
     } catch (error) {
       console.error("Failed to update reason:", error);
       alert("Failed to update reason. Please try again.");
     }
-  }, [alertReasonAssignments, idlingData, selectedDate, refreshIdleReasonsSummary]);
+  }, [alertReasonAssignments, idlingData, selectedDate]);
+
+  useEffect(() => {
+
+  }, [alertReasonAssignments]);
+
+
+  const toggleAlertRowExpand = useCallback((vehicleId) => {
+    setExpandedAlertRows(prev => ({
+      ...prev,
+      [vehicleId]: !prev[vehicleId]
+    }));
+  }, []);
 
   const handlePageChange = (pageNumber) => {
     setCurrentPage(pageNumber);
@@ -1139,18 +1306,21 @@ const IdleReason = () => {
         <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Fleet Analytics Dashboard</h1>
           <p className="text-gray-600">Comprehensive fleet monitoring and analytics platform</p>
+
           {error && idlingData.length > 0 && (
             <div className="mt-4 bg-yellow-100 border border-yellow-400 text-yellow-700 px-4 py-3 rounded">
               <strong className="font-bold">Warning: </strong>
               <span className="block sm:inline">API connection failed. Showing sample data. {error}</span>
             </div>
           )}
+
           {error && idlingData.length === 0 && (
             <div className="mt-4 bg-blue-100 border border-blue-400 text-blue-700 px-4 py-3 rounded">
               <strong className="font-bold">No Data: </strong>
-              {/* <span className="block sm:inline">{error}</span> */}
+              <span className="block sm:inline">{error}</span>
             </div>
           )}
+
           <div className="mt-4">
             <label htmlFor="selected-date" className="block text-sm font-medium text-gray-700 mb-2">
               Select Date
@@ -1168,7 +1338,8 @@ const IdleReason = () => {
         </div>
 
         {/* Main Dashboard Cards */}
-        {/* <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
           <button
             onClick={() => handleCardClick("idle")}
             className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-blue-500 to-blue-600 text-white"
@@ -1183,6 +1354,7 @@ const IdleReason = () => {
               <span>Hire: {stats.idle.hired}</span>
             </div>
           </button>
+
           <button
             onClick={() => handleCardClick("nowork")}
             className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-orange-500 to-orange-600 text-white"
@@ -1197,6 +1369,7 @@ const IdleReason = () => {
               <span>Hire: {stats.noWork.hired}</span>
             </div>
           </button>
+
           <button
             onClick={() => handleCardClick("nooperator")}
             className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-purple-500 to-purple-600 text-white"
@@ -1211,6 +1384,7 @@ const IdleReason = () => {
               <span>Hire: {stats.noOperator.hired}</span>
             </div>
           </button>
+
           <button
             onClick={() => handleCardClick("breakdown")}
             className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-red-500 to-red-600 text-white"
@@ -1225,83 +1399,10 @@ const IdleReason = () => {
               <span>Hire: {stats.breakdown.hired}</span>
             </div>
           </button>
+
           <button
             onClick={() => handleCardClick("surplus")}
             className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-green-500 to-green-600 text-white"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <Package size={32} />
-              <span className="text-3xl font-bold">{stats.surplus.total}</span>
-            </div>
-            <h3 className="text-lg font-semibold mb-1">Surplus</h3>
-            <div className="flex justify-between text-green-100 text-sm">
-              <span>Own: {stats.surplus.owned}</span>
-              <span>Hire: {stats.surplus.hired}</span>
-            </div>
-          </button>
-        </div> */}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-          <button
-            onClick={() => navigate("/dashboard/utilization/daily-log")}
-            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-blue-500 to-blue-600 text-white"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <Car size={32} />
-              <span className="text-3xl font-bold">{stats.idle.total}</span>
-            </div>
-            <h3 className="text-lg font-semibold mb-1">Idle Vehicles</h3>
-            <div className="flex justify-between text-blue-100 text-sm">
-              <span>Own: {stats.idle.owned}</span>
-              <span>Hire: {stats.idle.hired}</span>
-            </div>
-          </button>
-          <button
-            onClick={() => navigate("/dashboard/utilization/daily-log")}
-            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-orange-500 to-orange-600 text-white"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <Package size={32} />
-              <span className="text-3xl font-bold">{stats.noWork.total}</span>
-            </div>
-            <h3 className="text-lg font-semibold mb-1">No Work Front</h3>
-            <div className="flex justify-between text-orange-100 text-sm">
-              <span>Own: {stats.noWork.owned}</span>
-              <span>Hire: {stats.noWork.hired}</span>
-            </div>
-          </button>
-          <button
-            onClick={() => navigate("/dashboard/utilization/daily-log")}
-            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-purple-500 to-purple-600 text-white"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <UserX size={32} />
-              <span className="text-3xl font-bold">{stats.noOperator.total}</span>
-            </div>
-            <h3 className="text-lg font-semibold mb-1">No Operator</h3>
-            <div className="flex justify-between text-purple-100 text-sm">
-              <span>Own: {stats.noOperator.owned}</span>
-              <span>Hire: {stats.noOperator.hired}</span>
-            </div>
-          </button>
-          <button
-            onClick={() => navigate("/dashboard/utilization/daily-log")}
-            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-red-500 to-red-600 text-white"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <Wrench size={32} />
-              <span className="text-3xl font-bold">{stats.breakdown.total}</span>
-            </div>
-            <h3 className="text-lg font-semibold mb-1">Breakdown</h3>
-            <div className="flex justify-between text-red-100 text-sm">
-              <span>Own: {stats.breakdown.owned}</span>
-              <span>Hire: {stats.breakdown.hired}</span>
-            </div>
-          </button>
-          <button
-            disabled
-            className="p-6 rounded-xl shadow-lg text-left bg-gradient-to-br from-green-500 to-green-600 text-white opacity-60 cursor-not-allowed"
-            style={{ pointerEvents: "none" }}
           >
             <div className="flex items-center justify-between mb-4">
               <Package size={32} />
@@ -1347,6 +1448,8 @@ const IdleReason = () => {
               )}
             </div>
           </div>
+
+          {/* Chart */}
           <div className="h-80">
             {currentChartData.data.length === 0 ? (
               <div className="flex items-center justify-center h-full">
@@ -1406,6 +1509,8 @@ const IdleReason = () => {
               )
             )}
           </div>
+
+          {/* Active Filters Display */}
           {Object.keys(chartFilters).length > 0 && (
             <div className="mt-6 p-4 bg-blue-50 rounded-lg">
               <h4 className="text-sm font-medium text-blue-800 mb-2">Active Filters:</h4>
@@ -1421,6 +1526,7 @@ const IdleReason = () => {
               </div>
             </div>
           )}
+
           <div className="mt-4 text-center">
             <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3">
               💡 <strong>Tip:</strong> Navigate through 4 levels: Duration → Ownership → Category → Equipment.
@@ -1430,8 +1536,6 @@ const IdleReason = () => {
         </div>
 
         {/* Enhanced Vehicles Table with Sorting */}
-
-
         <div id="vehicles-table" className="bg-white p-8 rounded-xl shadow-lg border border-gray-200">
           <h2 className="text-2xl font-bold text-gray-800 mb-6">
             {Object.keys(chartFilters).length > 0 ? 'Filtered Vehicle Overview' : 'Idle Vehicles Overview'}
@@ -1563,8 +1667,6 @@ const IdleReason = () => {
               </span>
             </div>
 
-
-
             {totalPages > 1 && (
               <div className="flex items-center gap-2">
                 <button
@@ -1600,8 +1702,7 @@ const IdleReason = () => {
             )}
           </div>
 
-
-
+          {/* Enhanced Table with Sorting */}
           <div className="overflow-x-auto rounded-lg shadow">
             {currentTableData.length === 0 ? (
               <div className="p-12 text-center">
@@ -1631,34 +1732,55 @@ const IdleReason = () => {
               <table className="min-w-full leading-normal">
                 <thead>
                   <tr className="bg-gradient-to-r from-gray-50 to-gray-100 border-b border-gray-200">
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200" onClick={() => handleSort('vehicleName')}>
+                    <th
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('vehicleName')}
+                    >
                       <div className="flex items-center">
                         Vehicle Name
                         <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'vehicleName' ? 'text-blue-600' : 'text-gray-400'}`} />
                       </div>
                     </th>
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200" onClick={() => handleSort('type')}>
+                    <th
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('type')}
+                    >
                       <div className="flex items-center">
                         Type
                         <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'type' ? 'text-blue-600' : 'text-gray-400'}`} />
                       </div>
                     </th>
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200" onClick={() => handleSort('ownHire')}>
+                    <th
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('ownHire')}
+                    >
                       <div className="flex items-center">
                         Own/Hire
                         <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'ownHire' ? 'text-blue-600' : 'text-gray-400'}`} />
                       </div>
                     </th>
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200" onClick={() => handleSort('project')}>
+                    <th
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('project')}
+                    >
                       <div className="flex items-center">
                         Project
                         <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'project' ? 'text-blue-600' : 'text-gray-400'}`} />
                       </div>
                     </th>
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                      Date (Idle Since)
+                    <th
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('createdAt')}
+                    >
+                      <div className="flex items-center">
+                        Date (Idle Since)
+                        <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'createdAt' ? 'text-blue-600' : 'text-gray-400'}`} />
+                      </div>
                     </th>
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200" onClick={() => handleSort('agingHours')}>
+                    <th
+                      className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:bg-gray-200"
+                      onClick={() => handleSort('agingHours')}
+                    >
                       <div className="flex items-center">
                         Idling Hours
                         <ArrowUpDown className={`w-3 h-3 ml-1 ${sortField === 'agingHours' ? 'text-blue-600' : 'text-gray-400'}`} />
@@ -1669,6 +1791,9 @@ const IdleReason = () => {
                     </th>
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                       Reason
+                    </th>
+                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+                      Actions
                     </th>
                   </tr>
                 </thead>
@@ -1697,34 +1822,90 @@ const IdleReason = () => {
                           <span className="relative">{vehicle.status}</span>
                         </span>
                       </td>
-                      <tr key={`${vehicle.id}-expanded`} className="bg-gray-50 border-b border-gray-200">
-                        <td className="px-5 py-5 border-b border-gray-200 text-sm">
-                          <span className="relative inline-block px-3 py-1 font-semibold text-orange-900 leading-tight">
-                            <span aria-hidden className="absolute inset-0 bg-orange-200 opacity-50 rounded-full"></span>
-                            <span className="relative">{vehicle.reason || "Unassigned"}</span>
-                          </span>
-                        </td>
-                      </tr>
-                      {/* <td className="px-5 py-5 border-b border-gray-200 text-sm">
-                <span className="relative inline-block px-3 py-1 font-semibold text-orange-900 leading-tight">
-                  <span aria-hidden className="absolute inset-0 bg-orange-200 opacity-50 rounded-full"></span>
-                  <span className="relative">
-                    {vehicle.reason || "Unassigned"}
-                  </span>
-                </span>
-              </td> */}
-                      {/* <td className="px-5 py-5 border-b border-gray-200 text-center text-sm">
-                <button
-                  onClick={() => setExpandedAlertRows(prev => ({ ...prev, [vehicle.id]: !prev[vehicle.id] }))}
-                  className="inline-flex items-center px-3 py-1 bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors text-xs font-medium"
-                >
-                  {expandedAlertRows[vehicle.id] ? "Collapse" : "Manage"}
-                  {expandedAlertRows[vehicle.id] ? <ChevronUp size={14} className="ml-1" /> : <ChevronDown size={14} className="ml-1" />}
-                </button>
-              </td> */}
+                      <td className="px-5 py-5 border-b border-gray-200 text-sm">
+                        <p className="text-gray-900 whitespace-no-wrap">{vehicle.reason || "Unassigned"}</p>
+                      </td>
+                      <td className="px-5 py-5 border-b border-gray-200 text-center text-sm">
+                        <button
+                          onClick={() => setExpandedAlertRows(prev => ({ ...prev, [vehicle.id]: !prev[vehicle.id] }))}
+                          className="inline-flex items-center px-3 py-1 bg-blue-100 text-blue-700 rounded-md hover:bg-blue-200 transition-colors text-xs font-medium"
+                        >
+                          {expandedAlertRows[vehicle.id] ? "Collapse" : "Manage"}
+                          {expandedAlertRows[vehicle.id] ? <ChevronUp size={14} className="ml-1" /> : <ChevronDown size={14} className="ml-1" />}
+                        </button>
+                      </td>
                     </tr>,
                     ...(expandedAlertRows[vehicle.id] ? [
+                      <tr key={`${vehicle.id}-expanded`} className="bg-gray-50 border-b border-gray-200">
+                        <td colSpan="9" className="p-4">
+                          <div className="bg-white p-4 rounded-lg shadow-inner">
+                            <h5 className="font-semibold text-gray-800 mb-3">Manage Alert for {vehicle.equipmentNumber}</h5>
+                            <div className="flex flex-wrap gap-3 items-center">
+                              <label className="text-sm text-gray-700">Assign New Reason:</label>
 
+                              <input
+                                type="date"
+                                disabled
+                                readOnly
+                                max={selectedDate}
+                                value={alertReasonAssignments[vehicle.id]?.date || selectedDate}
+                                onChange={(e) => handleAlertReasonAssignment(
+                                  vehicle.id,
+                                  e.target.value,
+                                  alertReasonAssignments[vehicle.id]?.hours || 0,
+                                  alertReasonAssignments[vehicle.id]?.reason || ""
+                                )}
+                                className="border border-gray-300 rounded-md p-1 text-sm w-32"
+                              />
+
+                              <input
+                                type="number"
+                                min="0"
+                                max={Math.min(23, Math.floor(vehicle.agingHours))}
+                                value={alertReasonAssignments[vehicle.id]?.hours ?? 0}
+                                onChange={(e) => {
+                                  const inputHours = Math.max(0, Number(e.target.value));
+                                  const maxHours = Math.min(23, Math.floor(vehicle.agingHours));
+                                  const clampedHours = Math.min(inputHours, maxHours);
+
+                                  handleAlertReasonAssignment(
+                                    vehicle.id,
+                                    alertReasonAssignments[vehicle.id]?.date || selectedDate,
+                                    clampedHours,
+                                    alertReasonAssignments[vehicle.id]?.reason || ""
+                                  );
+                                }}
+                                className="border border-gray-300 rounded-md p-1 text-sm w-20"
+                                placeholder="Hrs"
+                              />
+                              <select
+                                value={alertReasonAssignments[vehicle.id]?.reason || ""}
+                                onChange={(e) => handleAlertReasonAssignment(
+                                  vehicle.id,
+                                  alertReasonAssignments[vehicle.id]?.date || selectedDate,
+                                  alertReasonAssignments[vehicle.id]?.hours || 0,
+                                  e.target.value
+                                )}
+                                className="border border-gray-300 rounded-md p-1 text-sm"
+                              >
+                                <option value="">Select Reason</option>
+                                {idleReasonOptions.map(option => (
+                                  <option key={option} value={option}>
+                                    {option}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <button
+                                onClick={() => handleUpdateAlertReason(vehicle.id)}
+                                className="px-3 py-1 bg-blue-500 text-white rounded-md text-sm hover:bg-blue-600 transition-colors"
+                              >
+                                Update
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
                     ] : [])
                   ]).flat()}
                 </tbody>
@@ -1732,8 +1913,6 @@ const IdleReason = () => {
             )}
           </div>
         </div>
-
-        {/* </div> */}
       </div>
 
       {/* Export Modal */}
@@ -1742,4 +1921,4 @@ const IdleReason = () => {
   )
 }
 
-export default IdleReason;
+export default IdleReason;  
