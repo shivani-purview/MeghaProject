@@ -190,7 +190,7 @@ export async function getFdmsStats(fromDate, toDate, ownedOrHired = 'Both') {
 
 // ---- NEW: VehicleWise list (use as transaction feed) ----
 export function fetchFdmsVehicleWise({ fromDate, toDate } = {}) {
-  return apiService.post('/v1/fdms-vehicleWise', {
+  return apiService.post('/v1/fdms-totalVehicleWise', {
     fromDate: toDDMMYYYY(fromDate),
     toDate: toDDMMYYYY(toDate),
   });
