@@ -762,7 +762,7 @@ const Theft = () => {
                   <p className="text-sm font-medium text-yellow-600 mb-2">Pending Theft Alerts</p>
                   <p className="text-3xl font-bold text-yellow-900">{summaryStats.alertsCount}</p>
                   <p className="text-sm text-yellow-700">{summaryStats.alertsFuel.toLocaleString()}L</p>
-                  <p className="text-xs text-yellow-600 mt-1">₹{summaryStats.alertsValue.toLocaleString()}</p>
+                  {/* <p className="text-xs text-yellow-600 mt-1">₹{summaryStats.alertsValue.toLocaleString()}</p> */}
                 </div>
                 <div className="w-14 h-14 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-xl flex items-center justify-center shadow-lg">
                   <AlertTriangle className="w-7 h-7 text-white" />
@@ -810,7 +810,7 @@ const Theft = () => {
                   <p className="text-sm font-medium text-gray-600 mb-2">False Alerts</p>
                   <p className="text-3xl font-bold text-gray-900">{summaryStats.falseCount}</p>
                   <p className="text-sm text-gray-700">{summaryStats.falseFuel.toLocaleString()}L</p>
-                  <p className="text-xs text-gray-600 mt-1">₹{summaryStats.falseValue.toLocaleString()}</p>
+                  {/* <p className="text-xs text-gray-600 mt-1">₹{summaryStats.falseValue.toLocaleString()}</p> */}
                 </div>
                 <div className="w-14 h-14 bg-gradient-to-br from-gray-500 to-gray-600 rounded-xl flex items-center justify-center shadow-lg">
                   <X className="w-7 h-7 text-white" />
