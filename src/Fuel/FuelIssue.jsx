@@ -458,7 +458,7 @@ const FuelIssue = () => {
             <div className="text-sm text-gray-500 flex items-center">
               <span>Real-time monitoring of fuel transactions and sensor data validation</span>
               <span className="ml-2 inline-flex items-center">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse mr-1"></div>
+                <div className="w-2 h-2 bg-[#059669] rounded-full animate-pulse mr-1"></div>
                 Live • Last updated: {lastUpdated.toLocaleTimeString()}
               </span>
             </div>
@@ -571,7 +571,7 @@ const FuelIssue = () => {
               </button>
             </div>
             {isDateFilterApplied && (
-              <div className="flex items-center text-sm text-green-600 font-medium">
+              <div className="flex items-center text-sm text-green-900 font-medium">
                 Filter Applied
               </div>
             )}

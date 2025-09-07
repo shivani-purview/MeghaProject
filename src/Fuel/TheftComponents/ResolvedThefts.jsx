@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, AlertTriangle, MapPin, Eye, Filter, ChevronDown, ChevronUp, Check, Search, ExternalLink, ArrowUpDown, ChevronLeft, ChevronRight, BarChart, Download } from 'lucide-react';
+import { Shield, AlertTriangle, MapPin, Eye, Filter, ChevronDown, ChevronUp, Check, Search, ExternalLink, ArrowUpDown, BarChart, Download } from 'lucide-react';
+import Pagination from '../../CommonComponents/Pagination';
 
 const ResolvedThefts = ({ 
   resolvedData, 
@@ -29,22 +30,23 @@ const ResolvedThefts = ({
 
   // Filter and sort data
   const getFilteredData = () => {
-    let filtered = [...resolvedData];
+    let filtered = [...(resolvedData || [])]; // Ensure resolvedData is an array
 
     if (!showAllIncidents) {
       if (selectedSeverity !== 'all') {
-        filtered = filtered.filter(theft => theft.severity === selectedSeverity);
+        filtered = filtered.filter(theft => theft?.severity === selectedSeverity);
       }
       if (selectedVehicleCategory !== 'all') {
         filtered = filtered.filter(theft => 
-          theft.vehicleCategory.toLowerCase().includes(selectedVehicleCategory.toLowerCase())
+          theft?.vehicleCategory?.toLowerCase().includes(selectedVehicleCategory.toLowerCase())
         );
       }
       if (searchQuery) {
+        const q = searchQuery.toLowerCase();
         filtered = filtered.filter(theft => 
-          theft.serialNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          theft.vehicleNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          theft.vehicleCategory.toLowerCase().includes(searchQuery.toLowerCase())
+          theft?.serialNumber?.toLowerCase().includes(q) ||
+          theft?.vehicleNumber?.toLowerCase().includes(q) ||
+          theft?.vehicleCategory?.toLowerCase().includes(q)
         );
       }
     }
@@ -52,8 +54,8 @@ const ResolvedThefts = ({
     // Apply sorting
     if (sortField) {
       filtered.sort((a, b) => {
-        let aVal = a[sortField];
-        let bVal = b[sortField];
+        let aVal = a?.[sortField];
+        let bVal = b?.[sortField];
         
         if (sortField === 'timestamp') {
           aVal = new Date(aVal);
@@ -92,8 +94,8 @@ const ResolvedThefts = ({
     }
   };
 
-  const getStatusColor = (status) => {
-    return 'text-green-600 bg-green-50';
+  const getStatusColor = () => {
+    return 'text-green-900 bg-green-50';
   };
 
   const getSeverityIcon = (severity) => {
@@ -111,7 +113,10 @@ const ResolvedThefts = ({
 
   const convertUTCToIST = (utcDateStr) => {
     if (!utcDateStr || utcDateStr === 'NA') return 'NA';
-    return new Date(utcDateStr + 'Z').toLocaleString('en-IN', {
+    const iso = utcDateStr.includes('T') ? utcDateStr : utcDateStr.replace(' ', 'T');
+    const d = new Date(iso + 'Z');
+    if (Number.isNaN(d.getTime())) return utcDateStr;
+    return d.toLocaleString('en-IN', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -190,7 +195,7 @@ const ResolvedThefts = ({
         <td>${convertUTCToIST(item.theftDate)}</td>
         <td>${item.location}</td>
         <td>Resolved</td>
-        <td>₹${item.estimatedValue.toLocaleString()}</td>
+        <td>₹${item.estimatedValue?.toLocaleString?.() || item.estimatedValue}</td>
         <td>${item.comments || 'N/A'}</td>
         <td>${item.actionTaken || 'N/A'}</td>
         <td>${item.reviewedBy || 'N/A'}</td>
@@ -320,7 +325,7 @@ const ResolvedThefts = ({
     }
   };
 
-  const vehicleCategories = [...new Set(resolvedData.map(item => item.vehicleCategory).filter(Boolean))];
+  const vehicleCategories = [...new Set(resolvedData?.map(item => item.vehicleCategory).filter(Boolean))];
 
   return (
     <div className="space-y-6">
@@ -357,16 +362,16 @@ const ResolvedThefts = ({
         <div className="flex items-center space-x-3">
           <button 
             onClick={handleViewAll}
-            className="flex items-center space-x-1 px-4 py-2 text-green-600 hover:text-green-800 text-sm font-medium bg-green-50 hover:bg-green-100 rounded-lg transition-colors"
+            className="flex items-center space-x-1 px-4 py-2 text-green-900 hover:text-green-800 text-sm font-medium bg-green-50 hover:bg-green-100 rounded-lg transition-colors"
           >
             <Eye className="w-4 h-4" />
-            <span>View All ({resolvedData.length})</span>
+            <span>View All ({resolvedData?.length || 0})</span>
           </button>
           
           <button 
             onClick={() => setShowExportModal(true)}
             disabled={allFilteredThefts.length === 0}
-            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+            className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
           >
             <Download className="w-4 h-4" />
             <span>Export ({allFilteredThefts.length})</span>
@@ -374,74 +379,19 @@ const ResolvedThefts = ({
         </div>
       </div>
 
-      {/* Pagination Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-2">
-          <span className="text-sm text-gray-700">Records per page:</span>
-          <select
-            value={recordsPerPage}
-            onChange={(e) => setRecordsPerPage(Number(e.target.value))}
-            className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
-        </div>
-        
-        {totalPages > 1 && (
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Previous</span>
-            </button>
-            
-            <div className="flex items-center space-x-1">
-              {[...Array(totalPages)].map((_, index) => {
-                const page = index + 1;
-                if (
-                  page === 1 ||
-                  page === totalPages ||
-                  (page >= currentPage - 1 && page <= currentPage + 1)
-                ) {
-                  return (
-                    <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`px-3 py-1 text-sm rounded ${
-                        currentPage === page
-                          ? 'bg-green-500 text-white'
-                          : 'border border-gray-300 hover:bg-gray-50'
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  );
-                } else if (
-                  page === currentPage - 2 ||
-                  page === currentPage + 2
-                ) {
-                  return <span key={page} className="px-2 text-sm text-gray-500">...</span>;
-                }
-                return null;
-              })}
-            </div>
-            
-            <button
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+      {/* Records Per Page */}
+      <div className="flex items-center space-x-2">
+        <span className="text-sm text-gray-700">Records per page:</span>
+        <select
+          value={recordsPerPage}
+          onChange={(e) => setRecordsPerPage(Number(e.target.value))}
+          className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
+        >
+          <option value={5}>5</option>
+          <option value={10}>10</option>
+          <option value={25}>25</option>
+          <option value={50}>50</option>
+        </select>
       </div>
 
       {/* Resolved Thefts Table */}
@@ -455,7 +405,7 @@ const ResolvedThefts = ({
             </p>
             <button 
               onClick={handleViewAll}
-              className="mt-4 px-4 py-2 bg-green-500 hover:bg-green-600 text-white text-sm font-medium rounded-lg transition-colors"
+              className="mt-4 px-4 py-2 bg-[#059669] hover:bg-green-800 text-white text-sm font-medium rounded-lg transition-colors"
             >
               Clear All Filters
             </button>
@@ -520,7 +470,7 @@ const ResolvedThefts = ({
                       <td className="px-6 py-5 whitespace-nowrap">
                         <div className="flex items-center space-x-3">
                           <div className="w-8 h-8 rounded-lg flex items-center justify-center border-2 shadow-sm bg-green-50 border-green-200">
-                            <Check className="w-4 h-4 text-green-500" />
+                            <Check className="w-4 h-4 text-green-900" />
                           </div>
                           <div>
                             <p className="text-sm font-bold text-gray-900">{theft.serialNumber}</p>
@@ -539,7 +489,7 @@ const ResolvedThefts = ({
                       <td className="px-6 py-5 whitespace-nowrap">
                         <div className="bg-green-50 rounded-lg p-3 border border-green-100">
                           <p className="text-sm font-bold text-green-700">{theft.fuelTheft}L</p>
-                          <p className="text-xs text-green-600 font-medium">₹{theft.estimatedValue.toLocaleString()}</p>
+                          <p className="text-xs text-green-900 font-medium">₹{theft.estimatedValue?.toLocaleString?.() || theft.estimatedValue}</p>
                           <p className="text-xs text-gray-500">@ ₹{fuelCostPerLiter}/L</p>
                         </div>
                       </td>
@@ -596,7 +546,7 @@ const ResolvedThefts = ({
                         <td colSpan="10" className="px-6 py-6">
                           <div className="space-y-4">
                             <h4 className="text-sm font-bold text-gray-800 mb-4 flex items-center">
-                              <Check className="w-4 h-4 text-green-600 mr-2" />
+                              <Check className="w-4 h-4 text-green-900 mr-2" />
                               Resolved Theft Case Details
                             </h4>
                             
@@ -604,30 +554,30 @@ const ResolvedThefts = ({
                               <div className="space-y-2">
                                 <div className="flex">
                                   <span className="text-sm font-medium text-gray-600 w-32">Evidence:</span>
-                                  <span className="text-sm text-gray-800">{theft.evidence.join(', ')}</span>
+                                  <span className="text-sm text-gray-800">{(theft.evidence || []).join(', ')}</span>
                                 </div>
                                 <div className="flex">
                                   <span className="text-sm font-medium text-gray-600 w-32">Estimated Value:</span>
-                                  <span className="text-sm text-gray-800">₹{theft.estimatedValue.toLocaleString()} (@ ₹{fuelCostPerLiter}/L)</span>
+                                  <span className="text-sm text-gray-800">₹{theft.estimatedValue?.toLocaleString?.() || theft.estimatedValue} (@ ₹{fuelCostPerLiter}/L)</span>
                                 </div>
                                 <div className="flex">
                                   <span className="text-sm font-medium text-gray-600 w-32">Reviewed by:</span>
-                                  <span className="text-sm text-green-800 font-medium">{theft.reviewedBy}</span>
+                                  <span className="text-sm text-green-800 font-medium">{theft.reviewedBy || 'N/A'}</span>
                                 </div>
                               </div>
                               
                               <div className="space-y-4">
                                 <div className="bg-green-100 border border-green-200 rounded-lg p-3">
                                   <div className="flex">
-                                    <span className="text-sm font-medium text-green-600 w-24">Comments:</span>
-                                    <span className="text-sm text-green-800 font-medium">{theft.comments}</span>
+                                    <span className="text-sm font-medium text-green-900 w-24">Comments:</span>
+                                    <span className="text-sm text-green-800 font-medium">{theft.comments || 'N/A'}</span>
                                   </div>
                                 </div>
                                 
                                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                                   <div className="flex">
                                     <span className="text-sm font-medium text-blue-600 w-32">Action Taken:</span>
-                                    <span className="text-sm text-blue-800 font-medium">{theft.actionTaken}</span>
+                                    <span className="text-sm text-blue-800 font-medium">{theft.actionTaken || 'N/A'}</span>
                                   </div>
                                   <p className="text-xs text-blue-600 mt-1 flex items-center">
                                     <Check className="w-3 h-3 mr-1" />
@@ -648,19 +598,14 @@ const ResolvedThefts = ({
         )}
       </div>
 
-      {/* Pagination Info */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-gray-700">
-            Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
-            <span className="font-medium">{Math.min(endIndex, allFilteredThefts.length)}</span> of{' '}
-            <span className="font-medium">{allFilteredThefts.length}</span> results
-          </p>
-          <p className="text-sm text-gray-500">
-            Page {currentPage} of {totalPages}
-          </p>
-        </div>
-      )}
+      {/* Pagination Component */}
+      <Pagination
+        currentPage={currentPage}
+        pageSize={recordsPerPage}
+        totalItems={allFilteredThefts.length}
+        onPageChange={setCurrentPage}
+        itemName="thefts"
+      />
 
       {/* Export Modal */}
       {showExportModal && (
@@ -704,7 +649,7 @@ const ResolvedThefts = ({
               <button
                 onClick={handleExport}
                 disabled={isExporting}
-                className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+                className="flex-1 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
               >
                 {isExporting ? (
                   <>

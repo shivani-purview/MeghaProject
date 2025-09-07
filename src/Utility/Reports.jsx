@@ -70,7 +70,7 @@ const Reports = () => {
  
   const getStatusColor = (status) => {
     switch (status.toLowerCase()) {
-      case 'ready': return 'text-green-600 bg-green-100 border-green-200';
+      case 'ready': return 'text-green-900 bg-green-100 border-green-200';
       case 'processing': return 'text-yellow-600 bg-yellow-100 border-yellow-200';
       case 'failed': return 'text-red-600 bg-red-100 border-red-200';
       case 'active': return 'text-blue-600 bg-blue-100 border-blue-200';
@@ -269,7 +269,7 @@ const Reports = () => {
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-gray-900">Scheduled Reports</h3>
-          <button className="flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
+          <button className="flex items-center space-x-2 px-4 py-2 bg-[#059669] text-white rounded-lg hover:bg-green-700">
             <Plus className="w-4 h-4" />
             <span>Add Schedule</span>
           </button>

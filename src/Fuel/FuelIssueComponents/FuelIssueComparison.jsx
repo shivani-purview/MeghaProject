@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { Download, Eye, Filter, ExternalLink, BarChart3, FileText, AlertTriangle, ArrowUpDown, ChevronLeft, ChevronRight, MapPin, Clock } from 'lucide-react';
+import { Download, Eye, Filter, ExternalLink, BarChart3, FileText, AlertTriangle, MapPin, Clock } from 'lucide-react';
+import Pagination from '../../CommonComponents/Pagination';
 
 const CategoryTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -15,7 +16,7 @@ const CategoryTooltip = ({ active, payload, label }) => {
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-600">Sensor Reading:</span>
-            <span className="font-semibold text-green-600">{data.sensorReading?.toLocaleString() || 'N/A'}L</span>
+            <span className="font-semibold text-green-900">{data.sensorReading?.toLocaleString() || 'N/A'}L</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-600">Difference:</span>
@@ -44,7 +45,7 @@ const VehicleTooltip = ({ active, payload, label }) => {
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-600">Sensor Reading:</span>
-            <span className="font-semibold text-green-600">{data.sensorReading?.toLocaleString() || 'N/A'}L</span>
+            <span className="font-semibold text-green-900">{data.sensorReading?.toLocaleString() || 'N/A'}L</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-600">Difference:</span>
@@ -56,7 +57,7 @@ const VehicleTooltip = ({ active, payload, label }) => {
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-gray-200">
-          <p className="text-xs text-green-600 font-medium">🚗 Vehicle details shown in table below</p>
+          <p className="text-xs text-green-900 font-medium">🚗 Vehicle details shown in table below</p>
         </div>
       </div>
     );
@@ -162,6 +163,11 @@ const FuelIssueComparison = ({
           if (bVal === 'NA') return sortDirection === 'asc' ? -1 : 1;
           aVal = new Date(aVal);
           bVal = new Date(bVal);
+        }
+        
+        if (sortField === 'differencePercent') {
+          aVal = a.fdmsReading > 0 ? (Math.abs(a.difference) / a.fdmsReading) * 100 : 0;
+          bVal = b.fdmsReading > 0 ? (Math.abs(b.difference) / b.fdmsReading) * 100 : 0;
         }
         
         if (typeof aVal === 'string') {
@@ -488,11 +494,6 @@ const FuelIssueComparison = ({
   );
 
   const allFilteredItems = filteredAndSortedItems();
-  const totalPages = Math.ceil(allFilteredItems.length / recordsPerPage);
-  const startIndex = (currentPage - 1) * recordsPerPage;
-  const endIndex = startIndex + recordsPerPage;
-  const currentItems = allFilteredItems.slice(startIndex, endIndex);
-
   const matchedRecords = data.comparisonData?.filter(item => item.isMatched).length || 0;
 
   const totalVariancePercent = data.totalFdmsFuel > 0
@@ -524,11 +525,11 @@ const FuelIssueComparison = ({
         >
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-green-600 mb-2">Total Sensor Fuel</p>
+              <p className="text-sm font-medium text-green-900 mb-2">Total Sensor Fuel</p>
               <p className="text-2xl font-bold text-green-900">{(data.totalSensorFuel || 0).toLocaleString()}L</p>
-              <p className="text-xs text-green-600 mt-2">Matched records only</p>
+              <p className="text-xs text-green-900 mt-2">Matched records only</p>
             </div>
-            <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+            <div className="w-14 h-14 bg-[#059669] rounded-xl flex items-center justify-center shadow-lg">
               <FileText className="w-7 h-7 text-white" />
             </div>
           </div>
@@ -641,7 +642,7 @@ const FuelIssueComparison = ({
                 />
                 <Bar 
                   dataKey="sensorReading"
-                  fill="#10b981"
+                  fill="#059669"
                   radius={[4, 4, 0, 0]}
                   cursor="pointer"
                   onClick={chartView === 'category' ? handleCategoryBarClick : handleVehicleBarClick}
@@ -654,12 +655,12 @@ const FuelIssueComparison = ({
           
           <div className="mt-4 p-4 bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg border border-green-200">
             <div className="flex items-start space-x-3">
-              <div className="w-6 h-6 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+              <div className="w-6 h-6 bg-[#059669] rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                 <span className="text-white text-xs font-bold">✓</span>
               </div>
               <div>
                 <p className="text-sm font-medium text-green-900 mb-1">Matched Data Analytics</p>
-                <p className="text-sm text-green-800">
+                <p className="text-sm text-green-900">
                   This chart shows only records where vehicle names and dates match between FDMS and fuel incidents data. 
                   {chartView === 'category' ? 
                     ' Click on any bar to drill down and view the top 10 vehicles in that category.' :
@@ -717,7 +718,7 @@ const FuelIssueComparison = ({
           )}
           
           {chartView === 'vehicles' && (
-            <div className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
+            <div className="px-3 py-1 bg-green-100 text-green-900 rounded-full text-sm font-medium">
               Matched Records in {selectedCategoryForDrillDown}
             </div>
           )}
@@ -729,7 +730,7 @@ const FuelIssueComparison = ({
           )}
           
           {(selectedVehicleCategory !== 'all' || selectedOwnership !== 'all') && chartView === 'category' && (
-            <div className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
+            <div className="px-3 py-1 bg-green-100 text-green-900 rounded-full text-sm font-medium">
               Filtered: {[
                 selectedVehicleCategory !== 'all' ? selectedVehicleCategory : null,
                 selectedOwnership !== 'all' ? selectedOwnership : null
@@ -755,7 +756,7 @@ const FuelIssueComparison = ({
           <button 
             onClick={() => setShowExportModal(true)}
             disabled={allFilteredItems.length === 0}
-            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+            className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
           >
             <Download className="w-4 h-4" />
             <span>Export Matched ({allFilteredItems.length})</span>
@@ -763,79 +764,24 @@ const FuelIssueComparison = ({
         </div>
       </div>
 
-      {/* Pagination Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-2">
-          <span className="text-sm text-gray-700">Records per page:</span>
-          <select
-            value={recordsPerPage}
-            onChange={(e) => setRecordsPerPage(Number(e.target.value))}
-            className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
-        </div>
-        
-        {totalPages > 1 && (
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Previous</span>
-            </button>
-            
-            <div className="flex items-center space-x-1">
-              {[...Array(totalPages)].map((_, index) => {
-                const page = index + 1;
-                if (
-                  page === 1 ||
-                  page === totalPages ||
-                  (page >= currentPage - 1 && page <= currentPage + 1)
-                ) {
-                  return (
-                    <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`px-3 py-1 text-sm rounded ${
-                        currentPage === page
-                          ? 'bg-blue-500 text-white'
-                          : 'border border-gray-300 hover:bg-gray-50'
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  );
-                } else if (
-                  page === currentPage - 2 ||
-                  page === currentPage + 2
-                ) {
-                  return <span key={page} className="px-2 text-sm text-gray-500">...</span>;
-                }
-                return null;
-              })}
-            </div>
-            
-            <button
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+      {/* Records Per Page */}
+      <div className="flex items-center space-x-2 mb-4">
+        <span className="text-sm text-gray-700">Records per page:</span>
+        <select
+          value={recordsPerPage}
+          onChange={(e) => setRecordsPerPage(Number(e.target.value))}
+          className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+        >
+          <option value={5}>5</option>
+          <option value={10}>10</option>
+          <option value={25}>25</option>
+          <option value={50}>50</option>
+        </select>
       </div>
 
       {/* Data Table */}
       <div id="data-table-comparison" className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-        {currentItems.length === 0 ? (
+        {allFilteredItems.length === 0 ? (
           <div className="p-12 text-center">
             <h3 className="text-lg font-medium text-gray-900 mb-2">No Matched Data Found</h3>
             <p className="text-sm text-gray-500">No fuel comparison records with matching vehicle names and dates found. Try adjusting your date range or check if both FDMS and fuel incidents data exist for the selected period.</p>
@@ -854,97 +800,177 @@ const FuelIssueComparison = ({
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('serialNumber')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>S.No</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'serialNumber' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('vehicleNumber')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Vehicle Number</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'vehicleNumber' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('vehicleCategory')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Vehicle Category</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'vehicleCategory' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('ownership')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Ownership</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'ownership' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('fdmsReading')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>FDMS Reading (L)</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'fdmsReading' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('sensorReading')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-900 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Sensor Reading (L)</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'sensorReading' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('difference')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Difference (L)</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'difference' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('differencePercent')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Difference %</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'differencePercent' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('location')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Location</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'location' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                   <th className="px-6 py-4 text-left">
                     <button 
                       onClick={() => handleSort('timestamp')}
-                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-800"
+                      className="flex items-center space-x-1 text-xs font-bold text-green-700 uppercase tracking-wider hover:text-green-900"
                     >
                       <span>Timestamp</span>
-                      <ArrowUpDown className="w-3 h-3" />
+                      {sortField === 'timestamp' ? (
+                        sortDirection === 'asc' ? (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" /></svg>
+                        ) : (
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                        )
+                      ) : (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7l5-5 5 5m0 10l-5 5-5-5" /></svg>
+                      )}
                     </button>
                   </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-100">
-                {currentItems.map((item) => {
+                {allFilteredItems.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage).map((item) => {
                   // Calculate difference percentage
                   const differencePercent = item.fdmsReading > 0 
                     ? ((Math.abs(item.difference) / item.fdmsReading) * 100) 
@@ -954,7 +980,7 @@ const FuelIssueComparison = ({
                     <tr key={`${item.id}-comparison`} className="hover:bg-gradient-to-r hover:from-green-25 hover:to-emerald-25 transition-all duration-200 bg-green-25 border-l-4 border-green-400">
                       <td className="px-6 py-5 whitespace-nowrap">
                         <div className="flex items-center space-x-3">
-                          <div className="w-8 h-8 rounded-lg flex items-center justify-center border-2 shadow-sm text-green-600 bg-green-50 border-green-200">
+                          <div className="w-8 h-8 rounded-lg flex items-center justify-center border-2 shadow-sm text-green-900 bg-green-50 border-green-200">
                             <BarChart3 className="w-4 h-4" />
                           </div>
                           <div>
@@ -1047,32 +1073,27 @@ const FuelIssueComparison = ({
         )}
       </div>
 
-      {/* Pagination Info */}
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between">
-          <p className="text-sm text-gray-700">
-            Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
-            <span className="font-medium">{Math.min(endIndex, allFilteredItems.length)}</span> of{' '}
-            <span className="font-medium">{allFilteredItems.length}</span> matched results
-          </p>
-          <p className="text-sm text-gray-500">
-            Page {currentPage} of {totalPages}
-          </p>
-        </div>
-      )}
+      {/* Pagination Component */}
+      <Pagination
+        currentPage={currentPage}
+        pageSize={recordsPerPage}
+        totalItems={allFilteredItems.length}
+        onPageChange={setCurrentPage}
+        itemName="matched fuel comparisons"
+      />
 
       {/* Footer */}
       <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">
         <p className="text-xs text-gray-500">
-          Showing <span className="font-semibold">{currentItems.length}</span> of <span className="font-semibold">
+          Showing <span className="font-semibold">{allFilteredItems.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage).length}</span> of <span className="font-semibold">
             {allFilteredItems.length}
           </span> matched fuel comparisons
           {showAllIncidents && <span className="ml-2 text-blue-600 font-medium">(All matched records displayed)</span>}
-          <span className="ml-2 text-green-600 font-medium">• Only matched records shown</span>
+          <span className="ml-2 text-green-900 font-medium">• Only matched records shown</span>
         </p>
         <div className="flex items-center space-x-4 text-xs text-gray-500">
           <div className="flex items-center space-x-1">
-            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+            <div className="w-2 h-2 bg-[#059669] rounded-full animate-pulse"></div>
             <span>Matched data monitoring active</span>
           </div>
           <div className="flex items-center space-x-1">

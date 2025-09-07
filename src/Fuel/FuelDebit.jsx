@@ -238,7 +238,7 @@ const FuelDebit = () => {
   const getVarianceColor = (variance) => {
     if (variance > 15) return 'text-red-600';
     if (variance > 10) return 'text-yellow-600';
-    return 'text-green-600';
+    return 'text-green-900';
   };
 
   const formatCurrency = (amount) => {
@@ -335,7 +335,7 @@ const FuelDebit = () => {
               <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center">
                 <Target className="w-6 h-6 text-white" />
               </div>
-              <div className={`flex items-center space-x-1 ${currentSummary.fuelEfficiencyVariance > 0 ? 'text-green-600' : 'text-red-600'}`}>
+              <div className={`flex items-center space-x-1 ${currentSummary.fuelEfficiencyVariance > 0 ? 'text-green-900' : 'text-red-600'}`}>
                 {currentSummary.fuelEfficiencyVariance > 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
                 <span className="text-sm font-medium">{Math.abs(currentSummary.fuelEfficiencyVariance)}%</span>
               </div>
@@ -504,13 +504,13 @@ const FuelDebit = () => {
                     </td>
                     <td className="px-6 py-4 text-center">
                       <div className="flex items-center justify-center">
-                        <div className={`text-sm font-bold ${debit.efficiency > 85 ? 'text-green-600' : debit.efficiency > 70 ? 'text-yellow-600' : 'text-red-600'}`}>
+                        <div className={`text-sm font-bold ${debit.efficiency > 85 ? 'text-green-900' : debit.efficiency > 70 ? 'text-yellow-600' : 'text-red-600'}`}>
                           {debit.efficiency}%
                         </div>
                       </div>
                       <div className="w-full bg-gray-200 rounded-full h-1.5 mt-1">
                         <div 
-                          className={`h-1.5 rounded-full ${debit.efficiency > 85 ? 'bg-green-500' : debit.efficiency > 70 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                          className={`h-1.5 rounded-full ${debit.efficiency > 85 ? 'bg-[#059669]' : debit.efficiency > 70 ? 'bg-yellow-500' : 'bg-red-500'}`}
                           style={{ width: `${debit.efficiency}%` }}
                         ></div>
                       </div>
@@ -758,7 +758,7 @@ const FuelDebit = () => {
             
             <div className="flex items-center space-x-4 text-xs text-gray-500">
               <div className="flex items-center space-x-2">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                <div className="w-2 h-2 bg-[#059669] rounded-full animate-pulse"></div>
                 <span>Live Monitoring</span>
               </div>
               <div className="flex items-center space-x-2">

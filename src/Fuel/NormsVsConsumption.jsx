@@ -38,6 +38,7 @@ import {
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 import { getNormsConsumption, getVarianceForVehicle } from '../Api/FuelApi';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
+import Pagination from '../CommonComponents/Pagination';
 
 // Register Chart.js components + plugin
 ChartJS.register(
@@ -270,8 +271,8 @@ const NormsVsConsumption = () => {
         {
           label: 'Norms Value',
           data: toNullIfZero(normsData),
-          backgroundColor: 'rgba(34, 197, 94, 0.8)',
-          borderColor: 'rgba(34, 197, 94, 1)',
+          backgroundColor: 'rgba(5, 150, 105)',
+          borderColor: 'rgba(5, 150, 105)',
           borderWidth: 1,
           categoryPercentage: 0.6,
           barPercentage: 0.7,
@@ -306,8 +307,8 @@ const NormsVsConsumption = () => {
         {
           label: 'Norms Value (LPH)',
           data: toNullIfZero(normsData),
-          backgroundColor: 'rgba(34, 197, 94, 0.8)',
-          borderColor: 'rgba(34, 197, 94, 1)',
+          backgroundColor: 'rgba(5, 150, 105)',
+          borderColor: 'rgba(5, 150, 105)',
           borderWidth: 1,
           categoryPercentage: 0.6,
           barPercentage: 0.7,
@@ -550,6 +551,24 @@ const NormsVsConsumption = () => {
     }
     setIsDateFilterApplied(true); // triggers fetch via effect
   };
+
+
+useEffect(() => {
+  const total = getFilteredData().length;
+  const pages = Math.max(1, Math.ceil(total / recordsPerPage));
+  if (currentPage > pages) setCurrentPage(pages);
+  if (currentPage < 1) setCurrentPage(1);
+}, [
+  recordsPerPage,
+  varianceData,
+  selectedCategory,
+  searchQuery,
+  sortField,
+  sortDirection,
+  selectedCategoryForDrillDown,
+  showTopPerformers,
+  selectedVehicleForFilter
+]);
 
   const clearDateFilter = (e) => {
     e?.preventDefault?.();
@@ -933,7 +952,7 @@ const NormsVsConsumption = () => {
               </button>
             </div>
             {isDateFilterApplied && (
-              <div className="flex items-center text-sm text-green-600 font-medium">
+              <div className="flex items-center text-sm text-green-900 font-medium">
                 <Check className="w-4 h-4 mr-1" />
                 Filter Applied
               </div>
@@ -986,10 +1005,10 @@ const NormsVsConsumption = () => {
               <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <p className="text-sm font-medium text-green-600 mb-2">LPH Records</p>
+                    <p className="text-sm font-medium text-green-900 mb-2">LPH Records</p>
                     <p className="text-3xl font-bold text-green-900">{performanceMetrics.lphTotal}</p>
                   </div>
-                  <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <div className="w-14 h-14 bg-[#059669] rounded-xl flex items-center justify-center shadow-lg">
                     <Activity className="w-7 h-7 text-white" />
                   </div>
                 </div>
@@ -1038,7 +1057,7 @@ const NormsVsConsumption = () => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-md font-medium">
-                    <span className="flex items-center text-green-600">
+                    <span className="flex items-center text-green-900">
                       <ThumbsUp className="w-4 h-4 m-1" />
                       Over Performing
                     </span>
@@ -1061,7 +1080,7 @@ const NormsVsConsumption = () => {
                   <div className="text-lg font-semibold text-indigo-800">🔍 Current View:</div>
                   <div className="flex flex-wrap items-center gap-2">
                     {selectedVehicleForFilter && (
-                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-[#059669] text-green-900">
                         🚛 Vehicle: {selectedVehicleForFilter}
                       </span>
                     )}
@@ -1142,7 +1161,7 @@ const NormsVsConsumption = () => {
               {(chartType === 'both' || chartType === 'lph') && lphChartData && (
                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                    <Activity className="w-5 h-5 mr-2 text-green-600" />
+                    <Activity className="w-5 h-5 mr-2 text-green-900" />
                     LPH Analysis
                     <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to drill down)</span>
                   </h3>
@@ -1214,8 +1233,8 @@ const NormsVsConsumption = () => {
                 return (
                   <>
                     <div className="bg-white p-6 rounded-xl border border-green-200 shadow-lg">
-                      <h3 className="text-lg font-semibold text-green-800 mb-4 flex items-center">
-                        <TrendingUp className="w-5 h-5 mr-2 text-green-600" />
+                      <h3 className="text-lg font-semibold text-green-900 mb-4 flex items-center">
+                        <TrendingUp className="w-5 h-5 mr-2 text-green-900" />
                         Top 5 Over Performing
                         <span className="text-sm font-normal text-gray-500 ml-2">(Click bars to filter vehicle)</span>
                       </h3>
@@ -1341,7 +1360,7 @@ const NormsVsConsumption = () => {
                 type="button"
                 onClick={() => setShowExportModal(true)}
                 disabled={loading || filteredData.length === 0}
-                className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
+                className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white text-sm font-medium rounded-lg transition-colors"
               >
                 <Download className="w-4 h-4" />
                 <span>Export ({Math.min(filteredData.length, 1000)})</span>
@@ -1478,7 +1497,7 @@ const NormsVsConsumption = () => {
                               parseFloat(item.varianceValue) < -0.5 
                                 ? 'bg-red-100 text-red-800' 
                                 : parseFloat(item.varianceValue) > 0.5 
-                                  ? 'bg-green-100 text-green-800'
+                                  ? 'bg-[#059669] text-green-900'
                                   : 'bg-gray-100 text-gray-800'
                             }`}>
                               {item.varianceValue}
@@ -1514,7 +1533,7 @@ const NormsVsConsumption = () => {
                                       parseFloat(item.varianceValue) < -0.5 
                                         ? 'text-red-600' 
                                         : parseFloat(item.varianceValue) > 0.5 
-                                          ? 'text-green-600'
+                                          ? 'text-green-900'
                                           : 'text-gray-600'
                                     }`}>
                                       {parseFloat(item.varianceValue) < -0.5 
@@ -1538,7 +1557,7 @@ const NormsVsConsumption = () => {
           </div>
 
           {/* Pagination */}
-          {totalPages > 1 && (
+          {/* {totalPages > 1 && (
             <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
               <div className="text-sm text-gray-600">
                 Showing {((currentPage - 1) * recordsPerPage) + 1} to {Math.min(currentPage * recordsPerPage, filteredData.length)} of {filteredData.length} results
@@ -1591,7 +1610,15 @@ const NormsVsConsumption = () => {
                 </button>
               </div>
             </div>
-          )}
+          )} */}
+
+            <Pagination
+    currentPage={currentPage}
+    pageSize={recordsPerPage}
+    totalItems={filteredData.length}
+    onPageChange={setCurrentPage}
+    itemName="records"
+  />
 
           {/* Export Modal */}
           {showExportModal && (

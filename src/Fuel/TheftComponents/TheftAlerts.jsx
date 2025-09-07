@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Shield, AlertTriangle, MapPin, Eye, Filter, ChevronDown, ChevronUp, Check, X, Search, ExternalLink, ArrowUpDown, ChevronLeft, ChevronRight, BarChart, Download } from 'lucide-react';
+import { Shield, AlertTriangle, MapPin, Eye, Filter, ChevronDown, ChevronUp, Check, X, Search, ExternalLink, ArrowUpDown, BarChart, Download } from 'lucide-react';
+import Pagination from '../../CommonComponents/Pagination';
 
 const TheftAlerts = ({ 
   alertsData, 
@@ -160,7 +161,6 @@ const TheftAlerts = ({
     setCommentTexts(prev => ({ ...prev, [alertId]: comment }));
   };
 
-  // ✅ UPDATED: Mark as Theft handler with isActualTheft: true
   const handleMarkAsTheftClick = async (alertId) => {
     const comment = commentTexts[alertId] || '';
     if (!comment.trim()) {
@@ -178,15 +178,15 @@ const TheftAlerts = ({
     // Prepare the payload with isActualTheft: true
     const theftData = {
       vehicleCategory: alert.vehicleCategory,
-      vehicleName: alert.vehicleNumber || alert.vehicleName, // Use appropriate field
+      vehicleName: alert.vehicleNumber || alert.vehicleName,
       vehicleType: alert.vehicleType,
       fuelTheft: alert.fuelTheft,
       fuelTheftDate: alert.theftDate,
       fuelTheftLocation: alert.location,
-      fuelType: alert.fuelType || 'Diesel', // Default to Diesel if not specified
+      fuelType: alert.fuelType || 'Diesel',
       investigationComments: comment,
       status: "Confirmed Theft",
-      isActualTheft: true // ✅ Set to true for confirmed theft
+      isActualTheft: true
     };
     
     try {
@@ -199,7 +199,6 @@ const TheftAlerts = ({
     }
   };
 
-  // ✅ UPDATED: Mark as False Alert handler with isActualTheft: false
   const handleMarkAsFalseAlertClick = async (alertId) => {
     const comment = commentTexts[alertId] || '';
     if (!comment.trim()) {
@@ -217,15 +216,15 @@ const TheftAlerts = ({
     // Prepare the payload with isActualTheft: false
     const falseAlertData = {
       vehicleCategory: alert.vehicleCategory,
-      vehicleName: alert.vehicleNumber || alert.vehicleName, // Use appropriate field
+      vehicleName: alert.vehicleNumber || alert.vehicleName,
       vehicleType: alert.vehicleType,
-      fuelTheft: null, // ✅ Set to null for false alerts
+      fuelTheft: null,
       fuelTheftDate: alert.theftDate,
       fuelTheftLocation: alert.location,
       fuelType: alert.fuelType || 'Diesel',
       investigationComments: comment,
       status: "False Alert",
-      isActualTheft: false // ✅ Set to false for false alerts
+      isActualTheft: false
     };
     
     try {
@@ -478,7 +477,7 @@ const TheftAlerts = ({
           <button 
             onClick={() => setShowExportModal(true)}
             disabled={allFilteredAlerts.length === 0}
-            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+            className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
           >
             <Download className="w-4 h-4" />
             <span>Export ({allFilteredAlerts.length})</span>
@@ -486,74 +485,19 @@ const TheftAlerts = ({
         </div>
       </div>
 
-      {/* Pagination Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-2">
-          <span className="text-sm text-gray-700">Records per page:</span>
-          <select
-            value={recordsPerPage}
-            onChange={(e) => setRecordsPerPage(Number(e.target.value))}
-            className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
-        </div>
-        
-        {totalPages > 1 && (
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Previous</span>
-            </button>
-            
-            <div className="flex items-center space-x-1">
-              {[...Array(totalPages)].map((_, index) => {
-                const page = index + 1;
-                if (
-                  page === 1 ||
-                  page === totalPages ||
-                  (page >= currentPage - 1 && page <= currentPage + 1)
-                ) {
-                  return (
-                    <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`px-3 py-1 text-sm rounded ${
-                        currentPage === page
-                          ? 'bg-red-500 text-white'
-                          : 'border border-gray-300 hover:bg-gray-50'
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  );
-                } else if (
-                  page === currentPage - 2 ||
-                  page === currentPage + 2
-                ) {
-                  return <span key={page} className="px-2 text-sm text-gray-500">...</span>;
-                }
-                return null;
-              })}
-            </div>
-            
-            <button
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+      {/* Records Per Page */}
+      <div className="flex items-center space-x-2">
+        <span className="text-sm text-gray-700">Records per page:</span>
+        <select
+          value={recordsPerPage}
+          onChange={(e) => setRecordsPerPage(Number(e.target.value))}
+          className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
+        >
+          <option value={5}>5</option>
+          <option value={10}>10</option>
+          <option value={25}>25</option>
+          <option value={50}>50</option>
+        </select>
       </div>
 
       {/* Alerts Table */}
@@ -619,7 +563,9 @@ const TheftAlerts = ({
                   <th className="px-6 py-4 text-left">
                     <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Status</span>
                   </th>
-                  
+                  <th className="px-6 py-4 text-left">
+                    <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Fuel Graph</span>
+                  </th>
                   <th className="px-6 py-4 text-left text-xs font-bold text-gray-600 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
@@ -682,11 +628,20 @@ const TheftAlerts = ({
                           <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold capitalize shadow-sm ${getStatusColor(alert.status)}`}>
                             {alert.status.replace('_', ' ')}
                           </span>
-                          {/* Explicit backend flag pill */}
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                             Confirmed: {String(alert.isFuelTheftConfirmed)}
                           </span>
                         </div>
+                      </td>
+                      <td className="px-6 py-5 whitespace-nowrap">
+                        <button
+                          onClick={() => onFuelGraphView(alert)}
+                          className="flex items-center space-x-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 hover:text-blue-700 rounded-lg text-sm font-medium transition-colors border border-blue-200"
+                          title="View fuel consumption chart"
+                        >
+                          <BarChart className="w-4 h-4" />
+                          <span>View</span>
+                        </button>
                       </td>
                       <td className="px-6 py-5 whitespace-nowrap text-right">
                         <button
@@ -784,19 +739,14 @@ const TheftAlerts = ({
         )}
       </div>
 
-      {/* Pagination Info */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-gray-700">
-            Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
-            <span className="font-medium">{Math.min(endIndex, allFilteredAlerts.length)}</span> of{' '}
-            <span className="font-medium">{allFilteredAlerts.length}</span> results
-          </p>
-          <p className="text-sm text-gray-500">
-            Page {currentPage} of {totalPages}
-          </p>
-        </div>
-      )}
+      {/* Pagination Component */}
+      <Pagination
+        currentPage={currentPage}
+        pageSize={recordsPerPage}
+        totalItems={allFilteredAlerts.length}
+        onPageChange={setCurrentPage}
+        itemName="alerts"
+      />
 
       {/* Export Modal */}
       {showExportModal && (

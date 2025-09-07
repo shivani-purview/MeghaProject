@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { fetchdailylogs } from "../Api/UtilityApi";
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
+import Pagination from "../CommonComponents/Pagination";
 
 const toDDMMYYYY = (dateString) => {
     if (!dateString) return '';
@@ -36,7 +37,7 @@ const getDateRange = (period, customFrom = null, customTo = null) => {
     const end = getYesterday();
     const start = new Date(end);
     switch (period) {
-        
+
         case 'past7days':
             start.setDate(end.getDate() - 7);
             break;
@@ -86,6 +87,7 @@ const DailyLogs = () => {
 
     const [searchTerm, setSearchTerm] = useState('');
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
+    const pageSize = 10;
 
     // Use custom range when selected
     const getEffectiveDateRange = () => {
@@ -213,6 +215,12 @@ const DailyLogs = () => {
         });
     }, [filteredLogs, sortConfig]);
 
+    const totalItems = sortedLogs.length;
+    const indexOfFirst = (currentPage - 1) * pageSize;
+    const indexOfLast = Math.min(indexOfFirst + pageSize, totalItems);
+    //   const currentRecords = sortedLogs.slice(indexOfFirst, indexOfLast);
+
+
     const renderSortArrows = (key) => (
         <span className="ml-1 text-xs flex flex-col leading-none">
             <span style={{ color: sortConfig.key === key && sortConfig.direction === 'asc' ? '#6366f1' : '#d1d5db' }}>▲</span>
@@ -229,13 +237,13 @@ const DailyLogs = () => {
 
     const getStatusColor = (status) => {
         return status.toLowerCase() !== "operational" ?
-            "text-green-600 bg-green-100 border-green-200" :
+            "text-green-900 bg-green-100 border-green-200" :
             "text-red-600 bg-red-100 border-red-200";
     }
 
     const getCategoryColor = (category) => {
         return category === "Owned"
-            ? "text-green-600 bg-green-100 border-green-200"
+            ? "text-green-900 bg-green-100 border-green-200"
             : "text-purple-600 bg-purple-100 border-purple-200";
     }
 
@@ -508,7 +516,7 @@ const DailyLogs = () => {
                     <button
                         onClick={handleExport}
                         disabled={isExporting}
-                        className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+                        className="flex-1 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
                     >
                         {isExporting ? (
                             <>
@@ -600,7 +608,7 @@ const DailyLogs = () => {
                         Hire
                     </button>
                 </div>
-                  
+
                 <select
                     value={dateRange}
                     onChange={(e) => setDateRange(e.target.value)}
@@ -612,13 +620,13 @@ const DailyLogs = () => {
                     <option value="custom">Custom range…</option>
                 </select>
             </div>
-<div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-blue-700 font-medium">
-            📅 Current Range: {effectiveFrom} to {effectiveTo}
-          </span>
-        </div>
-      </div>
+            <div className="mb-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="flex items-center justify-between text-sm">
+                    <span className="text-blue-700 font-medium">
+                        📅 Current Range: {effectiveFrom} to {effectiveTo}
+                    </span>
+                </div>
+            </div>
             {dateRange === 'custom' && (
                 <div className="w-full sm:w-auto flex items-center gap-2 mb-4">
                     <input
@@ -633,7 +641,7 @@ const DailyLogs = () => {
                         value={customTo}
                         onChange={(e) => setCustomTo(e.target.value)}
                         min={customFrom || undefined}
-                max={formatDateForDisplay(new Date(new Date().setDate(new Date().getDate()-1)))}
+                        max={formatDateForDisplay(new Date(new Date().setDate(new Date().getDate() - 1)))}
                         className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     />
                     <button
@@ -733,7 +741,7 @@ const DailyLogs = () => {
                             <button
                                 onClick={() => setShowExportModal(true)}
                                 disabled={loading || dailyLogs.length === 0}
-                                className="flex items-center justify-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+                                className="flex items-center justify-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 text-white rounded-lg transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
                             >
                                 <Download className="w-4 h-4" />
                                 <span className="text-sm font-medium">Export ({dailyLogs.length})</span>
@@ -765,11 +773,11 @@ const DailyLogs = () => {
                                     </th>
                                     <th
                                         className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
-                                        onClick={() => handleSort('vehicleType')}
+                                        onClick={() => handleSort('vehicleCategory')}
                                     >
                                         <div className="flex items-center">
                                             Vehicle Type
-                                            {renderSortArrows('vehicleType')}
+                                            {renderSortArrows('vehicleCategory')}
                                         </div>
                                     </th>
                                     <th
@@ -799,7 +807,7 @@ const DailyLogs = () => {
                                             {renderSortArrows('kmsDriven')}
                                         </div>
                                     </th>
-                                    
+
                                     <th
                                         className="px-3 sm:px-6 py-4 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
                                         onClick={() => handleSort('workingHours')}
@@ -865,7 +873,7 @@ const DailyLogs = () => {
                                             <div className="text-sm font-semibold text-gray-900">{log.vehicleName || 'N/A'}</div>
                                         </td>
                                         <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm text-gray-900">{log.vehicleType || 'N/A'}</div>
+                                            <div className="text-sm text-gray-900">{log.vehicleCategory || 'N/A'}</div>
                                         </td>
                                         <td className="px-3 sm:px-6 py-4 whitespace-nowrap">
                                             <div className="text-sm text-gray-900">
@@ -905,43 +913,14 @@ const DailyLogs = () => {
                             </tbody>
                         </table>
                     </div>
-                    <div className="flex items-center justify-between px-3 sm:px-6 py-3 border-t border-gray-100">
-                        <div className="text-xs text-gray-600">
-                            Showing {indexOfFirstRecord + 1}–{Math.min(indexOfLastRecord, filteredLogs.length)} of {filteredLogs.length}
-                            {searchTerm && (
-                                <span className="ml-2 px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-xs">
-                                    Filtered by search
-                                </span>
-                            )}
-                        </div>
-                        <div className="flex items-center space-x-2">
-                            {startPage > 1 && (
-                                <button
-                                    onClick={prevBlock}
-                                    className="px-3 py-1.5 text-sm rounded-md border bg-white hover:bg-gray-50 disabled:opacity-50"
-                                >
-                                    Prev
-                                </button>
-                            )}
-                            {pageNumbers.map(number => (
-                                <button
-                                    key={number}
-                                    onClick={() => setCurrentPage(number)}
-                                    className={`px-3 py-1.5 text-sm rounded-md border ${currentPage === number ? 'bg-purple-600 text-white' : 'bg-white hover:bg-gray-50'}`}
-                                >
-                                    {number}
-                                </button>
-                            ))}
-                            {endPage < nPages && (
-                                <button
-                                    onClick={nextBlock}
-                                    className="px-3 py-1.5 text-sm rounded-md border bg-white hover:bg-gray-50 disabled:opacity-50"
-                                >
-                                    Next
-                                </button>
-                            )}
-                        </div>
-                    </div>
+                    <Pagination
+                        currentPage={currentPage}
+                        pageSize={pageSize}
+                        totalItems={totalItems}
+                        onPageChange={setCurrentPage}
+                        itemName="vehicles"
+                    />
+
                 </div>
             )}
             {!loading && !error && filteredLogs.length === 0 && (

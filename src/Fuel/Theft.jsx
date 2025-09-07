@@ -16,7 +16,6 @@ import ConfirmedThefts from './TheftComponents/ConfirmedThefts';
 import ResolvedThefts from './TheftComponents/ResolvedThefts';
 import FalseAlerts from './TheftComponents/FalseAlerts';
 
-// Register Chart.js components
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
 const Theft = () => {
@@ -468,14 +467,14 @@ const Theft = () => {
     }
   };
 
-  // Handler for bar click to drill down
+  // Handler for bar click to drill down or navigate back
   const handleBarClick = (event, elements) => {
     if (!selectedVehicleType && elements.length > 0) {
-      const index = elements[0].index;
-      const label = chartData[index]?.type;
-      if (label) {
-        console.log('Bar clicked:', label);
-        setSelectedVehicleType(label);
+        const index = elements[0].index;
+        const label = chartData[index]?.type;
+        if (label) {
+          console.log('Bar clicked:', label);
+          setSelectedVehicleType(label);
       }
     }
   };
@@ -531,8 +530,8 @@ const Theft = () => {
       datasets: [{
         label: selectedVehicleType ? 'Fuel Theft (Liters)' : 'Total Fuel Theft (Liters)',
         data: selectedVehicleType ? getVehicleDataForType().map(item => item.fuelTheft) : chartData.map(item => item.totalFuelTheft),
-        backgroundColor: '#ef4444',
-        borderColor: '#b91c1c',
+        backgroundColor: selectedVehicleType ? '#dc2626' : '#ef4444', // Different red shade for drill-down
+        borderColor: selectedVehicleType ? '#b91c1c' : '#b91c1c',
         borderWidth: 1,
         borderRadius: 4
       }]
@@ -693,7 +692,7 @@ const Theft = () => {
               </button>
             </div>
             {isDateFilterApplied && (
-              <div className="flex items-center text-sm text-green-600 font-medium">
+              <div className="flex items-center text-sm text-green-900 font-medium">
                 <Check className="w-4 h-4 mr-1" />
                 Filter Applied
               </div>
@@ -792,12 +791,12 @@ const Theft = () => {
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-green-600 mb-2">Resolved Cases</p>
+                  <p className="text-sm font-medium text-[#059669] mb-2">Resolved Cases</p>
                   <p className="text-3xl font-bold text-green-900">{summaryStats.resolvedCount}</p>
-                  <p className="text-sm text-green-700">{summaryStats.resolvedFuel.toLocaleString()}L</p>
-                  <p className="text-xs text-green-600 mt-1">₹{summaryStats.resolvedValue.toLocaleString()}</p>
+                  <p className="text-sm text-green-900">{summaryStats.resolvedFuel.toLocaleString()}L</p>
+                  <p className="text-xs text-green-900 mt-1">₹{summaryStats.resolvedValue.toLocaleString()}</p>
                 </div>
-                <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+                <div className="w-14 h-14 bg-[#059669] rounded-xl flex items-center justify-center shadow-lg">
                   <Check className="w-7 h-7 text-white" />
                 </div>
               </div>

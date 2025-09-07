@@ -988,11 +988,11 @@ useEffect(() => {
             <h5 className="font-semibold text-green-700 mb-2">Own Vehicles</h5>
             <div className="space-y-1 text-sm">
               <div className="flex justify-between">
-                <span className="text-green-600">Fuel:</span>
+                <span className="text-green-900">Fuel:</span>
                 <span className="font-medium">{data.ownVehicles?.toLocaleString()}L</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-green-600">Vehicles:</span>
+                <span className="text-green-900">Vehicles:</span>
                 <span className="font-medium">{data.ownVehicleCount || 0}</span>
               </div>
             </div>
@@ -1367,7 +1367,7 @@ useEffect(() => {
                 <div className="text-lg font-bold text-green-700">
                   {graphData.reduce((sum, item) => sum + (item.value3 || 0), 0).toLocaleString()}L
                 </div>
-                <div className="text-sm text-green-600">{graphData[0]?.label3}</div>
+                <div className="text-sm text-green-900">{graphData[0]?.label3}</div>
               </div>
               <div className="p-4 bg-gradient-to-r from-indigo-50 to-indigo-100 rounded-lg">
                 <div className="text-lg font-bold text-indigo-700">
@@ -1410,7 +1410,7 @@ useEffect(() => {
             <div className="space-y-3">
               <div className="flex justify-between">
                 <span className="text-sm text-gray-600">Active Today:</span>
-                <span className="font-semibold text-green-600">{vehicleType.activeToday}</span>
+                <span className="font-semibold text-green-900">{vehicleType.activeToday}</span>
               </div>
               
               <div className="flex justify-between">
@@ -1419,10 +1419,10 @@ useEffect(() => {
                     value="Own" 
                     type="own" 
                     onClick={handleFuelBreakdownClick}
-                    className="text-green-600 hover:text-green-700"
+                    className="text-green-900 hover:text-green-700"
                   />:
                 </span>
-                <span className="font-semibold text-green-600">
+                <span className="font-semibold text-green-900">
                   {vehicleType.own} ({vehicleType.ownFuel}L)
                 </span>
               </div>
@@ -1519,7 +1519,7 @@ useEffect(() => {
       <div ref={transactionSectionRef} className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-bold text-gray-900">Live Transaction Feed</h3>
-          <div className="flex items-center space-x-2 text-green-600">
+          <div className="flex items-center space-x-2 text-green-900">
             <Activity className="w-4 h-4 animate-pulse" />
             <span className="text-sm font-medium">Real-time</span>
           </div>
@@ -1652,7 +1652,7 @@ useEffect(() => {
               <div className="text-right">
                 <p className="font-bold text-lg text-gray-900">{transaction.quantityDispensed}L</p>
                 <p className="text-sm text-gray-600">₹{transaction.totalAmount.toLocaleString()}</p>
-                <p className={`text-xs ${transaction.variance < 0 ? 'text-green-600' : 'text-red-600'}`}>
+                <p className={`text-xs ${transaction.variance < 0 ? 'text-green-900' : 'text-red-600'}`}>
                   {transaction.variance < 0 ? '↓' : '↑'} {Math.abs(transaction.variance)}% var
                 </p>
               </div>
@@ -1732,7 +1732,7 @@ useEffect(() => {
         </div>
 
         {/* Active Vehicles Card */}
-        <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-xl shadow-lg text-white p-4 lg:p-6">
+        <div className="bg-[#059669] rounded-xl shadow-lg text-white p-4 lg:p-6">
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <p className="text-green-100 text-sm font-medium">Active Vehicles</p>
@@ -1914,8 +1914,8 @@ useEffect(() => {
                 </button>
               </div>
               {pumpFilterApplied && (
-                <div className="flex items-center text-sm text-green-600 font-medium">
-                  <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                <div className="flex items-center text-sm text-green-900 font-medium">
+                  <div className="w-2 h-2 bg-[#059669] rounded-full mr-2"></div>
                   Filter Applied
                 </div>
               )}
@@ -1943,10 +1943,10 @@ useEffect(() => {
           </div>
 
           <div className="text-center p-6 bg-gradient-to-br from-green-50 to-green-100 rounded-lg">
-            <div className="text-3xl font-bold text-green-600">
+            <div className="text-3xl font-bold text-green-900">
               {pumpList.reduce((s, p) => s + (p.totalTransactions || 0), 0)}
             </div>
-            <div className="text-sm text-green-600 mt-2">Total Transactions</div>
+            <div className="text-sm text-green-900 mt-2">Total Transactions</div>
           </div>
 
           <div className="text-center p-6 bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg">
@@ -2019,7 +2019,7 @@ useEffect(() => {
                       <div
                         className={`h-2 rounded-full ${
                           pump.tankLevel / pump.tankCapacity > 0.5
-                            ? 'bg-green-500'
+                            ? 'bg-[#059669]'
                             : pump.tankLevel / pump.tankCapacity > 0.25
                             ? 'bg-yellow-500'
                             : 'bg-red-500'

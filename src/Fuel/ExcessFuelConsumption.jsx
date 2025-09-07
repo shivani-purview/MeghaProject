@@ -73,7 +73,7 @@ const ExcessFuelConsumption = () => {
   ];
 
   const fleetColors = {
-    own: '#10B981',    // Green
+    own: '#059669',    // Green
     hired: '#F59E0B',  // Amber
     both: '#6366F1'    // Indigo
   };
@@ -142,7 +142,7 @@ const ExcessFuelConsumption = () => {
       onClick={() => setActiveTab(tab)}
       className={`flex items-center space-x-2 px-6 py-3 rounded-lg font-medium transition-all duration-200 ${
         activeTab === tab 
-          ? `bg-${fleetColors[tab] === '#10B981' ? 'green' : fleetColors[tab] === '#F59E0B' ? 'yellow' : 'indigo'}-100 text-${fleetColors[tab] === '#10B981' ? 'green' : fleetColors[tab] === '#F59E0B' ? 'yellow' : 'indigo'}-800 border-2 border-${fleetColors[tab] === '#10B981' ? 'green' : fleetColors[tab] === '#F59E0B' ? 'yellow' : 'indigo'}-300` 
+          ? `bg-${fleetColors[tab] === '#059669' ? 'green' : fleetColors[tab] === '#F59E0B' ? 'yellow' : 'indigo'}-100 text-${fleetColors[tab] === '#059669' ? 'green' : fleetColors[tab] === '#F59E0B' ? 'yellow' : 'indigo'}-800 border-2 border-${fleetColors[tab] === '#059669' ? 'green' : fleetColors[tab] === '#F59E0B' ? 'yellow' : 'indigo'}-300` 
           : 'bg-white text-gray-600 hover:bg-gray-50 border-2 border-gray-200'
       }`}
     >
@@ -175,7 +175,7 @@ const ExcessFuelConsumption = () => {
             </div>
             <div className="flex justify-between">
               <span className="text-gray-600">Risk Score:</span>
-              <span className={`font-semibold ${data.riskScore > 60 ? 'text-red-600' : data.riskScore > 30 ? 'text-yellow-600' : 'text-green-600'}`}>
+              <span className={`font-semibold ${data.riskScore > 60 ? 'text-red-600' : data.riskScore > 30 ? 'text-yellow-600' : 'text-green-900'}`}>
                 {data.riskScore}
               </span>
             </div>
@@ -215,7 +215,7 @@ const ExcessFuelConsumption = () => {
                 />
               </div>
               
-              <button className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
+              <button className="flex items-center space-x-2 bg-[#059669] hover:bg-green-800 text-white px-4 py-2 rounded-lg">
                 <Download className="w-4 h-4" />
                 <span>Export Report</span>
               </button>
@@ -278,16 +278,16 @@ const ExcessFuelConsumption = () => {
 
               <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-xl shadow-lg border border-green-200 p-6">
                 <div className="flex items-center space-x-3 mb-3">
-                  <div className="w-10 h-10 bg-green-500 rounded-lg flex items-center justify-center">
+                  <div className="w-10 h-10 bg-[#059669] rounded-lg flex items-center justify-center">
                     <Zap className="w-5 h-5 text-white" />
                   </div>
                   <div>
                     <h3 className="text-sm font-medium text-green-800">Avg Efficiency</h3>
-                    <p className="text-xs text-green-600">Fleet Performance</p>
+                    <p className="text-xs text-green-900">Fleet Performance</p>
                   </div>
                 </div>
                 <div className="text-2xl font-bold text-green-800">{avgEfficiency.toFixed(1)}%</div>
-                <div className="text-xs text-green-600 mt-1">operational efficiency</div>
+                <div className="text-xs text-green-900 mt-1">operational efficiency</div>
               </div>
 
               <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl shadow-lg border border-blue-200 p-6">
@@ -438,7 +438,7 @@ const ExcessFuelConsumption = () => {
                       <PolarGrid />
                       <PolarAngleAxis dataKey="name" />
                       <PolarRadiusAxis angle={90} domain={[0, 100]} />
-                      <Radar name="Efficiency" dataKey="efficiency" stroke="#10B981" fill="#10B981" fillOpacity={0.1} />
+                      <Radar name="Efficiency" dataKey="efficiency" stroke="#059669" fill="#059669" fillOpacity={0.1} />
                       <Radar name="Utilization" dataKey="utilization" stroke="#F59E0B" fill="#F59E0B" fillOpacity={0.1} />
                       <Radar name="Maintenance" dataKey="maintenance" stroke="#6366F1" fill="#6366F1" fillOpacity={0.1} />
                     </RadarChart>
@@ -460,7 +460,7 @@ const ExcessFuelConsumption = () => {
                     <Legend />
                     {activeTab === 'both' ? (
                       <>
-                        <Line type="monotone" dataKey="own" stroke="#10B981" strokeWidth={2} name="Own Fleet" />
+                        <Line type="monotone" dataKey="own" stroke="#059669" strokeWidth={2} name="Own Fleet" />
                         <Line type="monotone" dataKey="hired" stroke="#F59E0B" strokeWidth={2} name="Hired Fleet" />
                         <Line type="monotone" dataKey="both" stroke="#6366F1" strokeWidth={2} name="Combined" />
                       </>
@@ -514,17 +514,17 @@ const ExcessFuelConsumption = () => {
                           <div className="text-sm text-red-600">₹{(item.costImpact/1000).toFixed(1)}K</div>
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className={`font-medium ${item.efficiency >= 85 ? 'text-green-600' : item.efficiency >= 70 ? 'text-yellow-600' : 'text-red-600'}`}>
+                          <div className={`font-medium ${item.efficiency >= 85 ? 'text-green-900' : item.efficiency >= 70 ? 'text-yellow-600' : 'text-red-600'}`}>
                             {item.efficiency}%
                           </div>
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className={`font-medium ${item.utilizationRate >= 80 ? 'text-green-600' : item.utilizationRate >= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
+                          <div className={`font-medium ${item.utilizationRate >= 80 ? 'text-green-900' : item.utilizationRate >= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
                             {item.utilizationRate}%
                           </div>
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className={`font-medium ${item.riskScore <= 30 ? 'text-green-600' : item.riskScore <= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
+                          <div className={`font-medium ${item.riskScore <= 30 ? 'text-green-900' : item.riskScore <= 60 ? 'text-yellow-600' : 'text-red-600'}`}>
                             {item.riskScore}
                           </div>
                         </td>
@@ -549,7 +549,7 @@ const ExcessFuelConsumption = () => {
               {/* Cost Optimization Opportunities */}
               <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6">
                 <div className="flex items-center space-x-2 mb-4">
-                  <Target className="w-5 h-5 text-green-600" />
+                  <Target className="w-5 h-5 text-green-900" />
                   <h3 className="text-lg font-semibold text-gray-900">Cost Optimization Opportunities</h3>
                 </div>
                 <div className="space-y-4">
@@ -576,7 +576,7 @@ const ExcessFuelConsumption = () => {
                 <div className="mt-4 p-3 bg-gray-50 rounded-lg">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-gray-600">Potential Monthly Savings:</span>
-                    <span className="font-bold text-green-600">₹{((totalCostImpact * 0.25)/1000).toFixed(0)}K - ₹{((totalCostImpact * 0.4)/1000).toFixed(0)}K</span>
+                    <span className="font-bold text-green-900">₹{((totalCostImpact * 0.25)/1000).toFixed(0)}K - ₹{((totalCostImpact * 0.4)/1000).toFixed(0)}K</span>
                   </div>
                 </div>
               </div>

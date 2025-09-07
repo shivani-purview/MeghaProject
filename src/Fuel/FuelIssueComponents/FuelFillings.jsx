@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   Fuel, Activity, Shield, MapPin, Clock, TrendingUp,
-  Download, Eye, Filter, ExternalLink, ArrowUpDown, Search, ChevronLeft, ChevronRight
+  Download, Eye, Filter, ExternalLink, ArrowUpDown, Search
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import Pagination from '../../CommonComponents/Pagination';
 
 const CategoryTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -18,7 +19,7 @@ const CategoryTooltip = ({ active, payload, label }) => {
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-600">Transactions:</span>
-            <span className="font-semibold text-green-600">{data.transactions || 'N/A'}</span>
+            <span className="font-semibold text-green-900">{data.transactions || 'N/A'}</span>
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-gray-200">
@@ -39,7 +40,7 @@ const VehicleTooltip = ({ active, payload, label }) => {
         <div className="space-y-2">
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-600">Fuel Dispensed :</span>
-            <span className="font-semibold text-green-600">{data.fuelConsumed?.toLocaleString() || 'N/A'}L</span>
+            <span className="font-semibold text-green-900">{data.fuelConsumed?.toLocaleString() || 'N/A'}L</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-gray-600">Transactions:</span>
@@ -51,7 +52,7 @@ const VehicleTooltip = ({ active, payload, label }) => {
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-gray-200">
-          <p className="text-xs text-green-600 font-medium">🚗 Vehicle details shown in table below</p>
+          <p className="text-xs text-green-900 font-medium">🚗 Vehicle details shown in table below</p>
         </div>
       </div>
     );
@@ -497,13 +498,7 @@ const FuelFillings = ({
   );
 
   const allFilteredItems = filteredAndSortedItems();
-  const totalPages = Math.ceil(allFilteredItems.length / recordsPerPage);
-  const startIndex = (currentPage - 1) * recordsPerPage;
-  const endIndex = startIndex + recordsPerPage;
-  const currentItems = allFilteredItems.slice(startIndex, endIndex);
-
-  // Get the current chart data based on view
-  const currentChartData = chartView === 'category' ? chartData.categoryData : chartData.vehicleData;
+    const currentChartData = chartView === 'category' ? chartData.categoryData : chartData.vehicleData;
 
   const validTransactionCount = data.transactions.filter(transaction => transaction.issuedQty != null && transaction.issuedQty > 0).length;
 
@@ -532,14 +527,14 @@ const FuelFillings = ({
         >
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-green-600 mb-2">Total Transactions</p>
+              <p className="text-sm font-medium text-green-900 mb-2">Total Transactions</p>
               <p className="text-3xl font-bold text-green-900">{validTransactionCount}</p>
-              <p className="text-xs text-green-600 mt-2 flex items-center">
+              <p className="text-xs text-green-900 mt-2 flex items-center">
                 <TrendingUp className="w-3 h-3 mr-1" />
                 Click to view analytics
               </p>
             </div>
-            <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+            <div className="w-14 h-14 bg-[#059669] rounded-xl flex items-center justify-center shadow-lg">
               <Activity className="w-7 h-7 text-white" />
             </div>
           </div>
@@ -631,7 +626,7 @@ const FuelFillings = ({
                   <Tooltip content={chartView === 'category' ? <CategoryTooltip /> : <VehicleTooltip />} />
                   <Bar 
                     dataKey={chartView === 'category' ? 'totalFuel' : 'fuelConsumed'}
-                    fill={chartView === 'category' ? '#3b82f6' : '#10b981'}
+                    fill={chartView === 'category' ? '#3b82f6' : '#059669'}
                     radius={[4, 4, 0, 0]}
                     cursor="pointer"
                     onClick={chartView === 'category' ? handleCategoryBarClick : handleVehicleBarClick}
@@ -747,7 +742,7 @@ const FuelFillings = ({
           <button 
             onClick={() => setShowExportModal(true)}
             disabled={allFilteredItems.length === 0}
-            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+            className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
           >
             <Download className="w-4 h-4" />
             <span>Export ({Math.min(allFilteredItems.length, 1000)})</span>
@@ -755,79 +750,24 @@ const FuelFillings = ({
         </div>
       </div>
 
-      {/* Pagination Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-2">
-          <span className="text-sm text-gray-700">Records per page:</span>
-          <select
-            value={recordsPerPage}
-            onChange={(e) => setRecordsPerPage(Number(e.target.value))}
-            className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
-        </div>
-        
-        {totalPages > 1 && (
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Previous</span>
-            </button>
-            
-            <div className="flex items-center space-x-1">
-              {[...Array(totalPages)].map((_, index) => {
-                const page = index + 1;
-                if (
-                  page === 1 ||
-                  page === totalPages ||
-                  (page >= currentPage - 1 && page <= currentPage + 1)
-                ) {
-                  return (
-                    <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`px-3 py-1 text-sm rounded ${
-                        currentPage === page
-                          ? 'bg-blue-500 text-white'
-                          : 'border border-gray-300 hover:bg-gray-50'
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  );
-                } else if (
-                  page === currentPage - 2 ||
-                  page === currentPage + 2
-                ) {
-                  return <span key={page} className="px-2 text-sm text-gray-500">...</span>;
-                }
-                return null;
-              })}
-            </div>
-            
-            <button
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+      {/* Records Per Page */}
+      <div className="flex items-center space-x-2 mb-4">
+        <span className="text-sm text-gray-700">Records per page:</span>
+        <select
+          value={recordsPerPage}
+          onChange={(e) => setRecordsPerPage(Number(e.target.value))}
+          className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+        >
+          <option value={5}>5</option>
+          <option value={10}>10</option>
+          <option value={25}>25</option>
+          <option value={50}>50</option>
+        </select>
       </div>
 
       {/* Data Table */}
       <div id="data-table-filled" className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-        {currentItems.length === 0 ? (
+        {allFilteredItems.length === 0 ? (
           <div className="p-12 text-center">
             <h3 className="text-lg font-medium text-gray-900 mb-2">No Data Found</h3>
             <p className="text-sm text-gray-500">No fuel transactions match your current filter criteria. Try adjusting your filters or clearing them to see more results.</p>
@@ -909,12 +849,12 @@ const FuelFillings = ({
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-100">
-                {currentItems.map((item) => (
+                {allFilteredItems.slice((currentPage - 1) * recordsPerPage, currentPage * recordsPerPage).map((item) => (
                   <tr key={`${item.id}-filled`} className="hover:bg-gradient-to-r hover:from-gray-50 hover:to-gray-25 transition-all duration-200">
                     <td className="px-6 py-5 whitespace-nowrap">
                       <div className="flex items-center space-x-3">
-                        <div className="w-8 h-8 rounded-lg flex items-center justify-center border-2 shadow-sm text-green-600 bg-green-50 border-green-200">
-                          <Fuel className="w-4 h-4 text-green-500" />
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center border-2 shadow-sm text-green-900 bg-green-50 border-green-200">
+                          <Fuel className="w-4 h-4 text-green-900" />
                         </div>
                         <div>
                           <p className="text-sm font-bold text-gray-900">{item.serialNumber}</p>
@@ -976,31 +916,26 @@ const FuelFillings = ({
         )}
       </div>
 
-      {/* Pagination Info */}
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between">
-          <p className="text-sm text-gray-700">
-            Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
-            <span className="font-medium">{Math.min(endIndex, allFilteredItems.length)}</span> of{' '}
-            <span className="font-medium">{allFilteredItems.length}</span> results
-          </p>
-          <p className="text-sm text-gray-500">
-            Page {currentPage} of {totalPages}
-          </p>
-        </div>
-      )}
+      {/* Pagination Component */}
+      <Pagination
+        currentPage={currentPage}
+        pageSize={recordsPerPage}
+        totalItems={allFilteredItems.length}
+        onPageChange={setCurrentPage}
+        itemName="fuel transactions"
+      />
 
       {/* Footer */}
       <div className="mt-6 pt-4 border-t border-gray-200 flex flex-col lg:flex-row lg:items-center lg:justify-between space-y-2 lg:space-y-0">
         <p className="text-xs text-gray-500">
-          Showing <span className="font-semibold">{currentItems.length}</span> of <span className="font-semibold">
-            {allFilteredItems.length}
-          </span> fuel transactions
+          Showing <span className="font-semibold">{allFilteredItems.length > 0 ? (currentPage - 1) * recordsPerPage + 1 : 0}</span> to{' '}
+          <span className="font-semibold">{Math.min(currentPage * recordsPerPage, allFilteredItems.length)}</span> of{' '}
+          <span className="font-semibold">{allFilteredItems.length}</span> fuel transactions
           {showAllIncidents && <span className="ml-2 text-blue-600 font-medium">(All transactions displayed)</span>}
         </p>
         <div className="flex items-center space-x-4 text-xs text-gray-500">
           <div className="flex items-center space-x-1">
-            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+            <div className="w-2 h-2 bg-[#059669] rounded-full animate-pulse"></div>
             <span>Real-time monitoring active</span>
           </div>
         </div>

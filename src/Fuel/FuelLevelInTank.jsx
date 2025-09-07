@@ -48,7 +48,7 @@ const FuelLevelInTank = () => {
     switch (status) {
       case 'critical': return 'text-red-600 bg-red-50 border-red-200';
       case 'low': return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-      case 'normal': return 'text-green-600 bg-green-50 border-green-200';
+      case 'normal': return 'text-green-900 bg-green-50 border-green-200';
       default: return 'text-gray-600 bg-gray-50 border-gray-200';
     }
   };
@@ -65,7 +65,7 @@ const FuelLevelInTank = () => {
   const getProgressBarColor = (percentage) => {
     if (percentage <= 20) return 'bg-red-500';
     if (percentage <= 40) return 'bg-yellow-500';
-    return 'bg-green-500';
+    return 'bg-[#059669]';
   };
 
   const getOwnershipIcon = (ownership) =>
@@ -459,11 +459,11 @@ const FuelLevelInTank = () => {
         <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-green-600 mb-2">Normal Level</p>
+              <p className="text-sm font-medium text-green-900 mb-2">Normal Level</p>
               <p className="text-3xl font-bold text-green-900">{filteredStats.normal}</p>
-              <p className="text-xs text-green-600 mt-2">≥40% fuel remaining</p>
+              <p className="text-xs text-green-900 mt-2">≥40% fuel remaining</p>
             </div>
-            <div className="w-14 h-14 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center shadow-lg">
+            <div className="w-14 h-14 bg-[#059669] rounded-xl flex items-center justify-center shadow-lg">
               <CheckCircle className="w-7 h-7 text-white" />
             </div>
           </div>
@@ -511,7 +511,7 @@ const FuelLevelInTank = () => {
          <button
           onClick={() => setShowExportModal(true)}
           disabled={!exportRows.length}
-          className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+          className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
          >
           <Download className="w-4 h-4" />
           <span className="text-sm font-medium">Export ({exportRows.length})</span>
@@ -653,7 +653,7 @@ const FuelLevelInTank = () => {
             <button
               onClick={handleExport}
               disabled={isExporting}
-              className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+              className="flex-1 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
             >
               {isExporting ? (
                 <>

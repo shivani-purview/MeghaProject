@@ -1,7 +1,8 @@
 import { useState, useMemo, useCallback, useEffect } from "react"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from "recharts"
-import {  updateIdleReason, getIdleReasonsSummary, getIdlingHours , fetchIdleReasonsCardsData} from '../Api/UtilityApi'
+import { updateIdleReason, getIdleReasonsSummary, getIdlingHours, fetchIdleReasonsCardsData } from '../Api/UtilityApi'
 import ApiService from '../Services/ApiService'
+import Pagination from "../CommonComponents/Pagination"
 
 const Car = ({ size = 24, className = "" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -178,7 +179,7 @@ const parseIdlingHours = (idlingHours) => {
 };
 
 const COLORS = {
-  operational: '#10b981',
+  operational: '#059669',
   idle: '#f59e0b',
   owned: '#3b82f6',
   hired: '#8b5cf6',
@@ -187,7 +188,7 @@ const COLORS = {
   primary: '#6366f1',
   secondary: '#64748b',
   over6: '#ef4444',
-  under6: '#10b981',
+  under6: '#059669',
   category: '#9333ea',
   equipment: '#f59e0b'
 };
@@ -1172,7 +1173,7 @@ const IdleReason = () => {
           <button
             onClick={handleExport}
             disabled={isExporting}
-            className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+            className="flex-1 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
           >
             {isExporting ? (
               <>
@@ -1316,8 +1317,8 @@ const IdleReason = () => {
 
           {error && idlingData.length === 0 && (
             <div className="mt-4 bg-blue-100 border border-blue-400 text-blue-700 px-4 py-3 rounded">
-              <strong className="font-bold">No Data: </strong>
-              <span className="block sm:inline">{error}</span>
+              <strong className="font-bold">No Data</strong>
+              {/* <span className="block sm:inline">{error}</span> */}
             </div>
           )}
 
@@ -1402,7 +1403,7 @@ const IdleReason = () => {
 
           <button
             onClick={() => handleCardClick("surplus")}
-            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-gradient-to-br from-green-500 to-green-600 text-white"
+            className="p-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 text-left bg-[#059669] text-white"
           >
             <div className="flex items-center justify-between mb-4">
               <Package size={32} />
@@ -1430,8 +1431,8 @@ const IdleReason = () => {
                   <button
                     onClick={() => navigateToBreadcrumb(index)}
                     className={`px-3 py-1 rounded-md transition-colors ${index === chartBreadcrumb.length - 1
-                        ? 'bg-blue-100 text-blue-700'
-                        : 'text-gray-600 hover:text-blue-600'
+                      ? 'bg-blue-100 text-blue-700'
+                      : 'text-gray-600 hover:text-blue-600'
                       }`}
                   >
                     {crumb}
@@ -1640,67 +1641,13 @@ const IdleReason = () => {
               <button
                 onClick={() => setShowExportModal(true)}
                 disabled={loading || filteredTableData.length === 0}
-                className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+                className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
               >
                 <Download className="w-4 h-4" />
                 <span>Export ({filteredTableData.length})</span>
               </button>
             </div>
-          </div>
-
-          {/* Pagination Controls */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 space-y-4 sm:space-y-0">
-            <div className="flex items-center space-x-2">
-              <span className="text-sm text-gray-700">Records per page:</span>
-              <select
-                value={itemsPerPage}
-                onChange={handleItemsPerPageChange}
-                className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-              </select>
-              <span className="text-sm text-gray-700">
-                Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, filteredTableData.length)} of {filteredTableData.length} results
-              </span>
-            </div>
-
-            {totalPages > 1 && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  Previous
-                </button>
-                {[...Array(Math.min(5, totalPages))].map((_, index) => {
-                  const pageNumber = index + 1;
-                  return (
-                    <button
-                      key={pageNumber}
-                      onClick={() => handlePageChange(pageNumber)}
-                      className={`px-4 py-2 rounded-lg transition-colors ${currentPage === pageNumber
-                          ? "bg-blue-500 text-white"
-                          : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                        }`}
-                    >
-                      {pageNumber}
-                    </button>
-                  );
-                })}
-                <button
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  Next
-                </button>
-              </div>
-            )}
-          </div>
+          </div>       
 
           {/* Enhanced Table with Sorting */}
           <div className="overflow-x-auto rounded-lg shadow">
@@ -1911,8 +1858,38 @@ const IdleReason = () => {
                 </tbody>
               </table>
             )}
+
+            
+         
           </div>
+            {/* Pagination Controls */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 space-y-4 sm:space-y-0 mx-2">
+            <div className="flex items-center space-x-2">
+              <span className="text-sm text-gray-700">Records per page:</span>
+              <select
+                value={itemsPerPage}
+                onChange={handleItemsPerPageChange}
+                className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+            <Pagination
+              currentPage={currentPage}
+              pageSize={itemsPerPage}
+              totalItems={filteredTableData.length}
+              onPageChange={handlePageChange}
+              itemName="vehicles"
+              maxPageButtons={5}
+            />
+          </div>
+          
         </div>
+
+        
       </div>
 
       {/* Export Modal */}

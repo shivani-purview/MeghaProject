@@ -4,6 +4,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart as RechartsPieChart, Cell, Pie, LabelList
 } from 'recharts';
+import Pagination from "../CommonComponents/Pagination"
 
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
 import { FIXED_OWN_VEHICLES_BY_TYPE, FIXED_OWN_TOTAL } from '../Constants/FixedOwnVehicles';
@@ -911,7 +912,7 @@ const toDDMMYYYY = (date) => {
 };
 
   /* ---------------- ui helpers ---------------- */
-  const getTrendColor = (t) => (t === 'up' ? 'text-red-600' : t === 'down' ? 'text-green-600' : 'text-gray-600');
+  const getTrendColor = (t) => (t === 'up' ? 'text-red-600' : t === 'down' ? 'text-green-800' : 'text-gray-600');
   const getTrendIcon = (t) => (t === 'up' ? <TrendingUp className="w-4 h-4" /> : t === 'down' ? <TrendingDown className="w-4 h-4" /> : <Activity className="w-4 h-4" />);
   const exportDisabled = !(viewTab === 'equipment' && (tableTab === 'consumption' ? fullVehicleRows.length : fullExcessRows.length));
 
@@ -948,6 +949,20 @@ const toDDMMYYYY = (date) => {
   const totalRecordsCount = useMemo(() => {
     return (fullVehicleRows.length || 0) + (fullExcessRows.length || 0);
   }, [fullVehicleRows, fullExcessRows]);
+
+
+  useEffect(() => {
+  const totalPages = Math.max(1, Math.ceil(fullVehicleRows.length / recordsPerPage));
+  if (pageConsumption > totalPages) setPageConsumption(totalPages);
+  if (pageConsumption < 1) setPageConsumption(1);
+}, [fullVehicleRows.length, recordsPerPage]); // clamp for consumption table
+
+useEffect(() => {
+  const totalPages = Math.max(1, Math.ceil(fullExcessRows.length / recordsPerPage));
+  if (pageExcess > totalPages) setPageExcess(totalPages);
+  if (pageExcess < 1) setPageExcess(1);
+}, [fullExcessRows.length, recordsPerPage]); // clamp for excess table
+
 
   /* ---------------- render ---------------- */
   return (
@@ -1061,8 +1076,8 @@ const toDDMMYYYY = (date) => {
               </button>
             </div>
             {isDateFilterApplied && (
-              <div className="flex items-center text-sm text-green-600 font-medium">
-                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+              <div className="flex items-center text-sm text-green-800 font-medium">
+                <div className="w-2 h-2 bg-[#059669] rounded-full mr-2"></div>
                 Filter Applied
               </div>
             )}
@@ -1445,7 +1460,7 @@ const toDDMMYYYY = (date) => {
           <button
             onClick={() => setShowExportModal(true)}
             disabled={exportDisabled}
-            className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+            className="w-full sm:w-auto flex items-center justify-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
           >
             <Download className="w-4 h-4" />
             <span className="text-sm font-medium">Export {(viewTab === 'equipment' && tableTab === 'consumption') ? `(${Math.min(fullVehicleRows.length, 1000)})` : `(${Math.min(fullExcessRows.length, 1000)})`}</span>
@@ -1468,7 +1483,7 @@ const toDDMMYYYY = (date) => {
                         Equipment Details
                       </th>
                       <th
-                        className="px-3 sm:px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                        className="px-3 sm:px-6 py-4 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
                         onClick={() => {
                           if (sortBy === 'consumption') setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
                           else { setSortBy('consumption'); setSortOrder('desc'); }
@@ -1502,9 +1517,9 @@ const toDDMMYYYY = (date) => {
                             </div>
                           </td>
 
-                          <td className="px-3 sm:px-6 py-4 text-right">
-                            <div className="text-sm font-semibold text-gray-900">{Math.round(equipment.consumption)}</div>
-                            <div className="text-xs text-gray-500">{equipment.unit}</div>
+                          <td className="px-3 sm:px-6 py-4 text-center">
+                            <span className="text-sm font-semibold text-gray-900 mr-2">{Math.round(equipment.consumption)}</span> 
+                            <span className="text-xs text-gray-500">{equipment.unit}</span>
                           </td>
 
                           <td className="px-3 sm:px-6 py-4 text-center">
@@ -1530,7 +1545,7 @@ const toDDMMYYYY = (date) => {
                 </div>
 
                 {/* Pagination controls */}
-                <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
+                {/* <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
                   <div className="text-xs text-gray-600">
                     Showing {(vehicleRowsPaged.length && (pageConsumption - 1) * recordsPerPage + 1) || 0}
                     {'–'}
@@ -1555,7 +1570,16 @@ const toDDMMYYYY = (date) => {
                       Next
                     </button>
                   </div>
-                </div>
+                </div> */}
+
+
+  <Pagination
+  currentPage={pageExcess}
+  pageSize={recordsPerPage}
+  totalItems={fullExcessRows.length}
+  onPageChange={setPageExcess}
+  itemName="vehicles"
+/>
               </>
             )}
           </div>
@@ -1576,7 +1600,7 @@ const toDDMMYYYY = (date) => {
                         Equipment Details
                       </th>
                       <th
-                        className="px-3 sm:px-6 py-4 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                        className="px-3 sm:px-6 py-4 text-center text-xs font-semibold text-gray-700 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
                         onClick={() => {
                           if (sortBy === 'excess') setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
                           else { setSortBy('excess'); setSortOrder('desc'); }
@@ -1607,7 +1631,7 @@ const toDDMMYYYY = (date) => {
                           </div>
                         </td>
 
-                        <td className="px-3 sm:px-6 py-4 text-right">
+                        <td className="px-3 sm:px-6 py-4 text-center">
                           <div className="text-sm font-semibold text-gray-900">{Math.round(equipment.excess)}</div>
                           <div className="text-xs text-gray-500">{equipment.unit}</div>
                         </td>
@@ -1987,7 +2011,7 @@ const toDDMMYYYY = (date) => {
             <button
               onClick={handleExport}
               disabled={isExporting}
-              className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+              className="flex-1 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
             >
               {isExporting ? (
                 <>

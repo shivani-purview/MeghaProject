@@ -1,7 +1,7 @@
 // src/components/Navbar.jsx (or wherever your Navbar lives)
 import React, { useEffect, useState } from 'react';
 import { Bell, User } from 'lucide-react';
-
+import castleMatic from '../../public/fevicon.png'; // Adjust path as needed
 const Navbar = () => {
   // Pull name from localStorage (set during login via ApiService.login)
   const [userName, setUserName] = useState(() =>
@@ -54,11 +54,13 @@ const Navbar = () => {
 
           {/* Profile Section */}
           <div className="flex items-center space-x-3 pl-4 border-l border-gray-300">
-            <div className="w-8 h-8 bg-orange-400 rounded-full flex items-center justify-center">
+            <div className="">
               {/* Prefer an initial; fallback to icon */}
-              <span className="text-white font-semibold text-sm">
-                {initials || <User className="w-5 h-5 text-white" />}
-              </span>
+              {/* <span className="text-white font-semibold text-sm"> */}
+
+                {<img src={castleMatic} alt="Logo" className="w-7 h-7" />}
+                {/* {initials || <User className="w-5 h-5 text-white" />} */}
+              {/* </span> */}
             </div>
 
             <div className="flex flex-col">

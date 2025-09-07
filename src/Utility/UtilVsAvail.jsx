@@ -9,6 +9,7 @@ import {
   getUtilizationAvailabilityRange,
 } from '../Api/UtilityApi';
 import LoadingSpinner from '../LoadingSpinner/LoadingSpinner';
+import Pagination from '../CommonComponents/Pagination';
 
 /* Date helpers */
 const formatDateForDisplay = (date) => date.toISOString().split('T')[0];
@@ -582,7 +583,7 @@ const ExportModal = ({ show, onClose, onExport, filteredDataLength, dateRange, i
           <button
             onClick={() => onExport(selectedFormat)}
             disabled={isExporting}
-            className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+            className="flex-1 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
           >
             {isExporting ? (
               <>
@@ -731,7 +732,7 @@ const EnhancedVehicleTable = ({
           {/* Export Button */}
           <button 
             onClick={onExport}
-            className="flex items-center justify-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors"
+            className="flex items-center justify-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 text-white rounded-lg transition-colors"
           >
             <Download className="w-4 h-4" />
             <span className="text-sm font-medium">Export ({filteredVehicles.length})</span>
@@ -868,34 +869,14 @@ const EnhancedVehicleTable = ({
         </div>
 
         {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <div className="text-xs text-gray-600">
-              Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredVehicles.length)} of {filteredVehicles.length} vehicles
-            </div>
-            <div className="flex items-center space-x-2">
-              <button
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(currentPage - 1)}
-                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
-              >
-                Prev
-              </button>
-              
-              <span className="text-sm text-gray-700">
-                Page {currentPage} of {totalPages}
-              </span>
-              
-              <button
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(currentPage + 1)}
-                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+
+        <Pagination
+  currentPage={currentPage}
+  pageSize={pageSize}
+  totalItems={filteredVehicles.length}
+  onPageChange={setCurrentPage}
+  itemName="vehicles" 
+/>
       </div>
     </div>
   );
@@ -1418,8 +1399,8 @@ const UtilVsAvail = () => {
               </button>
             </div>
             {isDateFilterApplied && (
-              <div className="flex items-center text-sm text-green-600 font-medium">
-                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+              <div className="flex items-center text-sm text-green-900 font-medium">
+                <div className="w-2 h-2 bg-[#059669] rounded-full mr-2"></div>
                 Filter Applied
               </div>
             )}

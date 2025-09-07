@@ -173,7 +173,7 @@ const Surplus = () => {
 
   const getConditionColor = (condition) => {
     switch (condition.toLowerCase()) {
-      case 'excellent': return 'text-green-600 bg-green-100 border-green-200';
+      case 'excellent': return 'text-green-900 bg-green-100 border-green-200';
       case 'good': return 'text-blue-600 bg-blue-100 border-blue-200';
       case 'fair': return 'text-yellow-600 bg-yellow-100 border-yellow-200';
       case 'poor': return 'text-red-600 bg-red-100 border-red-200';
@@ -185,7 +185,7 @@ const Surplus = () => {
     switch (priority.toLowerCase()) {
       case 'high': return 'text-red-600 bg-red-100 border-red-200';
       case 'medium': return 'text-yellow-600 bg-yellow-100 border-yellow-200';
-      case 'low': return 'text-green-600 bg-green-100 border-green-200';
+      case 'low': return 'text-green-900 bg-green-100 border-green-200';
       default: return 'text-gray-600 bg-gray-100 border-gray-200';
     }
   };
@@ -194,14 +194,14 @@ const Surplus = () => {
     switch (urgency.toLowerCase()) {
       case 'high': return 'text-red-600 bg-red-100 border-red-200';
       case 'medium': return 'text-yellow-600 bg-yellow-100 border-yellow-200';
-      case 'low': return 'text-green-600 bg-green-100 border-green-200';
+      case 'low': return 'text-green-900 bg-green-100 border-green-200';
       default: return 'text-gray-600 bg-gray-100 border-gray-200';
     }
   };
 
   const getStatusColor = (status) => {
     switch (status.toLowerCase()) {
-      case 'approved': return 'text-green-600 bg-green-100 border-green-200';
+      case 'approved': return 'text-green-900 bg-green-100 border-green-200';
       case 'pending': return 'text-yellow-600 bg-yellow-100 border-yellow-200';
       case 'under review': return 'text-blue-600 bg-blue-100 border-blue-200';
       case 'rejected': return 'text-red-600 bg-red-100 border-red-200';
@@ -210,7 +210,7 @@ const Surplus = () => {
   };
 
   const getCategoryColor = (category) => {
-    return category === 'Own' ? 'text-green-600 bg-green-100 border-green-200' : 'text-purple-600 bg-purple-100 border-purple-200';
+    return category === 'Own' ? 'text-green-900 bg-green-100 border-green-200' : 'text-purple-600 bg-purple-100 border-purple-200';
   };
 
   const filteredEquipment = surplusData.equipmentList.filter(equipment => {
@@ -396,7 +396,7 @@ const Surplus = () => {
         <div className="flex items-center space-x-4">
           <button 
             onClick={() => setShowRequestModal(true)}
-            className="flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+            className="flex items-center space-x-2 px-4 py-2 bg-[#059669] text-white rounded-lg hover:bg-green-700"
           >
             <Plus className="w-4 h-4" />
             <span>Request Equipment</span>
@@ -427,11 +427,11 @@ const Surplus = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-600">Own Equipment</p>
-              <p className="text-2xl font-bold text-green-600">{surplusData.summary.ownEquipment}</p>
-              <p className="text-sm text-green-600">Available for deployment</p>
+              <p className="text-2xl font-bold text-green-900">{surplusData.summary.ownEquipment}</p>
+              <p className="text-sm text-green-900">Available for deployment</p>
             </div>
             <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-              <CheckCircle className="w-6 h-6 text-green-600" />
+              <CheckCircle className="w-6 h-6 text-green-900" />
             </div>
           </div>
         </div>
@@ -597,7 +597,7 @@ const Surplus = () => {
                       <div className="text-sm text-gray-900 mt-1">
                         {equipment.requestedBy.length > 0 ? (
                           <div>
-                            <div className="font-medium text-green-600">{equipment.requestedBy.length} request(s)</div>
+                            <div className="font-medium text-green-900">{equipment.requestedBy.length} request(s)</div>
                             <div className="text-xs text-gray-500">{equipment.requestedBy[0]}</div>
                           </div>
                         ) : (
@@ -610,7 +610,7 @@ const Surplus = () => {
                     <button className="text-orange-600 hover:text-orange-900 mr-3">
                       <Eye className="w-4 h-4" />
                     </button>
-                    <button className="text-green-600 hover:text-green-900 mr-3">
+                    <button className="text-green-900 hover:text-green-900 mr-3">
                       <MapPin className="w-4 h-4" />
                     </button>
                     {equipment.operatorPhone !== '-' && (
@@ -673,7 +673,7 @@ const Surplus = () => {
                 <p className="text-xs text-gray-400">Requested: {request.requestDate}</p>
               </div>
               <div className="flex space-x-2 mt-3">
-                <button className="flex-1 px-3 py-2 bg-green-50 text-green-600 rounded hover:bg-green-100 text-sm font-medium">
+                <button className="flex-1 px-3 py-2 bg-green-50 text-green-900 rounded hover:bg-green-100 text-sm font-medium">
                   Approve
                 </button>
                 <button className="flex-1 px-3 py-2 bg-red-50 text-red-600 rounded hover:bg-red-100 text-sm font-medium">

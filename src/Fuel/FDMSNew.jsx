@@ -7,6 +7,7 @@ import {
   fetchFdmsVehicleWise,
   getOwnedHiredCounts,
 } from '../Api/FuelApi';
+import Pagination from "../CommonComponents/Pagination";
 
 // ===== Charts =====
 import {
@@ -543,8 +544,8 @@ const FDMSNew = () => {
                     </button>
                   </div>
                   {isDateFilterApplied && (
-                    <div className="flex items-center text-sm text-green-600 font-medium">
-                      <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                    <div className="flex items-center text-sm text-green-900 font-medium">
+                      <div className="w-2 h-2 bg-[#059669] rounded-full mr-2"></div>
                       Filter Applied
                     </div>
                   )}
@@ -580,7 +581,7 @@ const FDMSNew = () => {
       </div>
 
       {/* Active Vehicles */}
-      <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-xl shadow-lg text-white p-4 lg:p-6">
+      <div className="bg-[#059669] rounded-xl shadow-lg text-white p-4 lg:p-6">
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <p className="text-green-100 text-sm font-medium">Active Vehicles</p>
@@ -666,8 +667,8 @@ const FDMSNew = () => {
           {
             label: 'RFID Transactions',
             data: rfidTxArr,
-            backgroundColor: 'rgba(34, 197, 94, 0.8)',
-            borderColor: 'rgba(34, 197, 94, 1)',
+            backgroundColor: 'rgba(5, 150, 105)',
+            borderColor: 'rgba(5, 150, 105)',
             borderWidth: 1,
           },
           {
@@ -768,8 +769,8 @@ const FDMSNew = () => {
         datasets: [
           {
             data: [totalRFIDTx, totalMasterTx],
-            backgroundColor: ['rgba(34, 197, 94, 0.8)', 'rgba(239, 68, 68, 0.8)'],
-            borderColor: ['rgba(34, 197, 94, 1)', 'rgba(239, 68, 68, 1)'],
+            backgroundColor: ['rgba(5, 150, 105)', 'rgba(239, 68, 68, 0.8)'],
+            borderColor: ['rgba(5, 150, 105)', 'rgba(239, 68, 68, 1)'],
             borderWidth: 1,
           },
         ],
@@ -1085,6 +1086,13 @@ const FDMSNew = () => {
       }
     };
 
+useEffect(() => {
+  const pages = Math.max(1, Math.ceil(tableFiltered.length / pageSize));
+  if (page > pages) setPage(pages);
+  if (page < 1) setPage(1);
+}, [tableFiltered.length, pageSize, page]);
+
+    
     const ExportModal = () => (
       <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
         <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
@@ -1126,7 +1134,7 @@ const FDMSNew = () => {
                 handleExport();
               }}
               disabled={isExporting}
-              className="flex-1 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
+              className="flex-1 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center justify-center space-x-2"
             >
               {isExporting ? (
                 <>
@@ -1232,7 +1240,7 @@ const FDMSNew = () => {
                 setShowExportModal(true);
               }}
               disabled={txLoading || tableFiltered.length === 0}
-              className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+              className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
             >
               <Download className="w-4 h-4" />
               <span>Export ({Math.min(tableFiltered.length, MAX_EXPORT_ROWS)})</span>
@@ -1310,40 +1318,15 @@ const FDMSNew = () => {
           </div>
 
           {/* Pagination */}
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-            <div className="text-xs text-gray-600">
-              Showing {(pagedRows.length && startIdx + 1) || 0}–{Math.min(startIdx + pagedRows.length, totalRows)} of {totalRows}
-            </div>
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  preserveScroll(() => setPage((p) => Math.max(1, p - 1)));
-                }}
-                disabled={currentPage === 1}
-                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
-              >
-                Prev
-              </button>
-              <span className="text-sm text-gray-700">Page {currentPage} of {totalPages}</span>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  preserveScroll(() => setPage((p) => Math.min(totalPages, p + 1)));
-                }}
-                disabled={currentPage === totalPages}
-                className="px-3 py-1.5 text-sm rounded-md border disabled:opacity-50 bg-white hover:bg-gray-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
+       
+  <Pagination
+    currentPage={currentPage}
+    pageSize={pageSize}
+    totalItems={totalRows}
+    onPageChange={(p) => preserveScroll(() => setPage(p))}
+    itemName="transactions"
+  />
+
         </div>
       </>
     );
@@ -1458,7 +1441,7 @@ const FDMSNew = () => {
               setTimeout(exportPumpsToHTML, 0);
             }}
             disabled={pumpLoading || (pumpList?.length ?? 0) === 0}
-            className="px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center"
+            className="px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium flex items-center"
           >
             <Download className="w-4 h-4 mr-2" />
             Export Pumps (HTML)

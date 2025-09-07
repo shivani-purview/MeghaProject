@@ -64,7 +64,7 @@ const UtilHireVsOwn = () => {
   };
 
   const getVarianceColor = (variance) => {
-    if (variance > 0) return 'text-green-600';
+    if (variance > 0) return 'text-green-900';
     if (variance < 0) return 'text-red-600';
     return 'text-gray-600';
   };
@@ -85,7 +85,7 @@ const UtilHireVsOwn = () => {
           <h3 className="text-lg font-semibold text-gray-900">Utilization Trends - Own vs Hire</h3>
           <div className="flex items-center space-x-4">
             <div className="flex items-center space-x-2">
-              <div className="w-3 h-3 bg-green-500 rounded"></div>
+              <div className="w-3 h-3 bg-[#059669] rounded"></div>
               <span className="text-sm text-gray-600">Own Equipment</span>
             </div>
             <div className="flex items-center space-x-2">
@@ -102,7 +102,7 @@ const UtilHireVsOwn = () => {
                 <div className="w-full flex justify-center space-x-1 mb-2" style={{ height: '280px' }}>
                   <div className="flex flex-col justify-end space-y-1">
                     <div
-                      className="bg-green-500 rounded-t w-8 flex items-end justify-center"
+                      className="bg-[#059669] rounded-t w-8 flex items-end justify-center"
                       style={{ height: `${(item.ownUtilization / maxValue) * 260}px`, minHeight: '20px' }}
                     >
                       <span className="text-xs text-white font-medium mb-1">
@@ -161,11 +161,11 @@ const UtilHireVsOwn = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-600">Own Equipment Count</p>
-              <p className="text-2xl font-bold text-green-600">{comparisonData.summary.ownEquipment.count}</p>
+              <p className="text-2xl font-bold text-green-900">{comparisonData.summary.ownEquipment.count}</p>
               <p className="text-sm text-gray-600">{comparisonData.summary.ownEquipment.utilization}% utilization</p>
             </div>
             <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-              <Truck className="w-6 h-6 text-green-600" />
+              <Truck className="w-6 h-6 text-green-900" />
             </div>
           </div>
         </div>
@@ -243,7 +243,7 @@ const UtilHireVsOwn = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm">
-                      <div className="font-medium text-green-600">{equipment.own.count} units</div>
+                      <div className="font-medium text-green-900">{equipment.own.count} units</div>
                       <div className="text-gray-600">{equipment.own.utilization}% util</div>
                       <div className="text-gray-500">₹{equipment.own.avgCost.toLocaleString()}/mo</div>
                     </div>
@@ -289,9 +289,9 @@ const UtilHireVsOwn = () => {
             <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
               <div>
                 <h4 className="font-medium text-green-800">Own Equipment Advantages</h4>
-                <p className="text-sm text-green-600">Higher utilization, better availability</p>
+                <p className="text-sm text-green-900">Higher utilization, better availability</p>
               </div>
-              <div className="text-green-600">
+              <div className="text-green-900">
                 <TrendingUp className="w-6 h-6" />
               </div>
             </div>
@@ -322,12 +322,12 @@ const UtilHireVsOwn = () => {
             <div className="p-3 bg-gray-50 rounded-lg">
               <div className="flex justify-between items-center mb-2">
                 <span className="text-sm font-medium text-gray-700">Own Equipment Cost</span>
-                <span className="text-lg font-bold text-green-600">
+                <span className="text-lg font-bold text-green-900">
                   ₹{(comparisonData.summary.ownEquipment.cost / 100000).toFixed(1)}L
                 </span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-2">
-                <div className="bg-green-500 h-2 rounded-full" style={{ width: '57%' }}></div>
+                <div className="bg-[#059669] h-2 rounded-full" style={{ width: '57%' }}></div>
               </div>
             </div>
             <div className="p-3 bg-gray-50 rounded-lg">

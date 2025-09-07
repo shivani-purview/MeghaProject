@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Shield, AlertTriangle, MapPin, Eye, Filter, ChevronDown, ChevronUp, Check, Search, ExternalLink, ArrowUpDown, ChevronLeft, ChevronRight, BarChart, Download } from 'lucide-react';
+import { Shield, AlertTriangle, MapPin, Eye, Filter, ChevronDown, ChevronUp, Check, Search, ExternalLink, ArrowUpDown, BarChart, Download } from 'lucide-react';
+import Pagination from '../../CommonComponents/Pagination';
 
 const ConfirmedThefts = ({ 
   confirmedData, 
@@ -31,7 +32,6 @@ const ConfirmedThefts = ({
     if (typeof row?.originalBackendData?.isResolved === 'boolean') {
       return row.originalBackendData.isResolved === false;
     }
-    // Fallback to status if boolean is not present
     return row?.status !== 'resolved';
   };
 
@@ -130,7 +130,6 @@ const ConfirmedThefts = ({
 
   const convertUTCToIST = (utcDateStr) => {
     if (!utcDateStr || utcDateStr === 'NA') return 'NA';
-    // Support "YYYY-MM-DD HH:mm:ss" by converting to ISO-like string
     const iso = utcDateStr.includes('T') ? utcDateStr : utcDateStr.replace(' ', 'T');
     const d = new Date(iso + 'Z');
     if (Number.isNaN(d.getTime())) return utcDateStr;
@@ -287,7 +286,7 @@ const ConfirmedThefts = ({
           <button 
             onClick={() => setShowExportModal(true)}
             disabled={allFilteredThefts.length === 0}
-            className="flex items-center space-x-2 px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
+            className="flex items-center space-x-2 px-4 py-2 bg-[#059669] hover:bg-green-800 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors text-sm font-medium"
           >
             <Download className="w-4 h-4" />
             <span>Export ({allFilteredThefts.length})</span>
@@ -295,74 +294,19 @@ const ConfirmedThefts = ({
         </div>
       </div>
 
-      {/* Pagination Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
-        <div className="flex items-center space-x-2">
-          <span className="text-sm text-gray-700">Records per page:</span>
-          <select
-            value={recordsPerPage}
-            onChange={(e) => setRecordsPerPage(Number(e.target.value))}
-            className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
-        </div>
-        
-        {totalPages > 1 && (
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-              disabled={currentPage === 1}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Previous</span>
-            </button>
-            
-            <div className="flex items-center space-x-1">
-              {[...Array(totalPages)].map((_, index) => {
-                const page = index + 1;
-                if (
-                  page === 1 ||
-                  page === totalPages ||
-                  (page >= currentPage - 1 && page <= currentPage + 1)
-                ) {
-                  return (
-                    <button
-                      key={page}
-                      onClick={() => setCurrentPage(page)}
-                      className={`px-3 py-1 text-sm rounded ${
-                        currentPage === page
-                          ? 'bg-red-500 text-white'
-                          : 'border border-gray-300 hover:bg-gray-50'
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  );
-                } else if (
-                  page === currentPage - 2 ||
-                  page === currentPage + 2
-                ) {
-                  return <span key={page} className="px-2 text-sm text-gray-500">...</span>;
-                }
-                return null;
-              })}
-            </div>
-            
-            <button
-              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-              disabled={currentPage === totalPages}
-              className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 flex items-center space-x-1"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+      {/* Records Per Page */}
+      <div className="flex items-center space-x-2">
+        <span className="text-sm text-gray-700">Records per page:</span>
+        <select
+          value={recordsPerPage}
+          onChange={(e) => setRecordsPerPage(Number(e.target.value))}
+          className="px-3 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-red-500 focus:border-transparent"
+        >
+          <option value={5}>5</option>
+          <option value={10}>10</option>
+          <option value={25}>25</option>
+          <option value={50}>50</option>
+        </select>
       </div>
 
       {/* Confirmed Thefts Table (Unresolved Only) */}
@@ -493,7 +437,6 @@ const ConfirmedThefts = ({
                           <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold capitalize shadow-sm ${getStatusColor(theft.status, theft)}`}>
                             {isUnresolved(theft) ? 'Action Pending' : 'Resolved'}
                           </span>
-                          {/* Optional: Show the backend flag explicitly */}
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                             Resolved: {String(!isUnresolved(theft))}
                           </span>
@@ -543,7 +486,7 @@ const ConfirmedThefts = ({
                               <div className="space-y-4">
                                 <div className="bg-green-50 border border-green-200 rounded-lg p-3">
                                   <div className="flex">
-                                    <span className="text-sm font-medium text-green-600 w-24">Comments:</span>
+                                    <span className="text-sm font-medium text-green-900 w-24">Comments:</span>
                                     <span className="text-sm text-green-800 font-medium">{theft.comments}</span>
                                   </div>
                                 </div>
@@ -561,7 +504,7 @@ const ConfirmedThefts = ({
                                   />
                                   <button 
                                     onClick={() => handleResolveTheftClick(theft.id)}
-                                    className="mt-3 px-4 py-2 bg-green-500 hover:bg-green-600 text-white text-sm font-medium rounded-lg transition-all duration-200 flex items-center space-x-2 shadow-md hover:shadow-lg"
+                                    className="mt-3 px-4 py-2 bg-[#059669] hover:bg-green-800 text-white text-sm font-medium rounded-lg transition-all duration-200 flex items-center space-x-2 shadow-md hover:shadow-lg"
                                   >
                                     <Check className="w-4 h-4" />
                                     <span>Resolve Case</span>
@@ -581,19 +524,14 @@ const ConfirmedThefts = ({
         )}
       </div>
 
-      {/* Pagination Info */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-gray-700">
-            Showing <span className="font-medium">{startIndex + 1}</span> to{' '}
-            <span className="font-medium">{Math.min(endIndex, allFilteredThefts.length)}</span> of{' '}
-            <span className="font-medium">{allFilteredThefts.length}</span> results
-          </p>
-          <p className="text-sm text-gray-500">
-            Page {currentPage} of {totalPages}
-          </p>
-        </div>
-      )}
+      {/* Pagination Component */}
+      <Pagination
+        currentPage={currentPage}
+        pageSize={recordsPerPage}
+        totalItems={allFilteredThefts.length}
+        onPageChange={setCurrentPage}
+        itemName="thefts"
+      />
 
       {/* Export Modal */}
       {showExportModal && (
