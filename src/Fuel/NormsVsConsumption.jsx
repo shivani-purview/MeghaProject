@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -133,6 +133,14 @@ const NormsVsConsumption = () => {
   const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
   const [isExporting, setIsExporting] = useState(false);
 
+  // Performance filter
+  const [selectedPerformance, setSelectedPerformance] = useState('all');
+
+  // Refs for scrolling
+  const overviewChartsRef = useRef(null);
+  const drilldownChartsRef = useRef(null);
+  const tableRef = useRef(null);
+
   // Helpers
   const formatDateForInput = (date) => date.toISOString().split('T')[0];
   const getYesterdayISO = () => {
@@ -154,6 +162,34 @@ const NormsVsConsumption = () => {
     } catch {
       return dateStr;
     }
+  };
+
+const scrollToKMPLChart = () => {
+    if (chartType !== 'kmpl' && chartType !== 'both') {
+      setChartType('both'); // Ensure both charts are visible to find KMPL
+    }
+    setTimeout(() => {
+      const kmplChart = document.querySelector('#kmpl-chart');
+      if (kmplChart) {
+        kmplChart.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        overviewChartsRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }
+    }, 100);
+  };
+
+  const scrollToLPHChart = () => {
+    if (chartType !== 'lph' && chartType !== 'both') {
+      setChartType('both'); // Ensure both charts are visible to find LPH
+    }
+    setTimeout(() => {
+      const lphChart = document.querySelector('#lph-chart');
+      if (lphChart) {
+        lphChart.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        overviewChartsRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }
+    }, 100);
   };
 
   // Inclusive “days” count for banner
@@ -413,6 +449,16 @@ const NormsVsConsumption = () => {
       );
     }
 
+    if (selectedPerformance !== 'all') {
+      const threshold = 0.5;
+      allData = allData.filter(item => {
+        const variance = parseFloat(item.varianceValue);
+        if (selectedPerformance === 'under') return variance < -threshold;
+        if (selectedPerformance === 'well') return Math.abs(variance) <= threshold;
+        if (selectedPerformance === 'over') return variance > threshold;
+      });
+    }
+
     if (sortField) {
       allData.sort((a, b) => {
         let aVal = a[sortField];
@@ -438,7 +484,7 @@ const NormsVsConsumption = () => {
     const startIndex = (currentPage - 1) * recordsPerPage;
     const endIndex = startIndex + recordsPerPage;
     return filtered.slice(startIndex, endIndex);
-  }, [varianceData, selectedCategory, searchQuery, sortField, sortDirection, currentPage, recordsPerPage, selectedCategoryForDrillDown, showTopPerformers, selectedVehicleForFilter]);
+  }, [varianceData, selectedCategory, searchQuery, sortField, sortDirection, currentPage, recordsPerPage, selectedCategoryForDrillDown, showTopPerformers, selectedVehicleForFilter, selectedPerformance]);
 
   const totalPages = Math.ceil(getFilteredData().length / recordsPerPage);
 
@@ -455,6 +501,7 @@ const NormsVsConsumption = () => {
     setShowTopPerformers(true);
     setSelectedVehicleForFilter(null);
     setCurrentPage(1);
+    setTimeout(() => drilldownChartsRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
   };
 
   const chartClickToVehicle = (evt, chart) => {
@@ -467,6 +514,7 @@ const NormsVsConsumption = () => {
     setShowTopPerformers(false);
     setSearchQuery('');
     setCurrentPage(1);
+    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
   };
 
   const backToCategoryView = () => {
@@ -490,6 +538,7 @@ const NormsVsConsumption = () => {
     setSelectedVehicleForFilter(null);
     setSelectedCategory('all');
     setSearchQuery('');
+    setSelectedPerformance('all');
     setCurrentPage(1);
   };
 
@@ -567,7 +616,8 @@ useEffect(() => {
   sortDirection,
   selectedCategoryForDrillDown,
   showTopPerformers,
-  selectedVehicleForFilter
+  selectedVehicleForFilter,
+  selectedPerformance
 ]);
 
   const clearDateFilter = (e) => {
@@ -985,37 +1035,45 @@ useEffect(() => {
 
       {!loading && !error && (
         <>
-          {/* Summary Cards */}
+          {/* Summary Cards - Always show all cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            {(chartType === 'both' || chartType === 'kmpl') && (
-              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <p className="text-sm font-medium text-blue-600 mb-2">KMPL Records</p>
-                    <p className="text-3xl font-bold text-blue-900">{performanceMetrics.kmplTotal}</p>
-                  </div>
-                  <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
-                    <Truck className="w-7 h-7 text-white" />
-                  </div>
+            {/* KMPL Records Card */}
+            <div 
+              onClick={scrollToKMPLChart}
+              className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <p className="text-sm font-medium text-blue-600 mb-2">KMPL Records</p>
+                  <p className="text-3xl font-bold text-blue-900">{performanceMetrics.kmplTotal}</p>
+                </div>
+                <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <Truck className="w-7 h-7 text-white" />
                 </div>
               </div>
-            )}
+            </div>
 
-            {(chartType === 'both' || chartType === 'lph') && (
-              <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <p className="text-sm font-medium text-green-900 mb-2">LPH Records</p>
-                    <p className="text-3xl font-bold text-green-900">{performanceMetrics.lphTotal}</p>
-                  </div>
-                  <div className="w-14 h-14 bg-[#059669] rounded-xl flex items-center justify-center shadow-lg">
-                    <Activity className="w-7 h-7 text-white" />
-                  </div>
+            {/* LPH Records Card */}
+            <div 
+              onClick={scrollToLPHChart}
+              className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <p className="text-sm font-medium text-green-900 mb-2">LPH Records</p>
+                  <p className="text-3xl font-bold text-green-900">{performanceMetrics.lphTotal}</p>
+                </div>
+                <div className="w-14 h-14 bg-[#059669] rounded-xl flex items-center justify-center shadow-lg">
+                  <Activity className="w-7 h-7 text-white" />
                 </div>
               </div>
-            )}
+            </div>
 
-            <div className="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl p-6 border border-orange-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+            {/* Current View Card */}
+            <div 
+              onClick={() => tableRef.current?.scrollIntoView({ behavior: 'smooth' })}
+              className="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl p-6 border border-orange-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+            >
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-orange-600 mb-2">Current View</p>
@@ -1031,49 +1089,69 @@ useEffect(() => {
               </div>
             </div>
 
-            {(chartType === 'both' || chartType === 'lph') && (
-              <div className="bg-yellow-50  rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-md font-medium">
-                    <span className="flex items-center text-red-600">
-                      <ThumbsDown className="w-4 h-4 mr-1" />
-                      Under Performing
-                    </span>
-                    <span className="font-semibold text-red-700">
-                      {chartType === 'lph' ? 
-                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) < -0.5).length :
-                        performanceMetrics.underPerforming}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-md font-medium">
-                    <span className="flex items-center text-gray-600">
-                      <Minus className="w-4 h-4 m-1" />
-                      Well Performing
-                    </span>
-                    <span className="font-semibold text-gray-700">
-                      {chartType === 'lph' ? 
-                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) >= -0.5 && parseFloat(item.varianceValue) <= 0.5).length :
-                        performanceMetrics.wellPerforming}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-md font-medium">
-                    <span className="flex items-center text-green-900">
-                      <ThumbsUp className="w-4 h-4 m-1" />
-                      Over Performing
-                    </span>
-                    <span className="font-semibold text-green-700">
-                      {chartType === 'lph' ? 
-                        (varianceData.lph || []).filter(item => parseFloat(item.varianceValue) > 0.5).length :
-                        performanceMetrics.overPerforming}
-                    </span>
-                  </div>
-                </div>
+            {/* Performance Metrics Card */}
+            <div className="bg-yellow-50 rounded-xl p-6 border border-green-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+              <div className="space-y-2">
+                <button 
+                  onClick={() => {
+                    setSelectedPerformance('under');
+                    setShowTopPerformers(false);
+                    setSelectedCategoryForDrillDown(null);
+                    setSelectedVehicleForFilter(null);
+                    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+                  }}
+                  className="w-full flex items-center justify-between text-sm font-medium hover:bg-red-100 rounded p-1 transition-colors"
+                >
+                  <span className="flex items-center text-red-600">
+                    <ThumbsDown className="w-4 h-4 mr-1" />
+                    Under Performing
+                  </span>
+                  <span className="font-semibold text-red-700">
+                    {performanceMetrics.underPerforming}
+                  </span>
+                </button>
+                <button 
+                  onClick={() => {
+                    setSelectedPerformance('well');
+                    setShowTopPerformers(false);
+                    setSelectedCategoryForDrillDown(null);
+                    setSelectedVehicleForFilter(null);
+                    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+                  }}
+                  className="w-full flex items-center justify-between text-sm font-medium hover:bg-gray-100 rounded p-1 transition-colors"
+                >
+                  <span className="flex items-center text-gray-600">
+                    <Minus className="w-4 h-4 m-1" />
+                    Well Performing
+                  </span>
+                  <span className="font-semibold text-gray-700">
+                    {performanceMetrics.wellPerforming}
+                  </span>
+                </button>
+                <button 
+                  onClick={() => {
+                    setSelectedPerformance('over');
+                    setShowTopPerformers(false);
+                    setSelectedCategoryForDrillDown(null);
+                    setSelectedVehicleForFilter(null);
+                    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+                  }}
+                  className="w-full flex items-center justify-between text-sm font-medium hover:bg-green-100 rounded p-1 transition-colors"
+                >
+                  <span className="flex items-center text-green-900">
+                    <ThumbsUp className="w-4 h-4 m-1" />
+                    Over Performing
+                  </span>
+                  <span className="font-semibold text-green-700">
+                    {performanceMetrics.overPerforming}
+                  </span>
+                </button>
               </div>
-            )}
+            </div>
           </div>
 
-          {/* Filters banner */}
-          {(selectedCategoryForDrillDown || selectedVehicleForFilter || searchQuery || selectedCategory !== 'all') && (
+          {/* Filters Banner - Unchanged */}
+          {(selectedCategoryForDrillDown || selectedVehicleForFilter || searchQuery || selectedCategory !== 'all' || selectedPerformance !== 'all') && (
             <div className="mb-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200 rounded-lg">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center space-x-3">
@@ -1097,6 +1175,11 @@ useEffect(() => {
                     {searchQuery && (
                       <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
                         🔍 Search: "{searchQuery}"
+                      </span>
+                    )}
+                    {selectedPerformance !== 'all' && (
+                      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                        📊 Performance: {selectedPerformance.charAt(0).toUpperCase() + selectedPerformance.slice(1)} Performing
                       </span>
                     )}
                   </div>
@@ -1135,12 +1218,11 @@ useEffect(() => {
             </div>
           )}
 
-          {/* Charts */}
+          {/* Charts - Add IDs for specific navigation */}
           {!selectedCategoryForDrillDown ? (
-            // ✅ Always stacked vertically when showing both charts
-            <div className="grid grid-cols-1 gap-8 mb-8">
+            <div ref={overviewChartsRef} className="grid grid-cols-1 gap-8 mb-8">
               {(chartType === 'both' || chartType === 'kmpl') && kmplChartData && (
-                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
+                <div id="kmpl-chart" className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
                     <Truck className="w-5 h-5 mr-2 text-blue-600" />
                     KMPL Analysis
@@ -1159,7 +1241,7 @@ useEffect(() => {
               )}
 
               {(chartType === 'both' || chartType === 'lph') && lphChartData && (
-                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
+                <div id="lph-chart" className="bg-white p-6 rounded-xl border border-gray-200 shadow-lg">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
                     <Activity className="w-5 h-5 mr-2 text-green-900" />
                     LPH Analysis
@@ -1178,10 +1260,9 @@ useEffect(() => {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <div ref={drilldownChartsRef} className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
               {(() => {
                 const drillDownData = getDrillDownData(selectedCategoryForDrillDown, drillDownType);
-
                 // dynamic y-axes for drilldowns
                 const overVals = drillDownData.overPerforming.datasets[0].data.map(Number);
                 const underVals = drillDownData.underPerforming.datasets[0].data.map(Number);
@@ -1373,7 +1454,7 @@ useEffect(() => {
           </div>
 
           {/* Data Table */}
-          <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+          <div ref={tableRef} className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
             {filteredData.length === 0 ? (
               <div className="p-12 text-center">
                 <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
@@ -1557,60 +1638,6 @@ useEffect(() => {
           </div>
 
           {/* Pagination */}
-          {/* {totalPages > 1 && (
-            <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
-              <div className="text-sm text-gray-600">
-                Showing {((currentPage - 1) * recordsPerPage) + 1} to {Math.min(currentPage * recordsPerPage, filteredData.length)} of {filteredData.length} results
-              </div>
-              
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className="flex items-center px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4 mr-1" />
-                  Previous
-                </button>
-                
-                <div className="flex items-center space-x-1">
-                  {[...Array(Math.min(5, totalPages))].map((_, i) => {
-                    let pageNum;
-                    if (totalPages <= 5) pageNum = i + 1;
-                    else if (currentPage <= 3) pageNum = i + 1;
-                    else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
-                    else pageNum = currentPage - 2 + i;
-                    
-                    return (
-                      <button
-                        type="button"
-                        key={pageNum}
-                        onClick={() => setCurrentPage(pageNum)}
-                        className={`px-3 py-2 text-sm rounded-lg transition-colors ${
-                          currentPage === pageNum
-                            ? 'bg-blue-500 text-white'
-                            : 'border border-gray-300 hover:bg-gray-50'
-                        }`}
-                      >
-                        {pageNum}
-                      </button>
-                    );
-                  })}
-                </div>
-                
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className="flex items-center px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  Next
-                  <ChevronRight className="w-4 h-4 ml-1" />
-                </button>
-              </div>
-            </div>
-          )} */}
 
             <Pagination
     currentPage={currentPage}

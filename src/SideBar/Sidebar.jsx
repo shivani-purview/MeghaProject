@@ -16,6 +16,7 @@ import {
   MapPin,
   FileText,
   LogOut,
+  OctagonMinus ,
   HelpCircle
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -85,7 +86,8 @@ const Sidebar = ({ onLogout }) => {
         { label: 'Fuel Issue', name: 'Fuel Issue', icon: Fuel, path: '/dashboard/fuel/fuel-issue' },
         { label: 'Fuel Level', name: 'Fuel Level in the Tank', icon: Fuel, path: '/dashboard/fuel/fuel-level' },
         // { label: 'Hire vs Own', name: 'Hire Vs Own Comparison(For Same Kind of Equipment)', icon: BarChart3, path: '/dashboard/fuel/hire-vs-own' },
-        { label: 'FDMS', name: 'FDMS', icon: BarChart3, path: '/dashboard/fuel/fdms' }
+        { label: 'FDMS', name: 'FDMS', icon: BarChart3, path: '/dashboard/fuel/fdms' },
+        { label: 'Alerts', name: 'Alerts', icon: AlertTriangle, path: '/dashboard/fuel/alerts' }
       ]
     },
     {
@@ -96,6 +98,7 @@ const Sidebar = ({ onLogout }) => {
         { label: 'Util vs Avail.', name: 'Utilization Vs. Availability', icon: Activity, path: '/dashboard/utilization/vs-availability' },
         { label: 'Daily Logs', name: 'Daily Log details for Own & Hire Equipment', icon: FileText, path: '/dashboard/utilization/daily-log' },
         { label: 'Idle Reason', name: 'Reason for Idle', icon: Clock, path: '/dashboard/utilization/idle-reason' },
+        { label: 'Vehicle Aging', name: 'Reason for Aging', icon: OctagonMinus , path: '/dashboard/utilization/aging' },
         //{ label: 'Hire vs Own', name: 'Hire Vs Own Comparison', icon: BarChart3, path: '/dashboard/utilization/hire-vs-own' },
         //{ label: 'Surplus', name: 'Surplus', icon: BarChart3, path: '/dashboard/utilization/surplus' },
         //{ label: 'Reports', name: 'Utilisation Reports for requested periods for Own and Hire Equipment', icon: FileText, path: '/dashboard/utilization/reports' }

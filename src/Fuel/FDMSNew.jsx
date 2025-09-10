@@ -34,7 +34,6 @@ const FDMSNew = () => {
     return `${yy}-${mm}-${dd}`;
   };
 
-  // Avoid UTC coercion on YYYY-MM-DD by pinning to local midnight
   const toLocalDate = (s) => (s ? new Date(`${s}T00:00:00`) : null);
 
   const getYesterdayIso = () => {
@@ -47,7 +46,7 @@ const FDMSNew = () => {
   const pickPresetRange = (preset) => {
     const end = new Date();
     end.setHours(0, 0, 0, 0);
-    end.setDate(end.getDate() - 1); // yesterday (local)
+    end.setDate(end.getDate() - 1);
     const start = new Date(end);
     if (preset === 'past7days') start.setDate(end.getDate() - 6);
     else if (preset === 'past30days') start.setDate(end.getDate() - 29);
@@ -57,7 +56,6 @@ const FDMSNew = () => {
 
   const yesterdayIso = useMemo(() => getYesterdayIso(), []);
 
-  // If backend expects DD MM YYYY instead of ISO, flip this to true or implement conversion in the API layer
   const USE_API_DDMMYYYY = false;
   const toDdMmYyyy = (iso) => {
     if (!iso) return '';
@@ -66,7 +64,6 @@ const FDMSNew = () => {
   };
   const mapDateForApi = (iso) => (USE_API_DDMMYYYY ? toDdMmYyyy(iso) : iso);
 
-  // Safe timestamp for filenames (avoid : and .)
   const safeStamp = () =>
     new Date()
       .toISOString()
@@ -77,7 +74,7 @@ const FDMSNew = () => {
   const MAX_EXPORT_ROWS = 1000;
 
   // ---- Global filters ----
-  const [dateRange, setDateRange] = useState('past7days'); // 'past7days' | 'past30days' | 'past90days' | 'custom'
+  const [dateRange, setDateRange] = useState('past7days');
   const [showCustomCalendar, setShowCustomCalendar] = useState(false);
   const [customFromDate, setCustomFromDate] = useState('');
   const [customToDate, setCustomToDate] = useState('');
@@ -87,17 +84,18 @@ const FDMSNew = () => {
   const [appliedFrom, setAppliedFrom] = useState(initial.from);
   const [appliedTo, setAppliedTo] = useState(initial.to);
 
-  const [ownedFilter, setOwnedFilter] = useState('both'); // both | own | hired
-  const [tagFilter, setTagFilter] = useState('both'); // both | rfid | master
+  const [ownedFilter, setOwnedFilter] = useState('both');
+  const [tagFilter, setTagFilter] = useState('both');
 
   // ---- Navigation ----
-  const [selectedView, setSelectedView] = useState('dashboard'); // 'dashboard' | 'pumps'
+  const [selectedView, setSelectedView] = useState('dashboard');
 
   // pump filter
   const [pumpFilter, setPumpFilter] = useState('all');
 
   // ---- Scroll-preservation helper ----
   const scrollYRef = useRef(0);
+  const tableRef = useRef(null); // Added for explicit table scrolling
   const preserveScroll = (mutate, after) => {
     scrollYRef.current = window.scrollY || document.documentElement.scrollTop || 0;
     mutate();
@@ -107,7 +105,7 @@ const FDMSNew = () => {
     });
   };
 
-  // IST formatter (UTC -> IST)
+  // IST formatter
   const toIst = (iso) => {
     if (!iso) return 'N/A';
     try {
@@ -146,7 +144,7 @@ const FDMSNew = () => {
 
   const handleDateRangeChange = (which, val) => {
     if (!val) return;
-    if (val > yesterdayIso) return; // clamp to yesterday
+    if (val > yesterdayIso) return;
     if (which === 'from') {
       setCustomFromDate(val);
       if (customToDate && toLocalDate(val) > toLocalDate(customToDate)) setCustomToDate(val);
@@ -202,7 +200,6 @@ const FDMSNew = () => {
   // ---- Helpers ----
   const parseTerminalForCard = (desc = '') => {
     const s = String(desc || '');
-    // Extract DTxx (before '(') and remove spaces (DT 01 -> DT01)
     const idMatch = s.match(/^\s*([A-Za-z0-9 ]+?)(?=\(|$)/);
     let pumpId = idMatch?.[1] ?? (s || 'N/A');
     pumpId = String(pumpId).replace(/\s+/g, '');
@@ -211,7 +208,7 @@ const FDMSNew = () => {
     return { pumpId, pumpName };
   };
 
-  // ---- Fetch on applied range only (debounced, parallel, cleanup-safe) ----
+  // ---- Fetch on applied range ----
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(async () => {
@@ -239,7 +236,6 @@ const FDMSNew = () => {
 
         if (cancelled) return;
 
-        // Stats
         if (statsRes.status === 'fulfilled') {
           setFdmsStats(statsRes.value || null);
         } else {
@@ -248,7 +244,6 @@ const FDMSNew = () => {
         }
         setStatsLoading(false);
 
-        // Counts
         if (countsRes.status === 'fulfilled') {
           const c = countsRes.value || {};
           setOwnedCount(Number(c?.ownedDistinct || 0));
@@ -260,7 +255,6 @@ const FDMSNew = () => {
         }
         setCountsLoading(false);
 
-        // Transactions
         if (txRes.status === 'fulfilled') {
           const rows = Array.isArray(txRes.value) ? txRes.value : [];
           setVehicleWiseRows(rows);
@@ -270,7 +264,6 @@ const FDMSNew = () => {
         }
         setTxLoading(false);
 
-        // Pumps
         if (pumpsRes.status === 'fulfilled') {
           const rows = Array.isArray(pumpsRes.value) ? pumpsRes.value : [];
           const mapped = rows.map((r) => {
@@ -326,8 +319,8 @@ const FDMSNew = () => {
       return {
         _idx: idx,
         vehicleNumber: vehicleNo,
-        pump: pumpId, // short id (DT01)
-        pumpFull: r?.terminalDescription || 'N/A', // full label for table
+        pump: pumpId,
+        pumpFull: r?.terminalDescription || 'N/A',
         card: isMaster ? 'Master' : 'RFID',
         fuel: Number(r?.totalTransQuantity || 0),
         txTimeUtc: utcIso,
@@ -336,7 +329,7 @@ const FDMSNew = () => {
     });
   }, [vehicleWiseRows]);
 
-  // Apply global tag filter (affects KPIs & table; charts show both series)
+  // Apply global tag filter
   const globallyTagFilteredTx = useMemo(() => {
     if (tagFilter === 'rfid') return mappedTransactions.filter((t) => t.card === 'RFID');
     if (tagFilter === 'master') return mappedTransactions.filter((t) => t.card === 'Master');
@@ -355,13 +348,11 @@ const FDMSNew = () => {
     return { qty: rfQty + mcQty, count: rfCount + mcCount };
   }, [rfQty, rfCount, mcQty, mcCount, tagFilter]);
 
-  // Zero-out subtotals based on RFID/Master filter
   const displayRfQty = tagFilter === 'master' ? 0 : rfQty;
   const displayMcQty = tagFilter === 'rfid' ? 0 : mcQty;
   const displayRfCount = tagFilter === 'master' ? 0 : rfCount;
   const displayMcCount = tagFilter === 'rfid' ? 0 : mcCount;
 
-  // Active vehicles headline and subtotals per Owned/Hired filter
   const activeVehiclesDisplay = useMemo(() => {
     if (ownedFilter === 'own') return ownedCount;
     if (ownedFilter === 'hired') return hiredCount;
@@ -382,7 +373,6 @@ const FDMSNew = () => {
         </div>
 
         <div className="flex items-center flex-wrap gap-3 mb-3 w-full">
-          {/* LEFT: Navigation */}
           <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
             {[
               { id: 'dashboard', label: 'Dashboard' },
@@ -406,7 +396,6 @@ const FDMSNew = () => {
             ))}
           </div>
 
-          {/* MIDDLE: Owned/Hired + Tag pills */}
           <div className="flex items-center gap-3">
             <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1">
               {['both', 'own', 'hired'].map((v) => (
@@ -449,7 +438,6 @@ const FDMSNew = () => {
             </div>
           </div>
 
-          {/* FAR RIGHT: Date select + inline Edit button (when custom applied) */}
           <div className="ml-auto flex items-center gap-2">
             <select
               value={dateRange}
@@ -561,7 +549,6 @@ const FDMSNew = () => {
   // ---- KPI Cards ----
   const Kpis = () => (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-6">
-      {/* Total Fuel */}
       <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl shadow-lg text-white p-4 lg:p-6">
         <div className="flex items-center justify-between">
           <div className="flex-1">
@@ -580,7 +567,6 @@ const FDMSNew = () => {
         </div>
       </div>
 
-      {/* Active Vehicles */}
       <div className="bg-[#059669] rounded-xl shadow-lg text-white p-4 lg:p-6">
         <div className="flex items-center justify-between">
           <div className="flex-1">
@@ -597,7 +583,6 @@ const FDMSNew = () => {
         </div>
       </div>
 
-      {/* Total Transactions */}
       <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl shadow-lg text-white p-4 lg:p-6">
         <div className="flex items-center justify-between">
           <div className="flex-1">
@@ -616,9 +601,8 @@ const FDMSNew = () => {
     </div>
   );
 
-  // ======== Charts (values via datalabels) ========
+  // ======== Charts ========
   const ChartsSection = React.memo(function ChartsSection() {
-    // Prepare pump-wise arrays (numeric-aware sort)
     const { labels, rfidQtyArr, masterQtyArr, rfidTxArr, masterTxArr } = useMemo(() => {
       const sorted = [...pumpList].sort((a, b) =>
         String(a.pumpId).localeCompare(String(b.pumpId), undefined, { numeric: true })
@@ -683,7 +667,6 @@ const FDMSNew = () => {
       [labels, rfidTxArr, masterTxArr]
     );
 
-    // Datalabels: clamp to canvas; show value+percent for Qty bars
     const datalabelsBarQty = useMemo(
       () => ({
         anchor: 'end',
@@ -784,10 +767,13 @@ const FDMSNew = () => {
     const onQtyBarClick = (e) => {
       const els = getElementAtEvent(qtyBarRef.current, e);
       if (els && els.length) {
-        const idx = els[0].index; // keep as-is per your current usage
+        const idx = els[0].index;
         const label = labels[idx];
         if (label) {
-          preserveScroll(() => setPumpFilter(label));
+          preserveScroll(() => {
+            setPumpFilter(label);
+            setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+          });
         }
       }
     };
@@ -798,17 +784,23 @@ const FDMSNew = () => {
         const idx = els[0].index;
         const label = labels[idx];
         if (label) {
-          preserveScroll(() => setPumpFilter(label));
+          preserveScroll(() => {
+            setPumpFilter(label);
+            setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+          });
         }
       }
     };
 
-    // Dynamic height based on number of pumps to avoid label overlap
     const dynamicHeight = Math.min(Math.max(360, (labels?.length || 0) * 28), 720);
+
+    // Calculate percentages and total for fuel dispensed
+    const totalQty = totalRFIDQty + totalMasterQty;
+    const rfidQtyPercent = totalQty ? Math.round((totalRFIDQty / totalQty) * 100) : 0;
+    const masterQtyPercent = totalQty ? Math.round((totalMasterQty / totalQty) * 100) : 0;
 
     return (
       <div className="grid grid-cols-1 2xl:grid-cols-3 gap-6 mb-8">
-        {/* Bar: Dispensed per pump */}
         <div className="2xl:col-span-2 bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-800 mb-3">Pump-wise Fuel Dispensed (RFID vs Master)</h3>
           <div style={{ height: dynamicHeight }}>
@@ -829,9 +821,24 @@ const FDMSNew = () => {
           <p className="mt-2 text-xs text-gray-500">Tip: Click a bar to filter the Live Transaction Feed by that pump.</p>
         </div>
 
-        {/* Pie: Overall share (Quantity) */}
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
-          <h3 className="text-sm font-semibold text-gray-800 mb-3">Overall Share — Fuel Dispensed</h3>
+          <div className='flex justify-between items-start mt-2'>
+            <h3 className="text-sm font-semibold text-gray-800 mb-3">Overall Share — Fuel Dispensed</h3>
+          <div className="mb-4 text-sm text-gray-700">
+            <div className="flex justify-between">
+              <span className='font-semibold'>RFID:</span>
+              <span className="font-medium">{totalRFIDQty.toLocaleString()} L ({rfidQtyPercent}%)</span>
+            </div>
+            <div className="flex justify-between">
+              <span className='font-semibold'>Master:</span>
+              <span className="font-medium">{totalMasterQty.toLocaleString()} L ({masterQtyPercent}%)</span>
+            </div>
+            <div className="flex justify-between mt-2">
+              <span className="font-semibold">Total:</span>
+              <span className="font-semibold">{totalQty.toLocaleString()} L (100%)</span>
+            </div>
+          </div>
+          </div>
           <div style={{ height: 320 }}>
             <Pie
               data={pieQtyData}
@@ -844,7 +851,6 @@ const FDMSNew = () => {
           </div>
         </div>
 
-        {/* Bar: Transactions per pump */}
         <div className="2xl:col-span-2 bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-800 mb-3">Pump-wise Transactions (RFID vs Master)</h3>
           <div style={{ height: dynamicHeight }}>
@@ -865,7 +871,6 @@ const FDMSNew = () => {
           <p className="mt-2 text-xs text-gray-500">Tip: Click a bar to filter the Live Transaction Feed by that pump.</p>
         </div>
 
-        {/* Pie: Overall share (Transactions) */}
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-800 mb-3">Overall Share — Transactions</h3>
           <div style={{ height: 320 }}>
@@ -883,40 +888,35 @@ const FDMSNew = () => {
     );
   });
 
-  // ---- Live Transactions (toolbar OUTSIDE card + table card) ----
+  // ---- Live Transactions ----
   const TransactionsTable = () => {
     const [sortOrder, setSortOrder] = useState('desc');
     const [page, setPage] = useState(1);
     const pageSize = 10;
-
-    // NEW: vehicle-number-only search
     const [vehicleSearch, setVehicleSearch] = useState('');
-
-    // Export modal state
     const [showExportModal, setShowExportModal] = useState(false);
     const [selectedExportFormat, setSelectedExportFormat] = useState('csv');
     const [isExporting, setIsExporting] = useState(false);
 
-    // Pump options derived from pumpList so pills show clean DTxx and remain stable
     const pumpOptions = useMemo(() => {
-      const ids = (pumpList || []).map((p) => String(p.pumpId)).filter(Boolean);
-      const uniq = Array.from(new Set(ids));
-      uniq.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-      return ['all', ...uniq];
+      const pumps = (pumpList || []).map((p) => ({
+        pumpId: String(p.pumpId || 'N/A'),
+        pumpName: String(p.pumpName || p.pumpId || 'N/A'),
+      }));
+      const uniq = Array.from(new Map(pumps.map(p => [p.pumpId, p])).values());
+      uniq.sort((a, b) => a.pumpId.localeCompare(b.pumpId, undefined, { numeric: true }));
+      return [{ pumpId: 'all', pumpName: 'All' }, ...uniq];
     }, [pumpList]);
 
-    // If current pumpFilter isn’t in options (e.g., after refresh), fall back to 'all'
     useEffect(() => {
-      if (pumpFilter !== 'all' && !pumpOptions.includes(pumpFilter)) {
+      if (pumpFilter !== 'all' && !pumpOptions.some(opt => opt.pumpId === pumpFilter)) {
         setPumpFilter('all');
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pumpOptions]);
+    }, [pumpOptions, pumpFilter]);
 
     const tableFiltered = useMemo(() => {
       let rows = globallyTagFilteredTx;
 
-      // vehicle number search (case-insensitive substring)
       const term = vehicleSearch.trim().toLowerCase();
       if (term) {
         rows = rows.filter((r) => (r.vehicleNumber || '').toLowerCase().includes(term));
@@ -939,7 +939,6 @@ const FDMSNew = () => {
 
     const toggleSort = () => setSortOrder((s) => (s === 'asc' ? 'desc' : 'asc'));
 
-    // --- Export helpers ---
     const downloadFile = (blob, filename) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -1086,13 +1085,12 @@ const FDMSNew = () => {
       }
     };
 
-useEffect(() => {
-  const pages = Math.max(1, Math.ceil(tableFiltered.length / pageSize));
-  if (page > pages) setPage(pages);
-  if (page < 1) setPage(1);
-}, [tableFiltered.length, pageSize, page]);
+    useEffect(() => {
+      const pages = Math.max(1, Math.ceil(tableFiltered.length / pageSize));
+      if (page > pages) setPage(pages);
+      if (page < 1) setPage(1);
+    }, [tableFiltered.length, pageSize, page]);
 
-    
     const ExportModal = () => (
       <div className={`fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 ${showExportModal ? 'block' : 'hidden'}`}>
         <div className="bg-white rounded-lg p-6 w-96 max-w-md mx-4">
@@ -1168,45 +1166,43 @@ useEffect(() => {
 
     return (
       <>
-        {/* Toolbar OUTSIDE the table card */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3 flex-wrap">
             <h3 className="text-base font-semibold text-gray-900">Live Transaction Feed</h3>
-
-            {/* Pump filter pills */}
             <div className="flex items-center space-x-1 bg-gray-100 rounded-lg p-1 overflow-x-auto">
               {pumpOptions.map((opt) => (
                 <button
-                  key={opt}
+                  key={opt.pumpId}
                   type="button"
-                  onMouseDown={(e) => e.preventDefault()} // keep focus; prevents scroll jumps
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     preserveScroll(() => {
-                      setPumpFilter(opt);
+                      setPumpFilter(opt.pumpId);
                       setPage(1);
+                      setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
                     });
                   }}
-                  className={`px-3 py-2 rounded-md text-sm font-medium flex-shrink-0 transition-colors ${
-                    pumpFilter === opt ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                  className={`px-3 py-2 rounded-md text-sm font-medium flex-shrink-0 truncate max-w-xs transition-colors ${
+                    pumpFilter === opt.pumpId ? 'bg-white text-purple-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'
                   }`}
+                  title={opt.pumpName} // Tooltip for long names
                 >
-                  {opt === 'all' ? 'All' : opt}
+                  {opt.pumpName}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Vehicle number search */}
             <div className="relative">
               <input
                 type="text"
                 value={vehicleSearch}
                 onChange={(e) => {
                   setVehicleSearch(e.target.value);
-                  setPage(1); // reset paging when searching
+                  setPage(1);
                 }}
                 placeholder="Search vehicle number…"
                 className="w-56 px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
@@ -1230,7 +1226,6 @@ useEffect(() => {
               )}
             </div>
 
-            {/* Export button */}
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
@@ -1248,8 +1243,7 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* Table card */}
-        <div className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
+        <div ref={tableRef} className="bg-white border border-gray-200 rounded-lg overflow-hidden mb-8">
           <ExportModal />
 
           {txLoading && (
@@ -1317,22 +1311,19 @@ useEffect(() => {
             </table>
           </div>
 
-          {/* Pagination */}
-       
-  <Pagination
-    currentPage={currentPage}
-    pageSize={pageSize}
-    totalItems={totalRows}
-    onPageChange={(p) => preserveScroll(() => setPage(p))}
-    itemName="transactions"
-  />
-
+          <Pagination
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalItems={totalRows}
+            onPageChange={(p) => preserveScroll(() => setPage(p))}
+            itemName="transactions"
+          />
         </div>
       </>
     );
   };
 
-  // ---- Pump Status (export uses applied range) ----
+  // ---- Pump Status ----
   const PumpStatus = () => {
     const downloadFile = (blob, filename) => {
       const url = URL.createObjectURL(blob);
@@ -1367,18 +1358,18 @@ useEffect(() => {
             <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;">
               <div style="background:#eef2ff;border:1px solid #e0e7ff;border-radius:12px;padding:12px;">
                 <div style="font-size:12px;color:#3730a3;">Dispensed (range)</div>
-                <div style="font-size:18px;font-weight:800;color:#111827;margin-top:4px;">${Number(pump.todayDispensed||0).toLocaleString()} L</div>
+                <div style="font-size:18px;font-weight:800;color:#111827;margin-top:4px;">${Number(pump.todayDispensed || 0).toLocaleString()} L</div>
                 <div style="margin-top:8px;font-size:12px;color:#1f2937;">
-                  <div style="display:flex;justify-content:space-between;"><span>RFID</span><span style="font-weight:600;">${Number(pump.rfidQuantity||0).toLocaleString()} L</span></div>
-                  <div style="display:flex;justify-content:space-between;"><span>Master</span><span style="font-weight:600;">${Number(pump.masterCardQuantity||0).toLocaleString()} L</span></div>
+                  <div style="display:flex;justify-content:space-between;"><span>RFID</span><span style="font-weight:600;">${Number(pump.rfidQuantity || 0).toLocaleString()} L</span></div>
+                  <div style="display:flex;justify-content:space-between;"><span>Master</span><span style="font-weight:600;">${Number(pump.masterCardQuantity || 0).toLocaleString()} L</span></div>
                 </div>
               </div>
               <div style="background:#f3e8ff;border:1px solid #e9d5ff;border-radius:12px;padding:12px;">
                 <div style="font-size:12px;color:#6b21a8;">Transactions</div>
-                <div style="font-size:18px;font-weight:800;color:#111827;margin-top:4px;">${Number(pump.totalTransactions||0)}</div>
+                <div style="font-size:18px;font-weight:800;color:#111827;margin-top:4px;">${Number(pump.totalTransactions || 0)}</div>
                 <div style="margin-top:8px;font-size:12px;color:#1f2937;">
-                  <div style="display:flex;justify-content:space-between;"><span>RFID</span><span style="font-weight:600;">${Number(pump.rfidTransactions||0)}</span></div>
-                  <div style="display:flex;justify-content:space-between;"><span>Master</span><span style="font-weight:600;">${Number(pump.masterCardTransactions||0)}</span></div>
+                  <div style="display:flex;justify-content:space-between;"><span>RFID</span><span style="font-weight:600;">${Number(pump.rfidTransactions || 0)}</span></div>
+                  <div style="display:flex;justify-content:space-between;"><span>Master</span><span style="font-weight:600;">${Number(pump.masterCardTransactions || 0)}</span></div>
                 </div>
               </div>
             </div>
@@ -1395,35 +1386,34 @@ useEffect(() => {
         .join('');
 
       const html = `<!DOCTYPE html>
-  <html>
-  <head>
-    <meta charset="utf-8" />
-    <title>FDMS Pump Status</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <style>
-      body { font-family: Arial, sans-serif; margin: 20px; background:#f8fafc; }
-      h1 { color:#111827; font-size:22px; margin:0 0 8px 0; }
-      .sub { color:#4b5563; font-size:13px; }
-      .grid { display:grid; grid-template-columns:repeat(1,minmax(0,1fr)); gap:20px; margin-top:16px; }
-      @media(min-width:768px){ .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-      @media(min-width:1024px){ .grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-      @media(min-width:1280px){ .grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
-      .header-info { background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; padding:10px 14px; display:flex; flex-wrap:wrap; gap:10px; }
-      .header-info span { margin-right:16px; color:#3730a3; font-size:12px; }
-    </style>
-  </head>
-  <body>
-    <h1>FDMS Pump Status</h1>
-    <div class="header-info">
-      <span><strong>Report Generated:</strong> ${new Date().toLocaleString()}</span>
-      <span><strong>Date Range:</strong> ${appliedFrom} to ${appliedTo}</span>
-      <span><strong>Total Pumps:</strong> ${pumpList.length}</span>
-    </div>
-    <div class="grid">
-      ${cardHtml}
-    </div>
-  </body>
-  </html>`;
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>FDMS Pump Status</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background:#f8fafc; }
+    h1 { color:#111827; font-size:22px; margin:0 0 8px 0; }
+    .sub { color:#4b5563; font-size:13px; }
+    .grid { display:grid; grid-template-columns:repeat(1,minmax(0,1fr)); gap:20px; margin-top:16px; }
+    @media(min-width:768px){ .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(min-width:1024px){ .grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media(min-width:1280px){ .grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+    .header-info { background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; padding:10px 14px; display:flex; flex-wrap:wrap; gap:10px; }
+    .header-info span { margin-right:16px; color:#3730a3; font-size:12px; }
+  </style>
+</head>
+<body>
+  <h1>FDMS Pump Status</h1>
+  <div class="header-info">
+    <span><strong>Report Generated:</strong> ${new Date().toLocaleString()}</span>
+    <span><strong>Date Range:</strong> ${appliedFrom} to ${appliedTo}</span>
+    <span><strong>Total Pumps:</strong> ${pumpList.length}</span>
+  </div>
+  <div class="grid">
+    ${cardHtml}
+  </div>
+</body>
+</html>`;
       const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
       const filename = `fdms-pumps_${appliedFrom}_${appliedTo}_${safeStamp()}.html`;
       downloadFile(blob, filename);
@@ -1530,11 +1520,9 @@ useEffect(() => {
     <div
       className="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen"
       onKeyDownCapture={(e) => {
-        // Safety net: stop Enter bubbling to any outer <form> (prevents reload-ish jumps)
         if (e.key === 'Enter') e.stopPropagation();
       }}
     >
-      {/* Header with global filters & nav pills */}
       <div className="max-w-8xl mx-auto px-5 pt-6">
         <Header />
         {(statsError || countsError) && (
@@ -1545,11 +1533,8 @@ useEffect(() => {
         )}
       </div>
 
-      {/* Content */}
       <div className="max-w-8xl mx-auto px-5 pb-10">
         {(statsLoading || countsLoading) ? <LoadingSpinner label="Loading summary..." /> : <Kpis />}
-
-        {/* Charts under summary cards (dashboard only) */}
         {selectedView === 'dashboard' && (
           pumpLoading ? (
             <div className="mb-6"><LoadingSpinner label="Preparing charts..." /></div>
@@ -1559,7 +1544,6 @@ useEffect(() => {
             <ChartsSection />
           ) : null
         )}
-
         {selectedView === 'dashboard' && <TransactionsTable />}
         {selectedView === 'pumps' && <PumpStatus />}
       </div>

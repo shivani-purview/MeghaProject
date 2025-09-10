@@ -1184,6 +1184,12 @@ const UtilVsAvail = () => {
     setSelectedUnitType(null);
   };
 
+  useEffect(() => {
+    if (drilldownLevel < 2) {
+      setSelectedUnitType(null);
+    }
+  }, [drilldownLevel]);
+
   /** ---------- pick chart props from API data ---------- **/
   const getChartProps = () => {
     if (!apiData) return null;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, AlertTriangle, Calendar, DollarSign, Check, X, ArrowLeft } from 'lucide-react';
+import { Shield, AlertTriangle, Calendar, DollarSign, Check, X, ArrowLeft, TrendingUp } from 'lucide-react';
 import { Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -10,7 +10,7 @@ import {
   Tooltip,
   Legend
 } from 'chart.js';
-import { getFuelTheft, getTheftLogs, createTheftLog, updateTheftLog } from '../Api/FuelApi';
+import { getFuelTheft, getTheftLogs, createTheftLog, updateTheftLog, getOwnedHiredCounts } from '../Api/FuelApi';
 import TheftAlerts from './TheftComponents/TheftAlerts';
 import ConfirmedThefts from './TheftComponents/ConfirmedThefts';
 import ResolvedThefts from './TheftComponents/ResolvedThefts';
@@ -33,15 +33,25 @@ const Theft = () => {
   const [resolvedData, setResolvedData] = useState([]);
   const [falseAlertsData, setFalseAlertsData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [vehicleLoading, setVehicleLoading] = useState(false);
   const [error, setError] = useState('');
   const [showFuelGraph, setShowFuelGraph] = useState(false);
   const [selectedVehicleForGraph, setSelectedVehicleForGraph] = useState(null);
   const [selectedVehicleType, setSelectedVehicleType] = useState(null);
+  const [vehicleData, setVehicleData] = useState({ totalVehicle: 0, ownedDistinct: 0, hiredDistinct: 0 });
 
   // Reset selected vehicle type when tab changes
   useEffect(() => {
     setSelectedVehicleType(null);
   }, [activeTab]);
+
+  // Date format helper for API
+  const toDDMMYYYY = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${day}/${month}/${year}`;
+  };
 
   // Date range calculation
   const getDateRange = () => {
@@ -68,6 +78,28 @@ const Theft = () => {
         fromDate: formatDate(fromDate),
         toDate: formatDate(yesterday)
       };
+    }
+  };
+
+  // Fetch vehicle counts
+  const fetchVehicleData = async () => {
+    setVehicleLoading(true);
+    try {
+      const { fromDate, toDate } = getDateRange();
+      const fromDateFormatted = toDDMMYYYY(new Date(fromDate));
+      const toDateFormatted = toDDMMYYYY(new Date(toDate));
+      const data = await getOwnedHiredCounts(fromDateFormatted, toDateFormatted);
+      setVehicleData({
+        totalVehicle: data.totalVehicle || 0,
+        ownedDistinct: data.ownedDistinct || 0,
+        hiredDistinct: data.hiredDistinct || 0
+      });
+    } catch (error) {
+      console.error('Error fetching vehicle data:', error);
+      setError('Failed to fetch vehicle counts.');
+      setVehicleData({ totalVehicle: 0, ownedDistinct: 0, hiredDistinct: 0 });
+    } finally {
+      setVehicleLoading(false);
     }
   };
 
@@ -175,6 +207,7 @@ const Theft = () => {
   // Load data on component mount and when filters change
   useEffect(() => {
     fetchTheftData();
+    fetchVehicleData();
   }, [selectedPeriod, isDateFilterApplied, ownedOrHired]);
 
   // Fetch confirmed/resolved/false data when switching tabs or filters change
@@ -530,7 +563,7 @@ const Theft = () => {
       datasets: [{
         label: selectedVehicleType ? 'Fuel Theft (Liters)' : 'Total Fuel Theft (Liters)',
         data: selectedVehicleType ? getVehicleDataForType().map(item => item.fuelTheft) : chartData.map(item => item.totalFuelTheft),
-        backgroundColor: selectedVehicleType ? '#dc2626' : '#ef4444', // Different red shade for drill-down
+        backgroundColor: selectedVehicleType ? '#dc2626' : '#ef4444',
         borderColor: selectedVehicleType ? '#b91c1c' : '#b91c1c',
         borderWidth: 1,
         borderRadius: 4
@@ -715,6 +748,7 @@ const Theft = () => {
             onClick={() => {
               fetchTheftData();
               fetchConfirmedAndResolvedData();
+              fetchVehicleData();
             }}
             className="ml-4 px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600"
           >
@@ -752,7 +786,54 @@ const Theft = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
+            <div 
+              className="bg-gradient-to-br from-sky-50 to-blue-50 rounded-xl p-6 border border-sky-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
+              onClick={() => setActiveTab('alerts')}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-sky-600 mb-2">Total Vehicles</p>
+                  {vehicleLoading ? (
+                    <div className="py-2"><span className="text-sm text-sky-700">Fetching latest...</span></div>
+                  ) : (
+                    <>
+                      {ownedOrHired === 'Both' ? (
+                        <>
+                          <p className="text-2xl sm:text-3xl font-bold text-sky-900">
+                            {Number(vehicleData?.totalVehicle || 0).toLocaleString()}
+                          </p>
+                          <div className="text-xs text-sky-600 mt-2 space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span>Owned: {Number(vehicleData?.ownedDistinct || 0).toLocaleString()}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span>Hired: {Number(vehicleData?.hiredDistinct || 0).toLocaleString()}</span>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-2xl sm:text-3xl font-bold text-sky-900">
+                            {ownedOrHired === 'Own' 
+                              ? Number(vehicleData?.ownedDistinct || 0).toLocaleString()
+                              : Number(vehicleData?.hiredDistinct || 0).toLocaleString()
+                            }
+                          </p>
+                          <p className="text-xs text-sky-600 mt-2 flex items-center">
+                            <TrendingUp className="w-3 h-3 mr-1" />
+                            {ownedOrHired === 'Own' ? '+6.2%' : '+3.8%'} from last week
+                          </p>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+                <div className="w-14 h-14 bg-gradient-to-br from-sky-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+                  <Shield className="w-7 h-7 text-white" />
+                </div>
+              </div>
+            </div>
             <div 
               className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-xl p-6 border border-yellow-100 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 cursor-pointer"
               onClick={() => setActiveTab('alerts')}
@@ -762,7 +843,6 @@ const Theft = () => {
                   <p className="text-sm font-medium text-yellow-600 mb-2">Pending Theft Alerts</p>
                   <p className="text-3xl font-bold text-yellow-900">{summaryStats.alertsCount}</p>
                   <p className="text-sm text-yellow-700">{summaryStats.alertsFuel.toLocaleString()}L</p>
-                  {/* <p className="text-xs text-yellow-600 mt-1">₹{summaryStats.alertsValue.toLocaleString()}</p> */}
                 </div>
                 <div className="w-14 h-14 bg-gradient-to-br from-yellow-500 to-yellow-600 rounded-xl flex items-center justify-center shadow-lg">
                   <AlertTriangle className="w-7 h-7 text-white" />
@@ -810,7 +890,6 @@ const Theft = () => {
                   <p className="text-sm font-medium text-gray-600 mb-2">False Alerts</p>
                   <p className="text-3xl font-bold text-gray-900">{summaryStats.falseCount}</p>
                   <p className="text-sm text-gray-700">{summaryStats.falseFuel.toLocaleString()}L</p>
-                  {/* <p className="text-xs text-gray-600 mt-1">₹{summaryStats.falseValue.toLocaleString()}</p> */}
                 </div>
                 <div className="w-14 h-14 bg-gradient-to-br from-gray-500 to-gray-600 rounded-xl flex items-center justify-center shadow-lg">
                   <X className="w-7 h-7 text-white" />
@@ -932,7 +1011,7 @@ const Theft = () => {
           )}
         </>
       )}
-    </div>
+    </div>  
   );
 };
 

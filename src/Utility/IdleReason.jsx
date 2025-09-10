@@ -782,67 +782,160 @@ const IdleReason = () => {
     }, 100);
   };
 
-  const handleCardClick = useCallback(async (cardType) => {
-    setChartMode(cardType);
-    setChartLevel(1);
-    setChartFilters({});
-
-    let breadcrumbItem = '';
-    try {
-      const formattedDate = formatDateDDMMYYYY(selectedDate);
-      const detailsData = await fetchIdleReasonsCardsData(formattedDate, formattedDate);
-      console.log('Detailed idle data for table:', detailsData);
-
-      const transformReasonData = (reasonKey) => {
-        const ownedData = detailsData?.owned?.[reasonKey] || [];
-        const hiredData = detailsData?.hired?.[reasonKey] || [];
-        return [...ownedData, ...hiredData].map((item, index) => ({
-          id: `D${index + 1000}`,
-          equipmentNumber: item.vehicleName,
-          vehicleName: item.vehicleName,
-          type: item.vehicleCategory,
-          ownHire: item.ownedOrHired || (ownedData.includes(item) ? 'Owned' : 'Hired'),
-          status: "Idle",
-          reason: reasonMap[cardType] || "",
-          agingHours: parseFloat(item.assignedHours) || 0,
-          idleSince: selectedDate,
-          project: item.project,
-          assignedHours: item.assignedHours,
-          idlingHoursDisplay: item.assignedHours + ":00",
-          clientId: "N/A",
-          originalData: item
-        }));
-      };
-
-      let reasonKey;
-      switch (cardType) {
-        case 'nowork':
-          reasonKey = 'noWorkFront';
-          break;
-        case 'nooperator':
-          reasonKey = 'operationNotAvailable';
-          break;
-        case 'breakdown':
-          reasonKey = 'breakdown';
-          break;
-        case 'surplus':
-          reasonKey = 'surplus';
-          break;
-        case 'idle':
-          // For total idle, combine all
-          setIdlingData([...transformReasonData('noWorkFront'), ...transformReasonData('operationNotAvailable'), ...transformReasonData('breakdown'), ...transformReasonData('surplus')]);
-          return;
-        default:
-          return;
+  const scrollToChart = () => {
+    setTimeout(() => {
+      const chartElement = document.getElementById('analytics-chart');
+      if (chartElement) {
+        chartElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+    }, 100);
+  };
 
+//   const handleCardClick = useCallback(async(cardType) => {
+//     setChartMode(cardType);
+//     setChartLevel(1);
+//     setChartFilters({});
+//  let breadcrumbItem = '';
+//     try {
+//       const formattedDate = formatDateDDMMYYYY(selectedDate);
+//       const detailsData = await fetchIdleReasonsCardsData(formattedDate, formattedDate);
+//       console.log('Detailed idle data for table:', detailsData);
+
+//       const transformReasonData = (reasonKey) => {
+//         const ownedData = detailsData?.owned?.[reasonKey] || [];
+//         const hiredData = detailsData?.hired?.[reasonKey] || [];
+//         return [...ownedData, ...hiredData].map((item, index) => ({
+//           id: `D${index + 1000}`,
+//           equipmentNumber: item.vehicleName,
+//           vehicleName: item.vehicleName,
+//           type: item.vehicleCategory,
+//           ownHire: item.ownedOrHired || (ownedData.includes(item) ? 'Owned' : 'Hired'),
+//           status: "Idle",
+//           reason: reasonMap[cardType] || "",
+//           agingHours: parseFloat(item.assignedHours) || 0,
+//           idleSince: selectedDate,
+//           project: item.project,
+//           assignedHours: item.assignedHours,
+//           idlingHoursDisplay: item.assignedHours + ":00",
+//           clientId: "N/A",
+//           originalData: item
+//         }));
+//       };
+
+//       let reasonKey;
+//       switch (cardType) {
+//         case 'nowork':
+//           reasonKey = 'noWorkFront';
+//           break;
+//         case 'nooperator':
+//           reasonKey = 'operationNotAvailable';
+//           break;
+//         case 'breakdown':
+//           reasonKey = 'breakdown';
+//           break;
+//         case 'surplus':
+//           reasonKey = 'surplus';
+//           break;
+//         case 'idle':
+//           // For total idle, combine all
+//           setIdlingData([...transformReasonData('noWorkFront'), ...transformReasonData('operationNotAvailable'), ...transformReasonData('breakdown'), ...transformReasonData('surplus')]);
+//           return;
+//         default:
+//           return;
+//       }
+
+//       const filteredData = transformReasonData(reasonKey);
+//       setIdlingData(filteredData);
+
+//     } catch (error) {
+//       console.error('Failed to fetch detailed data:', error);
+//     }
+//   }, [selectedDate]);
+
+
+const handleCardClick = useCallback(async (cardType) => {
+  setChartMode(cardType);
+  setChartLevel(1); // Start at level 1 for the new chart
+  setChartFilters({}); // Clear existing filters
+  setChartBreadcrumb([ // Set breadcrumb to reflect the card's context
+    cardType === 'idle' ? 'Idle Vehicles' :
+    cardType === 'nowork' ? 'No Work Front' :
+    cardType === 'nooperator' ? 'No Operator' :
+    cardType === 'breakdown' ? 'Breakdown' :
+    cardType === 'surplus' ? 'Surplus' : 'Fleet Overview'
+  ]);
+
+  try {
+    setLoading(true); // Show loading state
+    const formattedDate = formatDateDDMMYYYY(selectedDate);
+    const detailsData = await fetchIdleReasonsCardsData(formattedDate, formattedDate);
+    console.log('Detailed idle data for table:', detailsData);
+
+    const transformReasonData = (reasonKey) => {
+      const ownedData = detailsData?.owned?.[reasonKey] || [];
+      const hiredData = detailsData?.hired?.[reasonKey] || [];
+      return [...ownedData, ...hiredData].map((item, index) => ({
+        id: `D${index + 1000}`,
+        equipmentNumber: item.vehicleName,
+        vehicleName: item.vehicleName,
+        type: item.vehicleCategory,
+        ownHire: item.ownedOrHired || (ownedData.includes(item) ? 'Owned' : 'Hired'),
+        status: 'Idle',
+        reason: reasonMap[cardType] || '',
+        agingHours: parseFloat(item.assignedHours) || 0,
+        idleSince: selectedDate,
+        project: item.project,
+        assignedHours: item.assignedHours,
+        idlingHoursDisplay: formatIdlingHours(item.assignedHours + ":00"),
+        clientId: 'N/A',
+        originalData: item,
+      }));
+    };
+
+    let reasonKey;
+    switch (cardType) {
+      case 'nowork':
+        reasonKey = 'noWorkFront';
+        break;
+      case 'nooperator':
+        reasonKey = 'operationNotAvailable';
+        break;
+      case 'breakdown':
+        reasonKey = 'breakdown';
+        break;
+      case 'surplus':
+        reasonKey = 'surplus';
+        break;
+      case 'idle':
+        // For total idle, combine all reasons
+        const allData = [
+          ...transformReasonData('noWorkFront'),
+          ...transformReasonData('operationNotAvailable'),
+          ...transformReasonData('breakdown'),
+          ...transformReasonData('surplus'),
+        ];
+        setIdlingData(allData);
+        break;
+      default:
+        setIdlingData([]);
+        return;
+    }
+
+    if (cardType !== 'idle') {
       const filteredData = transformReasonData(reasonKey);
       setIdlingData(filteredData);
-
-    } catch (error) {
-      console.error('Failed to fetch detailed data:', error);
     }
-  }, [selectedDate]);
+
+    // Scroll to the chart
+    scrollToChart();
+
+  } catch (error) {
+    console.error('Failed to fetch detailed data:', error);
+    setError('Failed to load card data. Please try again.');
+  } finally {
+    setLoading(false);
+  }
+}, [selectedDate, scrollToChart]);
 
   const clearChartFilters = useCallback(() => {
     setChartMode('overview');
@@ -863,7 +956,13 @@ const IdleReason = () => {
     fetchData();
   }, [selectedDate, fetchIdlingData]);
 
-
+const formatIdlingHours = (hoursStr) => {
+  if (!hoursStr || hoursStr === "N/A") return "N/A";
+  const [hoursPart, minutesPart] = hoursStr.split(':');
+  const hours = Math.floor(parseFloat(hoursPart || '0'));
+  const minutes = minutesPart ? minutesPart.padStart(2, '0') : '00';
+  return `${hours}:${minutes}`;
+};
 
   const navigateToBreadcrumb = useCallback((index) => {
     if (index === 0) {
@@ -1203,12 +1302,27 @@ const IdleReason = () => {
   );
 
   // Event handlers
-  const handleAlertReasonAssignment = useCallback((vehicleId, date, hours, reason) => {
-    setAlertReasonAssignments((prev) => ({
-      ...prev,
-      [vehicleId]: { date, hours, reason }
-    }));
-  }, []);
+  // const handleAlertReasonAssignment = useCallback((vehicleId, date, hours, reason) => {
+  //   setAlertReasonAssignments((prev) => ({
+  //     ...prev,
+  //     [vehicleId]: { date, hours, reason }
+  //   }));
+  // }, []);
+
+
+  const handleAlertReasonAssignment = (id, date, hours, reason, time) => {
+  setAlertReasonAssignments(prev => ({
+    ...prev,
+    [id]: {
+      ...prev[id],
+      date,
+      hours,
+      reason,
+      time, // <-- store selected time
+    },
+  }));
+};
+
 
   // const refreshIdleReasonsSummary = useCallback(async () => {
   //   // Since merged into fetchIdlingData, call it
@@ -1805,26 +1919,28 @@ const IdleReason = () => {
                                 className="border border-gray-300 rounded-md p-1 text-sm w-32"
                               />
 
-                              <input
-                                type="number"
-                                min="0"
-                                max={Math.min(23, Math.floor(vehicle.agingHours))}
-                                value={alertReasonAssignments[vehicle.id]?.hours ?? 0}
-                                onChange={(e) => {
+                             <input
+  type="time"
+  value={
+    alertReasonAssignments[vehicle.id]?.time ||
+    "00:00" // default if no time is selected
+  }
+  onChange={(e) =>  {
                                   const inputHours = Math.max(0, Number(e.target.value));
                                   const maxHours = Math.min(23, Math.floor(vehicle.agingHours));
                                   const clampedHours = Math.min(inputHours, maxHours);
 
-                                  handleAlertReasonAssignment(
-                                    vehicle.id,
-                                    alertReasonAssignments[vehicle.id]?.date || selectedDate,
-                                    clampedHours,
-                                    alertReasonAssignments[vehicle.id]?.reason || ""
-                                  );
-                                }}
-                                className="border border-gray-300 rounded-md p-1 text-sm w-20"
+    handleAlertReasonAssignment(
+      vehicle.id, clampedHours,
+      alertReasonAssignments[vehicle.id]?.date || selectedDate,
+      alertReasonAssignments[vehicle.id]?.hours || 0,
+      alertReasonAssignments[vehicle.id]?.reason || "",
+      e.target.value // <-- will be in HH:mm format
+    )
+  }}
+  className="border border-gray-300 rounded-md p-1 text-sm w-28" 
                                 placeholder="Hrs"
-                              />
+/>
                               <select
                                 value={alertReasonAssignments[vehicle.id]?.reason || ""}
                                 onChange={(e) => handleAlertReasonAssignment(

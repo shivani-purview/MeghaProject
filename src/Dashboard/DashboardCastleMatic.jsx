@@ -35,6 +35,8 @@ import OnlineSurplusStock from '../Spares/OnlineSurplusStock';
 import SparesConsumption from '../Spares/SparesConsumption';
 import FOCSparesMonitoring from '../Spares/FOCSparesMonitoring';
 import SparesReportsAlerts from '../Spares/SparesReportsAlerts';
+import AlertsPage from '../Fuel/AlertsPage';
+import VehicleAging from '../Utility/VehickeAging';
 
 const DashboardCastleMatic = () => {
   const { logout } = useAuth();
@@ -59,10 +61,12 @@ const DashboardCastleMatic = () => {
             <Route path="fuel/hire-vs-own" element={<HireVsOwned />} />
             <Route path="fuel/fuel-debit" element={<FuelDebit />} />
             <Route path="fuel/fdms" element={<FDMSNew />} />
+            <Route path="fuel/alerts" element={<AlertsPage />} />
 
             <Route path="utilization/vs-availability" element={<UtilVsAvail />} />
             <Route path="utilization/daily-log" element={<DailyLogs />} />
             <Route path="utilization/idle-reason" element={<IdleReason />} />
+            <Route path="utilization/aging" element={<VehicleAging />} />
             <Route path="utilization/hire-vs-own" element={<UtilHireVsOwn />} />
             <Route path="utilization/surplus" element={<Surplus />} />
             {/* <Route path="utilization/reports" element={<Reports />} /> */}

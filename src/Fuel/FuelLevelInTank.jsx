@@ -146,6 +146,7 @@ const FuelLevelInTank = () => {
               lastUpdated: d.lastUpdatedTime ? utcToIST(d.lastUpdatedTime) : '—',
               status,
               operator: 'Nil',                         // per requirement
+              // engineStatus: 'Running',                         // per requirement
               ownership: 'own',                        // placeholder to keep design
               vehicleType: d.vehicleCategory || 'Unknown Category', // title
             };
@@ -590,12 +591,18 @@ const FuelLevelInTank = () => {
 
               {/* Additional Info */}
               <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between">
+              <div className='flex items-center justify-between'>
+                  <div className="flex items-center justify-between">
                   <span className="text-gray-600">Operator:</span>
                   <span className="font-medium text-gray-900">{equipment.operator}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-600">Last Updated:</span>
+                  <span className="text-gray-600">Engine Status: </span>
+                  <span className="font-medium text-gray-900">  Running</span>
+                </div>
+              </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-600">Last Updated: </span>
                   <div className="flex items-center space-x-1">
                     <Clock className="w-3 h-3 text-gray-400" />
                     <span className="font-medium text-gray-900">{equipment.lastUpdated}</span>
