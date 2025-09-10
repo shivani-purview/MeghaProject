@@ -87,7 +87,7 @@ const Sidebar = ({ onLogout }) => {
         { label: 'Fuel Level', name: 'Fuel Level in the Tank', icon: Fuel, path: '/dashboard/fuel/fuel-level' },
         // { label: 'Hire vs Own', name: 'Hire Vs Own Comparison(For Same Kind of Equipment)', icon: BarChart3, path: '/dashboard/fuel/hire-vs-own' },
         { label: 'FDMS', name: 'FDMS', icon: BarChart3, path: '/dashboard/fuel/fdms' },
-        { label: 'Alerts', name: 'Alerts', icon: AlertTriangle, path: '/dashboard/fuel/alerts' }
+        // { label: 'Alerts', name: 'Alerts', icon: AlertTriangle, path: '/dashboard/fuel/alerts' }
       ]
     },
     {
