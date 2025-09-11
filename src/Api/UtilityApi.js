@@ -68,6 +68,8 @@ export async function getUtilizationOverall(fromDate, toDate) {
 export async function getUtilizationAvailabilityRange(fromDate, toDate) {
   // POST /v1/utilization/availability/range
   // returns { hours: {...}, kms: {...} } with groups -> categories -> vehicles
+  // POST /v1/utilization/availability/range
+  // returns { hours: {...}, kms: {...} } with groups -> categories -> vehicles
   return apiService.post('/v1/utilization/availability/range', {
     fromDate: toDDMMYYYY(fromDate),
     toDate: toDDMMYYYY(toDate),
